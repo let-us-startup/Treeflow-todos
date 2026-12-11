@@ -6,6 +6,7 @@ const { chromium, devices } = require('playwright');
   await p.goto('file://' + require('path').resolve(__dirname, '../public/index.html')); await p.evaluate(() => localStorage.clear()); await p.reload();
   // Recreate the stuck state: drilled into Launch in Focus, "showing" saved, groups collapsed from an older version
   await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('treeflow_state_v1'));
+    s.hideDoneParents = true; // this test covers the optional hide filter (off by default now)
     s.tasks.find(t => t.id === 't-product-sub2').completed = true;
     s.tasks.push({ id: 'n1', title: 'Nested done step', parentId: 't-product-sub2', completed: true, tagIds: [], createdAt: Date.now(), dueDate: '', description: '' });
     s.tasks.push({ id: 'n2', title: 'Write release notes', parentId: 't-product', completed: true, tagIds: [], createdAt: Date.now(), dueDate: '', description: '' });
