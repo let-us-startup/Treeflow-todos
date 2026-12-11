@@ -2261,7 +2261,7 @@
           Suggest an estimate after adding a task
         </label>
         <label data-src-line="2263" class="check-label">
-          <input data-src-line="2264" id="chk-hide-done-parents" type="checkbox" checked />
+          <input data-src-line="2264" id="chk-hide-done-parents" type="checkbox" />
           Hide completed tasks (incl. parents with all subtasks done)
         </label>
       </div>
@@ -2784,7 +2784,7 @@
           showCompleted: true,
           includeSubtasks: true,
           flatView: false,
-          hideDoneParents: true,
+          hideDoneParents: false, // done parents stay in the list (you asked not to hide them)
           showHiddenParents: false,
           promptTimeTag: true,
           selectedTagIds: [],
@@ -2804,6 +2804,7 @@
           timelineFirstV1: true,
           timelineTimeV1: true,
           estimateV1: true,
+          keepDoneParentsV1: true,
           showPriorityLane: false,
           prioShowAll: false
         };
@@ -2953,6 +2954,13 @@
           }
           if (!parsed.estimateV1) {
             migrateEstimates(merged);
+            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(merged)); } catch (_) {}
+          }
+          // One time: stop hiding parents whose subtasks are all done (still available in Filters).
+          if (!parsed.keepDoneParentsV1) {
+            merged.hideDoneParents = false;
+            merged.showHiddenParents = false;
+            merged.keepDoneParentsV1 = true;
             try { localStorage.setItem(STORAGE_KEY, JSON.stringify(merged)); } catch (_) {}
           }
           if (!merged.views.some(v => v.id === merged.activeViewId)) {
@@ -6390,6 +6398,7 @@
         if (!st.executeV1) migrateExecute(st);
         if (!st.timelineFirstV1) { st.views = orderViews(st.views || []); st.timelineFirstV1 = true; }
         if (!st.estimateV1) migrateEstimates(st);
+        if (!st.keepDoneParentsV1) { st.hideDoneParents = false; st.keepDoneParentsV1 = true; }
         return st;
       }
 
@@ -7412,7 +7421,7 @@
       initTimer();
     })();
   </script>
-  <script data-src-line="7415" id="tf-inspector">
+  <script data-src-line="7424" id="tf-inspector">
 (function () {
   "use strict";
   const FILE = "treeflow.html";

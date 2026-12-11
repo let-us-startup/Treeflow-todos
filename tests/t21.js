@@ -3,6 +3,8 @@ const { chromium, devices } = require('playwright');
   const b = await chromium.launch();
   const p = await (await b.newContext({ ...devices['iPhone 13'] })).newPage();
   const errs=[]; p.on('pageerror', e => errs.push(e.message));
+  // This test covers the optional "Hide completed tasks (incl. parents…)" filter, which is now off by default.
+  await p.addInitScript(() => { try { const s = JSON.parse(localStorage.getItem('treeflow_state_v1')); if (s) { s.hideDoneParents = true; s.keepDoneParentsV1 = true; localStorage.setItem('treeflow_state_v1', JSON.stringify(s)); } } catch (_) {} });
   await p.goto('file://' + require('path').resolve(__dirname, '../public/index.html')); await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForTimeout(200);
   const vis = () => p.$$eval('#task-output .task-row', e => e.filter(x => x.offsetParent).map(x => x.querySelector('.task-title-btn').textContent.slice(0, 16) + (x.querySelector('.task-checkbox.checked') ? '✓' : '')).join(' / '));
   const note = async () => (await p.$('#hidden-done-note')) ? (await p.textContent('#hidden-done-note')).slice(0, 34) : '(none)';
@@ -10,6 +12,7 @@ const { chromium, devices } = require('playwright');
   for (const view of ['Plan', 'Focus']) {
     console.log(`===== ${view}`);
     await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForTimeout(150);
+    await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('treeflow_state_v1')); s.hideDoneParents = true; localStorage.setItem('treeflow_state_v1', JSON.stringify(s)); }); await p.reload(); await p.waitForTimeout(150);
     await (view === 'Plan' ? p.tap('#mode-plan') : p.tap('#mode-execute').then(() => p.tap('#views-bar >> text=By Time'))); await p.waitForTimeout(100);
     await p.tap('.task-title-btn >> text=Launch TreeFlow v1 Release'); await p.waitForTimeout(150);
     // add two subtasks inside, then tick things off by tapping

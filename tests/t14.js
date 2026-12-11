@@ -3,6 +3,8 @@ const { chromium, devices } = require('playwright');
   const b = await chromium.launch();
   const p = await (await b.newContext({ ...devices['iPhone 13'] })).newPage();
   const errs=[]; p.on('pageerror', e => errs.push(e.message));
+  // This test covers the optional "Hide completed tasks (incl. parents…)" filter, which is now off by default.
+  await p.addInitScript(() => { try { const s = JSON.parse(localStorage.getItem('treeflow_state_v1')); if (s) { s.hideDoneParents = true; s.keepDoneParentsV1 = true; localStorage.setItem('treeflow_state_v1', JSON.stringify(s)); } } catch (_) {} });
   await p.goto('file://' + require('path').resolve(__dirname, '../public/index.html')); await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForTimeout(200);
   await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('treeflow_state_v1'));
     s.tasks.find(t => t.id === 't-product-sub2').completed = true; s.tasks.find(t => t.id === 't-comms').completed = true;
