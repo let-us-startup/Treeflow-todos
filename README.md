@@ -1,6 +1,6 @@
 # TreeFlow
 
-A hierarchical task planner in a single HTML file. No build step and no server: open `TreeFlow.html` in a browser. Data is saved in the browser's `localStorage` (key `treeflow_state_v1`).
+A hierarchical task planner in a single HTML file. No build step and no server: open `public/index.html` in a browser. Data is saved in the browser's `localStorage` (key `treeflow_state_v1`).
 
 ## Features
 - Deep task trees with drill-down, breadcrumbs, expand/collapse
@@ -11,6 +11,9 @@ A hierarchical task planner in a single HTML file. No build step and no server: 
 - Search and filters, tag groups
 - Export/import JSON backups, ClickUp CSV import
 - Mobile-first bottom-sheet editor, built-in inspector for change requests
+
+## Deploy (Cloudflare Workers)
+`wrangler.jsonc` serves the `public/` folder as a static site. With Workers Builds connected to this repo, every push to `main` deploys automatically (deploy command: `npx wrangler deploy`). To deploy by hand: `npx wrangler deploy`.
 
 ## Tests
 Headless browser tests using [Playwright](https://playwright.dev), emulating an iPhone 13.

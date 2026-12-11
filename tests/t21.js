@@ -3,7 +3,7 @@ const { chromium, devices } = require('playwright');
   const b = await chromium.launch();
   const p = await (await b.newContext({ ...devices['iPhone 13'] })).newPage();
   const errs=[]; p.on('pageerror', e => errs.push(e.message));
-  await p.goto('file://' + require('path').resolve(__dirname, '../TreeFlow.html')); await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForTimeout(200);
+  await p.goto('file://' + require('path').resolve(__dirname, '../public/index.html')); await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForTimeout(200);
   const vis = () => p.$$eval('#task-output .task-row', e => e.filter(x => x.offsetParent).map(x => x.querySelector('.task-title-btn').textContent.slice(0, 16) + (x.querySelector('.task-checkbox.checked') ? '✓' : '')).join(' / '));
   const note = async () => (await p.$('#hidden-done-note')) ? (await p.textContent('#hidden-done-note')).slice(0, 34) : '(none)';
   const log = async (label) => console.log(`${label.padEnd(26)} note: ${(await note()).padEnd(36)} visible: ${await vis()}`);

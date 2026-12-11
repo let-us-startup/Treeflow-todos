@@ -3,7 +3,7 @@ const { chromium, devices } = require('playwright');
   const b = await chromium.launch();
   const p = await (await b.newContext({ ...devices['iPhone 13'] })).newPage();
   const errs=[]; p.on('pageerror', e => errs.push(e.message));
-  await p.goto('file://' + require('path').resolve(__dirname, '../TreeFlow.html')); await p.evaluate(() => localStorage.clear()); await p.reload();
+  await p.goto('file://' + require('path').resolve(__dirname, '../public/index.html')); await p.evaluate(() => localStorage.clear()); await p.reload();
   // Recreate the stuck state: drilled into Launch in Focus, "showing" saved, groups collapsed from an older version
   await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('treeflow_state_v1'));
     s.tasks.find(t => t.id === 't-product-sub2').completed = true;

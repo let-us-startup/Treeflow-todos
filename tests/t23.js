@@ -3,7 +3,7 @@ const { chromium, devices } = require('playwright');
   const b = await chromium.launch();
   const p = await (await b.newContext({ ...devices['iPhone 13'] })).newPage();
   const errs=[]; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type()==='error') errs.push(m.text()); });
-  await p.goto('file://' + require('path').resolve(__dirname, '../TreeFlow.html'));
+  await p.goto('file://' + require('path').resolve(__dirname, '../public/index.html'));
   // existing user with the old name, currently on Recent
   await p.evaluate(() => { localStorage.clear(); });
   await p.reload();

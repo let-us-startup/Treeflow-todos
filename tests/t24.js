@@ -3,7 +3,7 @@ const { chromium, devices } = require('playwright');
   const b = await chromium.launch();
   const p = await (await b.newContext({ ...devices['iPhone 13'] })).newPage();
   const errs=[]; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type()==='error') errs.push(m.text()); });
-  await p.goto('file://' + require('path').resolve(__dirname, '../TreeFlow.html')); await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForTimeout(200);
+  await p.goto('file://' + require('path').resolve(__dirname, '../public/index.html')); await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForTimeout(200);
   // finger swipe on the row whose title is `title`: moves by dx,dy in steps; optional pause to screenshot
   async function swipe(title, dx, dy = 0, shot = null, startOnSelector = null) {
     return p.evaluate(async ({ title, dx, dy, shot, startOnSelector }) => {

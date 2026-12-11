@@ -3,7 +3,7 @@ const { chromium, devices } = require('playwright');
   const b = await chromium.launch();
   const p = await (await b.newContext({ ...devices['iPhone 13'] })).newPage();
   const errs=[]; p.on('pageerror', e => errs.push(e.message));
-  await p.goto('file://' + require('path').resolve(__dirname, '../TreeFlow.html')); await p.evaluate(() => localStorage.clear()); await p.reload();
+  await p.goto('file://' + require('path').resolve(__dirname, '../public/index.html')); await p.evaluate(() => localStorage.clear()); await p.reload();
   const st = () => p.evaluate(() => ({ show: document.getElementById('time-snackbar').classList.contains('show'), hint: document.getElementById('ts-hint').textContent, sel: String(getSelection()) }));
   await p.click('#fab-add-task'); await p.fill('#task-title-input', 'Water plants'); await p.click('#btn-save-task'); await p.waitForTimeout(300);
   console.log('shown:', JSON.stringify(await st()));

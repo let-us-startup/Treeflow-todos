@@ -3,7 +3,7 @@ const { chromium, devices } = require('playwright');
   const b = await chromium.launch();
   const p = await (await b.newContext({ ...devices['iPhone 13'] })).newPage();
   const errs=[]; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type()==='error') errs.push(m.text()); });
-  await p.goto('file://' + require('path').resolve(__dirname, '../TreeFlow.html')); await p.evaluate(() => localStorage.clear()); await p.reload();
+  await p.goto('file://' + require('path').resolve(__dirname, '../public/index.html')); await p.evaluate(() => localStorage.clear()); await p.reload();
   await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('treeflow_state_v1')); s.tasks.forEach(t => t.prioRank = null); localStorage.setItem('treeflow_state_v1', JSON.stringify(s)); });
   await p.reload(); await p.click('#mode-execute').then(() => p.click('#views-bar >> text=By Time')); await p.waitForTimeout(150);
   await p.screenshot({ path: '' + require('path').resolve(__dirname, '../screenshots/qa-1.png') + '' });

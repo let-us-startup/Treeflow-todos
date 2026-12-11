@@ -3,7 +3,7 @@ const { chromium, devices } = require('playwright');
   const b = await chromium.launch();
   const p = await (await b.newContext({ ...devices['iPhone 13'] })).newPage();
   const errs=[]; p.on('pageerror', e => errs.push(e.message)); p.on('console', m => { if (m.type()==='error') errs.push(m.text()); });
-  await p.goto('file://' + require('path').resolve(__dirname, '../TreeFlow.html')); await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForTimeout(200);
+  await p.goto('file://' + require('path').resolve(__dirname, '../public/index.html')); await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForTimeout(200);
   const lane = () => p.$$eval('#prio-lane .task-row', r => r.map(x => x.querySelector('.task-title-btn').textContent.slice(0,22) + '[' + x.querySelector('.prio-badge').textContent.replace('★ ','') + ']').join(' / '));
   const more = async () => (await p.$('#prio-lane .prio-more')) ? await p.textContent('#prio-lane .prio-more') : '-';
   console.log('views:', await p.$$eval('#views-bar .view-chip', c => c.map(x => x.textContent).join(' | ')));

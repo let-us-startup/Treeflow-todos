@@ -3,7 +3,7 @@ const { chromium, devices } = require('playwright');
   const b = await chromium.launch();
   const p = await (await b.newContext({ ...devices['iPhone 13'] })).newPage();
   const errs = []; p.on('pageerror', e => errs.push(e.message));
-  await p.goto('file://' + require('path').resolve(__dirname, '../TreeFlow.html')); await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForTimeout(200);
+  await p.goto('file://' + require('path').resolve(__dirname, '../public/index.html')); await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForTimeout(200);
   await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('treeflow_state_v1'));
     const T = (id, title, parentId, extra = {}) => ({ id, title, parentId, completed: false, tagIds: [], createdAt: Date.now() - 1e5 + id.charCodeAt(0), dueDate: '', ...extra });
     s.tasks = [T('P', 'Big project', null, { estimateMin: 120 }), T('a', 'A', 'P', { estimateMin: 60 }), T('c', 'C', 'P'), T('d', 'D', 'c', { estimateMin: 120 }), T('e', 'E', 'd'), T('f', 'F', 'c')];
