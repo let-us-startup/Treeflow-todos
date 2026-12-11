@@ -1,0 +1,25 @@
+const { chromium, devices } = require('playwright');
+(async () => {
+  const b = await chromium.launch();
+  const p = await (await b.newContext({ ...devices['iPhone 13'] })).newPage();
+  const errs = []; p.on('pageerror', e => errs.push(e.message));
+  await p.goto('file://' + require('path').resolve(__dirname, '../TreeFlow.html')); await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForTimeout(200);
+  await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('treeflow_state_v1'));
+    const T = (id, title, parentId, extra = {}) => ({ id, title, parentId, completed: false, tagIds: [], createdAt: Date.now() - 1e5 + id.charCodeAt(0), dueDate: '', ...extra });
+    s.tasks = [T('P', 'Big project', null, { estimateMin: 120 }), T('a', 'A', 'P', { estimateMin: 60 }), T('c', 'C', 'P'), T('d', 'D', 'c', { estimateMin: 120 }), T('e', 'E', 'd'), T('f', 'F', 'c')];
+    localStorage.setItem('treeflow_state_v1', JSON.stringify(s)); });
+  await p.reload(); await p.waitForTimeout(200);
+  const where = () => p.$eval('#btn-expand-collapse-all', e => (e.closest('.focused-root-card') ? 'card' : 'toolbar') + ' / ' + e.textContent + ' / visible=' + (e.offsetParent !== null));
+  console.log('root:', await where(), '| toolbar shown:', await p.$eval('.context-toolbar', e => e.offsetParent !== null));
+  await p.tap('.task-title-btn:text-is("Big project")'); await p.waitForTimeout(150);
+  console.log('drilled:', await where(), '| toolbar shown:', await p.$eval('.context-toolbar', e => e.offsetParent !== null));
+  const before = await p.$$eval('#task-output .task-row', r => r.filter(x => x.offsetParent).length);
+  await p.tap('#btn-expand-collapse-all'); await p.waitForTimeout(150);
+  console.log('after tap:', await where(), '| rows', before, '->', await p.$$eval('#task-output .task-row', r => r.filter(x => x.offsetParent).length));
+  await p.tap('#btn-expand-collapse-all'); await p.waitForTimeout(150); await p.screenshot({ path: '' + require('path').resolve(__dirname, '../screenshots/card-indent.png') + '', clip: { x: 0, y: 60, width: 390, height: 420 } }); console.log('indent:', await p.$eval('#task-output', e => getComputedStyle(e).marginLeft + ' ' + getComputedStyle(e).borderLeftWidth));
+  await p.tap('#task-output .task-title-btn:text-is("C")'); await p.waitForTimeout(150);
+  console.log('deeper:', await where());
+  await p.tap('#breadcrumbs .crumb-btn >> nth=0'); await p.waitForTimeout(150);
+  console.log('back root:', await where(), '| toolbar shown:', await p.$eval('.context-toolbar', e => e.offsetParent !== null));
+  console.log('errors:', errs.length ? errs : 'none'); await b.close();
+})();

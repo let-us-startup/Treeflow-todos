@@ -1,0 +1,28 @@
+const { chromium, devices } = require('playwright');
+(async () => {
+  const b = await chromium.launch();
+  const p = await (await b.newContext({ ...devices['iPhone 13'] })).newPage();
+  const errs=[]; p.on('pageerror', e => errs.push(e.message));
+  await p.goto('file://' + require('path').resolve(__dirname, '../TreeFlow.html')); await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForTimeout(200);
+  const vis = () => p.$$eval('#task-output .task-row', e => e.filter(x => x.offsetParent).map(x => x.querySelector('.task-title-btn').textContent.slice(0, 16) + (x.querySelector('.task-checkbox.checked') ? '✓' : '')).join(' / '));
+  const note = async () => (await p.$('#hidden-done-note')) ? (await p.textContent('#hidden-done-note')).slice(0, 34) : '(none)';
+  const log = async (label) => console.log(`${label.padEnd(26)} note: ${(await note()).padEnd(36)} visible: ${await vis()}`);
+  for (const view of ['Plan', 'Focus']) {
+    console.log(`===== ${view}`);
+    await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForTimeout(150);
+    await (view === 'Plan' ? p.tap('#mode-plan') : p.tap('#mode-execute').then(() => p.tap('#views-bar >> text=By Time'))); await p.waitForTimeout(100);
+    await p.tap('.task-title-btn >> text=Launch TreeFlow v1 Release'); await p.waitForTimeout(150);
+    // add two subtasks inside, then tick things off by tapping
+    for (const [title] of [['Write release notes'], ['Tag the build']]) {
+      await p.tap('#fab-add-task'); await p.waitForTimeout(200); await p.fill('#task-title-input', title); await p.tap('#btn-save-task'); await p.waitForTimeout(250);
+      if (await p.evaluate(() => document.getElementById('time-snackbar').classList.contains('show'))) await p.tap('#ts-dismiss');
+    }
+    await log('drilled in');
+    const tick = async (t) => { const r = p.locator('#task-output .task-row').filter({ has: p.locator('.task-title-btn', { hasText: t }) }).first(); if (!(await r.isVisible())) { await p.tap('#btn-expand-collapse-all').catch(()=>{}); } await r.locator('.task-checkbox').tap(); await p.waitForTimeout(250); await log('ticked ' + t.slice(0, 14)); };
+    await tick('Verify backup');
+    await tick('Write release');
+    for (let i = 0; i < 4; i++) { await p.tap('#hidden-done-note'); await p.waitForTimeout(300); await log('tap note #' + (i + 1)); }
+  }
+  console.log('errors:', errs.length ? errs : 'none');
+  await b.close();
+})();
