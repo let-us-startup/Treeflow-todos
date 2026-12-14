@@ -27,6 +27,11 @@ On the hosted site, TreeFlow is a shared team space: sign in with Google, invite
   - invites people by email, sets each person's weekly capacity, and removes people;
   - controls **Team settings**: preferences, each with an optional 🔒 lock for everyone, and member permissions (delete own/any tasks, change priorities, save views, edit tags).
 - **Views:** the owner saves views for 👥 Team or 🔒 Only me. Members' views are always their own.
+- **Assigning:** tap the 👤 chip on a row, or Assign in the task sheet. Subtasks without their own person follow their parent.
+  - The picker shows each person's hours due in the next 7 days against their weekly hours.
+  - Only the owner assigns to anyone. Members can take an unassigned task or hand back their own, unless the owner turns on "Members can assign tasks to anyone".
+- **Workload** (⋯ → Workload): for each person, hours due in the next 7 days against their capacity, hours left in total, open and overdue tasks, and tasks with no estimate.
+- **Person filter** (the 👥 chip next to the task count): Everyone, Mine, a teammate, or Nobody's. The Priority lane is numbered for the person you pick.
 - **Per person, per device:** theme, which folders are collapsed, search, unlocked preferences.
 - **Rules:** `firestore.rules` enforces the permissions on the server, not only in the app.
 - **Personal mode:** opening `index.html` as a file, or adding `?demo=1` to the address, uses the original version that stores everything on this device.

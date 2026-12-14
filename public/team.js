@@ -34,6 +34,7 @@ const PERMS = [
   { key: "devDeleteOwn", label: "Members can delete tasks they created", def: true },
   { key: "devDeleteAny", label: "Members can delete anyone's tasks", def: false },
   { key: "devReorderPrio", label: "Members can change priorities", sub: "Star, Do it now and reordering the Priority lane", def: true },
+  { key: "devAssign", label: "Members can assign tasks to anyone", sub: "When off, members can only take unassigned tasks or hand back their own", def: false },
   { key: "devSaveViews", label: "Members can save their own views", def: true },
   { key: "devEditTags", label: "Members can edit tags", def: false }
 ];
@@ -153,6 +154,8 @@ class Team {
       isOwner: () => this.isOwner(),
       canDeleteView: (v) => (v.scope === "team" ? this.isOwner() : true),
       canSaveViews: () => this.isOwner() || this.perm("devSaveViews"),
+      canAssignAny: () => this.perm("devAssign"),
+      ready: () => this.ready,
       members: () => (this.teamData && this.teamData.members) || {},
       user: () => this.user
     };
@@ -408,7 +411,7 @@ class Team {
       st.tasks = tasks;
       const ids = new Set(tasks.map(t => t.id));
       if (st.focusedTaskId && !ids.has(st.focusedTaskId)) { st.focusedTaskId = null; st.focusHistory = []; }
-    });
+    }, { soon: true });
   }
 
   applyTeamDoc() {
@@ -502,6 +505,18 @@ class Team {
         if ((t.prioRank ?? null) !== was) { t.prioRank = was; reverted = true; }
       });
       if (reverted) { APP.toast("Only the team owner can change priorities"); APP.render(); }
+    }
+    // 2b) Assigning: members may take an unassigned task or hand back their own, unless the owner allows more.
+    if (!owner && !this.perm("devAssign")) {
+      let reverted = false;
+      st.tasks.forEach(t => {
+        const r = this.remoteTasks.get(t.id);
+        const was = r ? (r.assigneeUid || null) : null, now = t.assigneeUid || null;
+        if (was === now) return;
+        const ok = (now === uid && !was) || (was === uid && !now);
+        if (!ok) { t.assigneeUid = was; reverted = true; }
+      });
+      if (reverted) { APP.toast("Only the team owner can assign tasks to others"); APP.render(); }
     }
 
     const ops = [];
@@ -610,10 +625,12 @@ class Team {
       menu.insertBefore(box, menu.firstChild);
     }
     box.innerHTML = `<div class="more-item" style="cursor:default"><b>${esc(u.displayName || "Signed in")}</b><span class="more-item-note">${esc(u.email)} · ${this.isOwner() ? "Owner" : "Member"}</span></div>`
+      + `<button type="button" class="more-item" role="menuitem" data-team="workload">Workload</button>`
       + `<button type="button" class="more-item" role="menuitem" data-team="team">Team</button>`
       + (this.isOwner() ? `<button type="button" class="more-item" role="menuitem" data-team="settings">Team settings</button>` : "")
       + `<button type="button" class="more-item" role="menuitem" data-team="signout">Sign out</button>`;
     box.querySelector('[data-team="team"]').addEventListener("click", () => { closeMore(); this.openTeamModal(); });
+    box.querySelector('[data-team="workload"]').addEventListener("click", () => { closeMore(); APP.openWorkload(); });
     const sb = box.querySelector('[data-team="settings"]');
     if (sb) sb.addEventListener("click", () => { closeMore(); this.openSettingsModal(); });
     box.querySelector('[data-team="signout"]').addEventListener("click", () => { closeMore(); this.signOut(); });

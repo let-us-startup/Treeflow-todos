@@ -14,6 +14,14 @@ JSON
 python3 -m http.server 8765 --directory "$ROOT/public" >/dev/null 2>&1 &
 SERVER=$!
 trap 'kill $SERVER 2>/dev/null' EXIT
+# Each test gets fresh emulators. Pass test files to run only those.
+TESTS=(); for a in "$@"; do TESTS+=("$(cd "$(dirname "$a")" && pwd)/$(basename "$a")"); done
+[ ${#TESTS[@]} -gt 0 ] || TESTS=("$HERE"/t*.js)
 cd "$FB_DIR"
-FIREBASE_SDK_DIR="$FB_DIR/node_modules/firebase" npx firebase emulators:exec --only auth,firestore --project demo-treeflow \
-  "node '$HERE/t71-team.js'"
+status=0
+for t in "${TESTS[@]}"; do
+  echo "=== $(basename "$t")"
+  FIREBASE_SDK_DIR="$FB_DIR/node_modules/firebase" npx firebase emulators:exec --only auth,firestore --project demo-treeflow \
+    "node '$t'" || status=1
+done
+exit $status
