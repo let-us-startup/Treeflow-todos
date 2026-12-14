@@ -1,9 +1,10 @@
 // TreeFlow service worker: makes the app installable and usable offline.
-// Pages load fresh from the network when online and fall back to the cached copy offline.
-// Bump CACHE when the list of files below changes.
-const CACHE = "treeflow-v1";
+// The app's own files load fresh from the network when online and fall back to the cached copy offline.
+// The Firebase SDK files (versioned, never change) are cached the first time they load.
+const CACHE = "treeflow-v2";
 const FILES = [
   "/",
+  "/team.js",
   "/manifest.webmanifest",
   "/icons/icon-192.png",
   "/icons/icon-512.png",
@@ -11,6 +12,7 @@ const FILES = [
   "/icons/apple-touch-icon.png",
   "/icons/favicon-32.png",
 ];
+const SDK_PREFIX = "https://www.gstatic.com/firebasejs/";
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
@@ -26,26 +28,29 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   const req = event.request;
-  if (req.method !== "GET" || new URL(req.url).origin !== self.location.origin) return;
+  if (req.method !== "GET") return;
+  const url = new URL(req.url);
 
-  if (req.mode === "navigate") {
-    // Network first so updates show up straight away; cached app when offline.
+  // Firebase SDK: cache first (the URL includes the version).
+  if (req.url.startsWith(SDK_PREFIX)) {
     event.respondWith(
-      fetch(req)
-        .then((res) => {
-          if (res.ok) caches.open(CACHE).then((c) => c.put("/", res.clone()));
-          return res;
-        })
-        .catch(() => caches.match("/"))
+      caches.match(req).then((hit) => hit || fetch(req).then((res) => {
+        if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
+        return res;
+      }))
     );
     return;
   }
+  if (url.origin !== self.location.origin) return;
 
-  // Icons and manifest: cache first.
+  // Our own files: network first so updates show up straight away; cached copy when offline.
+  const key = req.mode === "navigate" ? "/" : req;
   event.respondWith(
-    caches.match(req).then((hit) => hit || fetch(req).then((res) => {
-      if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req, copy)); }
-      return res;
-    }))
+    fetch(req)
+      .then((res) => {
+        if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(key, copy)); }
+        return res;
+      })
+      .catch(() => caches.match(key).then((hit) => hit || caches.match(req, { ignoreSearch: true })))
   );
 });

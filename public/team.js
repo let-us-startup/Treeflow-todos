@@ -1,0 +1,706 @@
+// TreeFlow team mode: Google sign-in + one shared task tree through Firebase (Auth + Firestore).
+//
+// How it fits the app: index.html keeps working exactly as before on this device. When you are signed in,
+// this file loads the team's tasks, views and tags into the app, and every time the app saves, it sends
+// what changed (task by task) to Firestore. Changes from teammates arrive live and are applied the same way.
+//
+// Data (Firestore):
+//   teams/main                     owner, members, invites, settings (prefs, locks, perms), tagGroups
+//   teams/main/tasks/{taskId}      one document per task; subtasks point to their parent with parentId
+//   teams/main/views/{viewId}      views the owner shared with the team
+//   users/{uid}/views/{viewId}     each person's own views
+// Who may do what is enforced by firestore.rules, not just here.
+
+const SDK = "https://www.gstatic.com/firebasejs/13.5.0";
+const firebaseConfig = {
+  apiKey: "AIzaSyDhvBg13Hc45SZBSWtCuUK-ptdTnEK5-4o",
+  authDomain: "treeflow-teams.firebaseapp.com",
+  projectId: "treeflow-teams",
+  storageBucket: "treeflow-teams.firebasestorage.app",
+  messagingSenderId: "412797874866",
+  appId: "1:412797874866:web:9dedb951b92f0f25c94fab"
+};
+// The only account that can create the team (must match OWNER_EMAIL in firestore.rules).
+const OWNER_EMAIL = "OWNER_EMAIL_NOT_SET";
+const TEAM_ID = "main";
+
+// Preferences the owner can lock for everyone, and permissions for members.
+const PREFS = [
+  { key: "promptTimeTag", label: "Suggest an estimate after adding a task", def: true },
+  { key: "hideDoneParents", label: "Hide completed tasks (incl. parents with all subtasks done)", def: false },
+  { key: "timerKeepAwake", label: "Keep screen on during timer", def: true }
+];
+const PERMS = [
+  { key: "devDeleteOwn", label: "Members can delete tasks they created", def: true },
+  { key: "devDeleteAny", label: "Members can delete anyone's tasks", def: false },
+  { key: "devReorderPrio", label: "Members can change priorities", sub: "Star, Do it now and reordering the Priority lane", def: true },
+  { key: "devSaveViews", label: "Members can save their own views", def: true },
+  { key: "devEditTags", label: "Members can edit tags", def: false }
+];
+const DEFAULT_SETTINGS = {
+  prefs: Object.fromEntries(PREFS.map(p => [p.key, p.def])),
+  locks: Object.fromEntries(PREFS.map(p => [p.key, false])),
+  perms: Object.fromEntries(PERMS.map(p => [p.key, p.def]))
+};
+const DEFAULT_CAPACITY = 30;
+
+const APP = window.TreeFlowApp;
+const isLocal = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+const useEmulator = isLocal && /[?&]emulator=1\b/.test(location.search);
+const ownerEmail = (useEmulator && new URLSearchParams(location.search).get("owner")) || OWNER_EMAIL;
+
+
+// ---------- tiny helpers ----------
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const lower = (s) => String(s || "").trim().toLowerCase();
+const initials = (name, email) => {
+  const src = String(name || email || "?").trim();
+  const parts = src.split(/[\s@._-]+/).filter(Boolean);
+  return ((parts[0] || "?")[0] + (parts[1] ? parts[1][0] : "")).toUpperCase();
+};
+// Stable JSON (sorted keys) so the same task always compares equal.
+function canon(value, skip) {
+  if (Array.isArray(value)) return "[" + value.map(v => canon(v)).join(",") + "]";
+  if (value && typeof value === "object") {
+    return "{" + Object.keys(value).filter(k => value[k] !== undefined && !(skip && skip.includes(k))).sort()
+      .map(k => JSON.stringify(k) + ":" + canon(value[k])).join(",") + "}";
+  }
+  return JSON.stringify(value === undefined ? null : value);
+}
+const TASK_SKIP = ["id", "updatedBy"];
+const plain = (o) => JSON.parse(JSON.stringify(o));
+
+function gate({ title = "", text = "", actions = [], spinner = false, small = "" }) {
+  APP.openGate();
+  const body = $("team-gate-body");
+  body.innerHTML = (spinner ? `<div class="tg-spinner" aria-hidden="true"></div>` : "")
+    + (title ? `<div class="tg-title">${esc(title)}</div>` : "")
+    + (text ? `<div class="tg-text">${text}</div>` : "")
+    + `<div class="tg-actions"></div>`
+    + (small ? `<div class="tg-small">${small}</div>` : "");
+  const box = body.querySelector(".tg-actions");
+  actions.forEach(a => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "btn " + (a.cls || "");
+    b.innerHTML = a.html || esc(a.label);
+    b.addEventListener("click", a.onClick);
+    box.appendChild(b);
+  });
+}
+const GOOGLE_ICON = `<svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3 0 5.8 1.1 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3 0 5.8 1.1 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>`;
+
+// ---------- start ----------
+async function start() {
+  gate({ spinner: true, text: "Loading TreeFlow…" });
+  let fb;
+  try {
+    const [app, auth, fs] = await Promise.all([
+      import(`${SDK}/firebase-app.js`),
+      import(`${SDK}/firebase-auth.js`),
+      import(`${SDK}/firebase-firestore.js`)
+    ]);
+    fb = { ...app, ...auth, ...fs };
+  } catch (err) {
+    console.error(err);
+    gate({
+      title: "Can't reach TreeFlow's servers",
+      text: "You need an internet connection the first time you sign in on this device.",
+      actions: [{ label: "Try again", cls: "btn-primary", onClick: () => location.reload() }]
+    });
+    return;
+  }
+  new Team(fb).init();
+}
+
+class Team {
+  constructor(fb) {
+    this.fb = fb;
+    this.user = null;
+    this.teamData = null;
+    this.ready = false;
+    this.unsubs = [];
+    this.remoteTasks = new Map();     // id -> task as the server (and pending local writes) has it
+    this.synced = new Map();          // id -> canon() of what we last sent or received
+    this.syncedTags = null;
+    this.syncedViews = new Map();     // id -> canon() of shared/personal views
+    this.teamViews = [];
+    this.personalViews = [];
+    this.viewsLoaded = { team: false, personal: false };
+  }
+
+  init() {
+    const { initializeApp, getAuth, initializeFirestore, persistentLocalCache, persistentMultipleTabManager,
+      connectAuthEmulator, connectFirestoreEmulator, onAuthStateChanged, getRedirectResult } = this.fb;
+    this.app = initializeApp(firebaseConfig);
+    this.auth = getAuth(this.app);
+    let cache;
+    try { cache = persistentLocalCache({ tabManager: persistentMultipleTabManager() }); } catch (_) { cache = undefined; }
+    this.db = initializeFirestore(this.app, { ignoreUndefinedProperties: true, ...(cache ? { localCache: cache } : {}) });
+    if (useEmulator) {
+      connectAuthEmulator(this.auth, "http://localhost:9099", { disableWarnings: true });
+      connectFirestoreEmulator(this.db, "localhost", 8080);
+      window.__tfTeam = this;
+      // Tests sign in without the Google popup.
+      window.__tfTestSignIn = (email, name) => this.fb.signInWithCredential(this.auth,
+        this.fb.GoogleAuthProvider.credential(JSON.stringify({ sub: "uid-" + lower(email).replace(/[^a-z0-9]/g, ""), email, email_verified: true, name: name || email.split("@")[0] })));
+    }
+    this.teamRef = this.fb.doc(this.db, "teams", TEAM_ID);
+    // The app hooks
+    APP.team = {
+      onLocalSave: () => this.onLocalSave(),
+      isOwner: () => this.isOwner(),
+      canDeleteView: (v) => (v.scope === "team" ? this.isOwner() : true),
+      canSaveViews: () => this.isOwner() || this.perm("devSaveViews"),
+      members: () => (this.teamData && this.teamData.members) || {},
+      user: () => this.user
+    };
+    getRedirectResult(this.auth).catch(err => this.authError(err));
+    onAuthStateChanged(this.auth, (user) => this.onUser(user));
+    window.addEventListener("online", () => this.renderHeader());
+    window.addEventListener("offline", () => this.renderHeader());
+  }
+
+  isOwner() { return !!(this.user && this.teamData && this.teamData.ownerUid === this.user.uid); }
+  perm(key) { const p = this.teamData && this.teamData.settings && this.teamData.settings.perms; return !!(p && p[key]); }
+  settings() { return (this.teamData && this.teamData.settings) || DEFAULT_SETTINGS; }
+
+  // ---------- sign-in ----------
+  showSignIn(note) {
+    gate({
+      title: "Sign in to TreeFlow",
+      text: note || "Your team's tasks, in one shared tree.",
+      actions: [{ html: `${GOOGLE_ICON}<span>Sign in with Google</span>`, cls: "tg-google", onClick: () => this.signIn() }],
+      small: "Invite-only: ask the team owner to add your email."
+    });
+  }
+  async signIn() {
+    const { GoogleAuthProvider, signInWithPopup, signInWithRedirect } = this.fb;
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: "select_account" });
+    try {
+      await signInWithPopup(this.auth, provider);
+    } catch (err) {
+      if (["auth/popup-blocked", "auth/operation-not-supported-in-this-environment", "auth/cancelled-popup-request"].includes(err.code)) {
+        try { await signInWithRedirect(this.auth, provider); } catch (e2) { this.authError(e2); }
+      } else this.authError(err);
+    }
+  }
+  authError(err) {
+    if (!err || err.code === "auth/popup-closed-by-user" || err.code === "auth/user-cancelled") return;
+    console.error(err);
+    const msg = err.code === "auth/unauthorized-domain"
+      ? `This site's address isn't allowed to sign in yet. In Firebase: Authentication → Settings → Authorized domains, add <b>${esc(location.hostname)}</b>.`
+      : `Sign-in didn't work (${esc(err.code || err.message)}). Try again.`;
+    this.showSignIn(msg);
+  }
+  async signOut() {
+    this.stop();
+    await this.fb.signOut(this.auth);
+  }
+
+  async onUser(user) {
+    this.stop();
+    this.user = user;
+    if (!user) { this.showSignIn(); return; }
+    gate({ spinner: true, text: "Opening your team…" });
+    try {
+      await this.enterTeam();
+    } catch (err) {
+      console.error(err);
+      gate({
+        title: "Couldn't open the team",
+        text: esc(err.code === "unavailable" ? "You seem to be offline. Connect once to finish signing in." : (err.message || String(err))),
+        actions: [{ label: "Try again", cls: "btn-primary", onClick: () => this.onUser(this.user) },
+          { label: "Sign out", onClick: () => this.signOut() }]
+      });
+    }
+  }
+
+  async enterTeam() {
+    const { getDoc, setDoc, updateDoc, serverTimestamp } = this.fb;
+    const u = this.user, email = lower(u.email);
+    let snap;
+    try {
+      snap = await getDoc(this.teamRef);
+    } catch (err) {
+      if (err.code === "permission-denied") { this.notOnTeam(); return; }
+      throw err;
+    }
+    if (!snap.exists()) {
+      if (email !== lower(ownerEmail)) {
+        gate({ title: "The team isn't set up yet", text: `The owner needs to sign in first. You're signed in as <b>${esc(u.email)}</b>.`,
+          actions: [{ label: "Sign out", onClick: () => this.signOut() }] });
+        return;
+      }
+      const personal = this.personalState();
+      await setDoc(this.teamRef, {
+        name: "TreeFlow team",
+        ownerUid: u.uid,
+        ownerEmail: email,
+        createdAt: serverTimestamp(),
+        members: { [u.uid]: { name: u.displayName || email, email, photo: u.photoURL || null, role: "owner", capacityHrs: DEFAULT_CAPACITY } },
+        invites: [],
+        settings: DEFAULT_SETTINGS,
+        tagGroups: plain((personal && personal.tagGroups) || APP.getState().tagGroups || [])
+      });
+      snap = await getDoc(this.teamRef);
+    }
+    let data = snap.data();
+    if (!data.members || !data.members[u.uid]) {
+      if ((data.invites || []).map(lower).includes(email)) {
+        await updateDoc(this.teamRef, {
+          [`members.${u.uid}`]: { name: u.displayName || email, email, photo: u.photoURL || null, role: "member", capacityHrs: DEFAULT_CAPACITY }
+        });
+        snap = await getDoc(this.teamRef);
+        data = snap.data();
+      } else { this.notOnTeam(); return; }
+    }
+    this.teamData = data;
+    this.listen();
+  }
+
+  notOnTeam() {
+    gate({
+      title: "You're not on this team yet",
+      text: `You're signed in as <b>${esc(this.user && this.user.email)}</b>. TreeFlow is invite-only: ask the owner to add this email, then sign in again.`,
+      actions: [{ label: "Use another account", cls: "btn-primary", onClick: async () => { await this.signOut(); this.signIn(); } },
+        { label: "Sign out", onClick: () => this.signOut() }]
+    });
+  }
+
+  personalState() {
+    try { return JSON.parse(localStorage.getItem(APP.personalStorageKey) || "null"); } catch (_) { return null; }
+  }
+
+  // ---------- live listeners ----------
+  listen() {
+    const { onSnapshot, collection } = this.fb;
+    let firstTasks = true;
+    this.unsubs.push(onSnapshot(this.teamRef, (snap) => {
+      if (!snap.exists()) return;
+      const data = snap.data();
+      if (!data.members || !data.members[this.user.uid]) { this.stop(); this.notOnTeam(); return; }
+      this.teamData = data;
+      this.applyTeamDoc();
+    }, (err) => this.listenError(err)));
+    this.unsubs.push(onSnapshot(collection(this.teamRef, "tasks"), { includeMetadataChanges: true }, (snap) => {
+      this.fromCache = snap.metadata.fromCache;
+      this.renderHeader();
+      if (snap.metadata.hasPendingWrites === false && !snap.docChanges().length && !firstTasks) return;
+      this.applyTasks(snap);
+      if (firstTasks) { firstTasks = false; this.afterFirstLoad(snap); }
+    }, (err) => this.listenError(err)));
+    this.unsubs.push(onSnapshot(collection(this.teamRef, "views"), (snap) => {
+      this.teamViews = snap.docs.map(d => ({ ...d.data(), id: d.id, scope: "team", builtin: false }));
+      this.viewsLoaded.team = true;
+      this.applyViews();
+    }, (err) => this.listenError(err)));
+    this.unsubs.push(onSnapshot(collection(this.db, "users", this.user.uid, "views"), (snap) => {
+      this.personalViews = snap.docs.map(d => ({ ...d.data(), id: d.id, scope: "personal", builtin: false }));
+      this.viewsLoaded.personal = true;
+      this.applyViews();
+    }, (err) => this.listenError(err)));
+  }
+  listenError(err) {
+    if (err.code === "permission-denied") { console.warn("Team access ended:", err.code); this.stop(); this.notOnTeam(); return; }
+    console.error(err);
+  }
+  stop() {
+    this.unsubs.forEach(u => { try { u(); } catch (_) {} });
+    this.unsubs = [];
+    this.ready = false;
+    this.remoteTasks.clear();
+    this.synced.clear();
+    this.syncedViews.clear();
+    this.syncedTags = null;
+    this.viewsLoaded = { team: false, personal: false };
+    const box = document.getElementById("team-menu-items");
+    if (box) box.remove();
+    const av = document.getElementById("team-avatar");
+    if (av) av.remove();
+  }
+
+  afterFirstLoad(snap) {
+    const personal = this.personalState();
+    const personalTasks = (personal && Array.isArray(personal.tasks)) ? personal.tasks : [];
+    if (this.isOwner() && snap.empty && !this.teamData.migratedAt && personalTasks.length) {
+      gate({
+        title: "Move your tasks into the team?",
+        text: `You have <b>${personalTasks.length}</b> tasks on this device. Move them into the shared team space so your teammates see them too? Your copy on this device stays as it is.`,
+        actions: [
+          { label: `Move ${personalTasks.length} tasks`, cls: "btn-primary", onClick: () => this.migrate(personal) },
+          { label: "Start with an empty team", onClick: () => { this.fb.updateDoc(this.teamRef, { migratedAt: Date.now() }); this.openApp(); } }
+        ]
+      });
+      return;
+    }
+    this.openApp();
+  }
+
+  async migrate(personal) {
+    const { writeBatch, doc, collection } = this.fb;
+    const tasks = personal.tasks || [];
+    gate({ spinner: true, text: `Moving ${tasks.length} tasks…` });
+    try {
+      const ops = tasks.map(t => {
+        const data = plain(t);
+        delete data.id;
+        data.createdBy = this.user.uid;
+        data.updatedBy = this.user.uid;
+        return (b) => b.set(doc(collection(this.teamRef, "tasks"), t.id), data);
+      });
+      (personal.views || []).filter(v => !v.builtin).forEach(v => {
+        const data = plain(v); delete data.id; delete data.scope; data.builtin = false;
+        ops.push((b) => b.set(doc(collection(this.teamRef, "views"), v.id), data));
+      });
+      ops.push((b) => b.update(this.teamRef, { migratedAt: Date.now(), tagGroups: plain(personal.tagGroups || []) }));
+      for (let i = 0; i < ops.length; i += 400) {
+        const b = writeBatch(this.db);
+        ops.slice(i, i + 400).forEach(fn => fn(b));
+        await b.commit();
+      }
+      APP.toast(`Moved ${tasks.length} tasks into the team`);
+      this.openApp();
+    } catch (err) {
+      console.error(err);
+      gate({ title: "Moving didn't finish", text: esc(err.message || String(err)),
+        actions: [{ label: "Try again", cls: "btn-primary", onClick: () => this.migrate(personal) }, { label: "Skip", onClick: () => this.openApp() }] });
+    }
+  }
+
+  openApp() {
+    this.ready = true;
+    this.renderHeader();
+    APP.closeGate();
+    APP.render();
+  }
+
+  // ---------- incoming ----------
+  applyTasks(snap) {
+    snap.docChanges().forEach(ch => {
+      const id = ch.doc.id;
+      if (ch.type === "removed") { this.remoteTasks.delete(id); this.synced.delete(id); return; }
+      const t = { ...ch.doc.data(), id };
+      this.remoteTasks.set(id, t);
+      this.synced.set(id, canon(t, TASK_SKIP));
+    });
+    const tasks = [...this.remoteTasks.values()].map(t => ({ ...t }));
+    APP.applyRemote(st => {
+      st.tasks = tasks;
+      const ids = new Set(tasks.map(t => t.id));
+      if (st.focusedTaskId && !ids.has(st.focusedTaskId)) { st.focusedTaskId = null; st.focusHistory = []; }
+    });
+  }
+
+  applyTeamDoc() {
+    const d = this.teamData, st = APP.getState(), s = this.settings();
+    const tagsJson = canon(d.tagGroups || []);
+    const changes = [];
+    if (Array.isArray(d.tagGroups) && tagsJson !== canon(st.tagGroups)) changes.push(x => { x.tagGroups = plain(d.tagGroups); });
+    this.syncedTags = tagsJson;
+    // First time on this device: start from the owner's preferences. Locked ones always follow the owner.
+    const initKey = "treeflow_team_prefs_init_" + this.user.uid;
+    let first = false;
+    try { first = !localStorage.getItem(initKey); localStorage.setItem(initKey, "1"); } catch (_) {}
+    PREFS.forEach(p => {
+      const val = s.prefs && p.key in s.prefs ? !!s.prefs[p.key] : p.def;
+      const locked = !!(s.locks && s.locks[p.key]);
+      const cur = p.key === "timerKeepAwake" ? st.timerKeepAwake !== false : !!st[p.key];
+      if ((locked || first) && cur !== val) changes.push(x => { x[p.key] = val; });
+    });
+    if (changes.length) APP.applyRemote(x => changes.forEach(fn => fn(x)));
+    this.applyLocksUi();
+    this.renderHeader();
+    if (this.ready) { APP.syncDrawerInputs(); APP.render(); }
+    // Keep open team screens current
+    if ($("team-modal") && $("team-modal").classList.contains("open")) this.renderTeamModal();
+    if ($("team-settings-modal") && $("team-settings-modal").classList.contains("open")) this.renderSettingsModal();
+  }
+
+  applyLocksUi() {
+    const s = this.settings(), owner = this.isOwner();
+    const lockedEl = (el, locked) => {
+      if (!el) return;
+      el.disabled = locked && !owner;
+      el.title = locked && !owner ? "Set for everyone by the team owner" : "";
+      const label = el.closest("label") || el;
+      label.classList.toggle("locked", locked && !owner);
+      let note = label.querySelector(".locked-note");
+      if (locked && !owner) {
+        if (!note) { note = document.createElement("span"); note.className = "locked-note"; note.textContent = "🔒 set by owner"; label.appendChild(note); }
+      } else if (note) note.remove();
+    };
+    lockedEl($("chk-prompt-time"), !!(s.locks && s.locks.promptTimeTag));
+    lockedEl($("chk-hide-done-parents"), !!(s.locks && s.locks.hideDoneParents));
+    lockedEl($("btn-timer-awake"), !!(s.locks && s.locks.timerKeepAwake));
+    const tagsBtn = $("btn-manage-tags");
+    if (tagsBtn) { tagsBtn.hidden = !owner && !this.perm("devEditTags"); }
+    // Owner-only menu items
+    ["btn-open-samples", "btn-open-delete-all"].forEach(id => { const el = $(id); if (el) el.hidden = !owner; });
+  }
+
+  applyViews() {
+    if (!this.viewsLoaded.team || !this.viewsLoaded.personal) return;
+    const custom = [...this.teamViews, ...this.personalViews];
+    this.syncedViews.clear();
+    custom.forEach(v => this.syncedViews.set(v.id, canon(v)));
+    APP.applyRemote(st => {
+      const builtins = st.views.filter(v => v.builtin);
+      st.views = APP.orderViews(builtins.concat(custom.map(v => ({ ...v }))));
+      if (!st.views.some(v => v.id === st.activeViewId)) st.activeViewId = "view-all";
+      if (!st.views.some(v => v.id === st.lastExecuteViewId)) st.lastExecuteViewId = "view-timeline";
+    });
+  }
+
+  // ---------- outgoing ----------
+  onLocalSave() {
+    if (!this.ready || !this.user) return;
+    const st = APP.getState();
+    const uid = this.user.uid, owner = this.isOwner();
+    const { doc, collection, writeBatch } = this.fb;
+
+    // 1) Deletions the owner hasn't allowed: put the tasks back.
+    const localIds = new Set(st.tasks.map(t => t.id));
+    const deleted = [...this.synced.keys()].filter(id => !localIds.has(id));
+    if (deleted.length && !owner) {
+      const blocked = deleted.filter(id => {
+        const t = this.remoteTasks.get(id);
+        if (this.perm("devDeleteAny")) return false;
+        return !(this.perm("devDeleteOwn") && t && t.createdBy === uid);
+      });
+      if (blocked.length) {
+        this.restoreFromRemote();
+        APP.toast(this.perm("devDeleteOwn") ? "You can only delete tasks you created" : "The team owner has turned off deleting tasks");
+        return;
+      }
+    }
+    // 2) Priority changes the owner hasn't allowed: undo just those.
+    if (!owner && !this.perm("devReorderPrio")) {
+      let reverted = false;
+      st.tasks.forEach(t => {
+        const r = this.remoteTasks.get(t.id);
+        const was = r ? (r.prioRank ?? null) : null;
+        if ((t.prioRank ?? null) !== was) { t.prioRank = was; reverted = true; }
+      });
+      if (reverted) { APP.toast("Only the team owner can change priorities"); APP.render(); }
+    }
+
+    const ops = [];
+    const tasksCol = collection(this.teamRef, "tasks");
+    st.tasks.forEach(t => {
+      const prev = this.synced.get(t.id);
+      if (!prev) { t.createdBy = uid; }
+      const c = canon(t, TASK_SKIP);
+      if (c === prev) return;
+      t.updatedBy = uid;
+      const data = plain(t);
+      delete data.id;
+      if (prev) {
+        const r = this.remoteTasks.get(t.id);
+        if (r && r.createdBy) data.createdBy = r.createdBy; // never changes after creation
+      }
+      this.synced.set(t.id, canon({ ...data, id: t.id }, TASK_SKIP));
+      ops.push(b => b.set(doc(tasksCol, t.id), data));
+    });
+    deleted.forEach(id => { this.synced.delete(id); ops.push(b => b.delete(doc(tasksCol, id))); });
+
+    // 3) Tags
+    const tagsJson = canon(st.tagGroups || []);
+    if (this.syncedTags !== null && tagsJson !== this.syncedTags) {
+      if (owner || this.perm("devEditTags")) {
+        this.syncedTags = tagsJson;
+        const groups = plain(st.tagGroups || []);
+        ops.push(b => b.update(this.teamRef, { tagGroups: groups }));
+      } else {
+        const groups = plain(this.teamData.tagGroups || []);
+        APP.applyRemote(x => { x.tagGroups = groups; });
+        APP.toast("Only the team owner can change tags");
+      }
+    }
+
+    // 4) Views (only saved ones; the built-in views stay on each device)
+    const custom = st.views.filter(v => !v.builtin);
+    const customIds = new Set(custom.map(v => v.id));
+    custom.forEach(v => {
+      const c = canon(v);
+      if (this.syncedViews.get(v.id) === c) return;
+      if (!v.scope) v.scope = "personal";
+      if (v.scope === "team" && !owner) v.scope = "personal";
+      if (v.scope === "personal" && !owner && !this.perm("devSaveViews")) return;
+      const data = plain(v); delete data.id; delete data.scope;
+      const ref = v.scope === "team" ? doc(collection(this.teamRef, "views"), v.id) : doc(this.db, "users", uid, "views", v.id);
+      this.syncedViews.set(v.id, canon(v));
+      ops.push(b => b.set(ref, data));
+    });
+    [...this.syncedViews.keys()].filter(id => !customIds.has(id)).forEach(id => {
+      const wasTeam = this.teamViews.some(v => v.id === id);
+      if (wasTeam && !owner) return; // the next snapshot puts it back
+      this.syncedViews.delete(id);
+      const ref = wasTeam ? doc(collection(this.teamRef, "views"), id) : doc(this.db, "users", uid, "views", id);
+      ops.push(b => b.delete(ref));
+    });
+
+    if (!ops.length) return;
+    for (let i = 0; i < ops.length; i += 400) {
+      const b = writeBatch(this.db);
+      ops.slice(i, i + 400).forEach(fn => fn(b));
+      b.commit().catch(err => this.writeError(err));
+    }
+  }
+
+  restoreFromRemote() {
+    const tasks = [...this.remoteTasks.values()].map(t => ({ ...t }));
+    this.synced.clear();
+    tasks.forEach(t => this.synced.set(t.id, canon(t, TASK_SKIP)));
+    APP.applyRemote(st => { st.tasks = tasks; });
+  }
+
+  writeError(err) {
+    console.error("Write failed:", err);
+    APP.toast(err.code === "permission-denied" ? "That change isn't allowed for your role, so it was undone" : "Couldn't save a change: " + (err.code || err.message));
+    // The server's version comes back through the listeners; make sure the app shows it.
+    setTimeout(() => this.restoreFromRemote(), 300);
+  }
+
+  // ---------- header + menu ----------
+  renderHeader() {
+    if (!this.user || !this.teamData) return;
+    const moreBtn = $("btn-more");
+    if (!moreBtn) return;
+    let av = $("team-avatar");
+    if (!av) {
+      av = document.createElement("button");
+      av.type = "button";
+      av.id = "team-avatar";
+      av.className = "team-avatar";
+      av.addEventListener("click", (e) => { e.stopPropagation(); moreBtn.click(); });
+      moreBtn.parentElement.insertBefore(av, moreBtn);
+    }
+    const u = this.user;
+    const offline = !navigator.onLine;
+    av.classList.toggle("offline", offline);
+    av.title = `${u.displayName || u.email}${offline ? " · offline, changes will sync" : " · synced"}`;
+    av.setAttribute("aria-label", av.title);
+    av.innerHTML = (u.photoURL ? `<img src="${esc(u.photoURL)}" alt="" referrerpolicy="no-referrer" />` : esc(initials(u.displayName, u.email))) + `<span class="sync-dot"></span>`;
+
+    const menu = $("more-menu");
+    let box = $("team-menu-items");
+    if (!box) {
+      box = document.createElement("div");
+      box.id = "team-menu-items";
+      menu.insertBefore(box, menu.firstChild);
+    }
+    box.innerHTML = `<div class="more-item" style="cursor:default"><b>${esc(u.displayName || "Signed in")}</b><span class="more-item-note">${esc(u.email)} · ${this.isOwner() ? "Owner" : "Member"}</span></div>`
+      + `<button type="button" class="more-item" role="menuitem" data-team="team">Team</button>`
+      + (this.isOwner() ? `<button type="button" class="more-item" role="menuitem" data-team="settings">Team settings</button>` : "")
+      + `<button type="button" class="more-item" role="menuitem" data-team="signout">Sign out</button>`;
+    box.querySelector('[data-team="team"]').addEventListener("click", () => { closeMore(); this.openTeamModal(); });
+    const sb = box.querySelector('[data-team="settings"]');
+    if (sb) sb.addEventListener("click", () => { closeMore(); this.openSettingsModal(); });
+    box.querySelector('[data-team="signout"]').addEventListener("click", () => { closeMore(); this.signOut(); });
+  }
+
+  // ---------- Team screen ----------
+  modal(id, title) {
+    let bd = $(id);
+    if (!bd) {
+      bd = document.createElement("div");
+      bd.id = id;
+      bd.className = "modal-backdrop team-modal";
+      bd.setAttribute("role", "dialog");
+      bd.setAttribute("aria-modal", "true");
+      bd.innerHTML = `<div class="modal"><div class="modal-header"><h3 class="modal-title">${esc(title)}</h3><button type="button" class="icon-btn" aria-label="Close">✕</button></div><div class="tm-body"></div></div>`;
+      bd.addEventListener("click", (e) => { if (e.target === bd) bd.classList.remove("open"); });
+      bd.querySelector(".icon-btn").addEventListener("click", () => bd.classList.remove("open"));
+      document.body.appendChild(bd);
+    }
+    return bd;
+  }
+  openTeamModal() { const bd = this.modal("team-modal", "Team"); this.renderTeamModal(); bd.classList.add("open"); }
+  renderTeamModal() {
+    const bd = $("team-modal"), body = bd.querySelector(".tm-body");
+    const d = this.teamData, owner = this.isOwner();
+    const members = Object.entries(d.members || {}).map(([uid, m]) => ({ uid, ...m }))
+      .sort((a, b) => (a.role === "owner" ? -1 : b.role === "owner" ? 1 : String(a.name).localeCompare(String(b.name))));
+    const memberEmails = new Set(members.map(m => lower(m.email)));
+    const pending = (d.invites || []).filter(e => !memberEmails.has(lower(e)));
+    body.innerHTML = `<div class="team-list">`
+      + members.map(m => `<div class="team-member" data-uid="${esc(m.uid)}">
+          <span class="team-avatar">${m.photo ? `<img src="${esc(m.photo)}" alt="" referrerpolicy="no-referrer" />` : esc(initials(m.name, m.email))}</span>
+          <div class="tm-main"><div class="tm-name">${esc(m.name || m.email)}${m.uid === this.user.uid ? " (you)" : ""}</div><div class="tm-sub">${esc(m.email)} · ${m.role === "owner" ? "Owner" : "Member"}</div></div>
+          ${owner ? `<label class="tm-cap-label">h/week<br><input class="input tm-cap" type="number" min="0" max="80" step="1" value="${Number(m.capacityHrs ?? DEFAULT_CAPACITY)}" aria-label="Weekly capacity for ${esc(m.name || m.email)}" /></label>` : `<span class="tm-cap-label">${Number(m.capacityHrs ?? DEFAULT_CAPACITY)}h/week</span>`}
+          ${owner && m.role !== "owner" ? `<button type="button" class="icon-btn tm-remove" aria-label="Remove ${esc(m.email)}" title="Remove from team">✕</button>` : ""}
+        </div>`).join("")
+      + pending.map(e => `<div class="team-member" data-invite="${esc(e)}">
+          <span class="team-avatar" style="background:var(--bg-surface-3);color:var(--text-secondary)">${esc(initials("", e))}</span>
+          <div class="tm-main"><div class="tm-name">${esc(e)}</div><div class="tm-sub">Invited · hasn't signed in yet</div></div>
+          ${owner ? `<button type="button" class="icon-btn tm-uninvite" aria-label="Cancel invite for ${esc(e)}" title="Cancel invite">✕</button>` : ""}
+        </div>`).join("")
+      + `</div>`
+      + (owner ? `<form class="team-add" autocomplete="off"><input class="input" type="email" placeholder="teammate@gmail.com" aria-label="Email to invite" required /><button type="submit" class="btn btn-primary">Invite</button></form>
+          <p class="data-note" style="margin-top:8px">They sign in with Google using this email. Only people you invite can open the team.</p>` : `<p class="data-note">Only the owner can add or remove people.</p>`);
+    if (!owner) return;
+    const { updateDoc, arrayUnion, arrayRemove, deleteField } = this.fb;
+    body.querySelectorAll(".tm-cap").forEach(inp => inp.addEventListener("change", () => {
+      const uid = inp.closest(".team-member").dataset.uid;
+      const v = Math.max(0, Math.min(80, Math.round(Number(inp.value) || 0)));
+      updateDoc(this.teamRef, { [`members.${uid}.capacityHrs`]: v }).then(() => APP.toast(`Capacity: ${v}h a week`)).catch(e => this.writeError(e));
+    }));
+    body.querySelectorAll(".tm-remove").forEach(btn => btn.addEventListener("click", () => {
+      const uid = btn.closest(".team-member").dataset.uid;
+      const m = d.members[uid];
+      if (!confirm(`Remove ${m.name || m.email} from the team? They lose access straight away. Their tasks stay.`)) return;
+      updateDoc(this.teamRef, { [`members.${uid}`]: deleteField(), invites: arrayRemove(m.email, lower(m.email)) })
+        .then(() => APP.toast(`Removed ${m.email}`)).catch(e => this.writeError(e));
+    }));
+    body.querySelectorAll(".tm-uninvite").forEach(btn => btn.addEventListener("click", () => {
+      const e = btn.closest(".team-member").dataset.invite;
+      updateDoc(this.teamRef, { invites: arrayRemove(e) }).then(() => APP.toast("Invite cancelled")).catch(er => this.writeError(er));
+    }));
+    body.querySelector(".team-add").addEventListener("submit", (ev) => {
+      ev.preventDefault();
+      const inp = ev.target.querySelector("input");
+      const email = lower(inp.value);
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { APP.toast("Type a full email address"); return; }
+      if (memberEmails.has(email) || (d.invites || []).map(lower).includes(email)) { APP.toast("Already on the team"); return; }
+      updateDoc(this.teamRef, { invites: arrayUnion(email) }).then(() => APP.toast(`Invited ${email}: they can sign in now`)).catch(e => this.writeError(e));
+      inp.value = "";
+    });
+  }
+
+  // ---------- Team settings (owner) ----------
+  openSettingsModal() { const bd = this.modal("team-settings-modal", "Team settings"); this.renderSettingsModal(); bd.classList.add("open"); }
+  renderSettingsModal() {
+    const body = $("team-settings-modal").querySelector(".tm-body");
+    const s = this.settings();
+    const sw = (name, on) => `<span class="switch"><input type="checkbox" data-k="${name}" ${on ? "checked" : ""} /><span></span></span>`;
+    body.innerHTML = `<div class="tset-section">Preferences</div>
+      <p class="data-note">Your choice is everyone's starting point. Lock it to make it the same for the whole team.</p>`
+      + PREFS.map(p => `<div class="tset-row"><div class="tset-label">${esc(p.label)}</div>
+          <label class="tset-lock"><input type="checkbox" data-lock="${p.key}" ${s.locks && s.locks[p.key] ? "checked" : ""} /> 🔒 Lock</label>
+          ${sw("prefs." + p.key, s.prefs && p.key in s.prefs ? s.prefs[p.key] : p.def)}</div>`).join("")
+      + `<div class="tset-section">Permissions</div>`
+      + PERMS.map(p => `<div class="tset-row"><div class="tset-label">${esc(p.label)}${p.sub ? `<small>${esc(p.sub)}</small>` : ""}</div>${sw("perms." + p.key, s.perms && p.key in s.perms ? s.perms[p.key] : p.def)}</div>`).join("")
+      + `<p class="data-note" style="margin-top:12px">Changes apply to everyone within a second or two. Firebase also enforces the permissions.</p>`;
+    const { updateDoc } = this.fb;
+    body.querySelectorAll("input[data-k]").forEach(inp => inp.addEventListener("change", () => {
+      updateDoc(this.teamRef, { ["settings." + inp.dataset.k]: inp.checked }).catch(e => this.writeError(e));
+    }));
+    body.querySelectorAll("input[data-lock]").forEach(inp => inp.addEventListener("change", () => {
+      updateDoc(this.teamRef, { ["settings.locks." + inp.dataset.lock]: inp.checked })
+        .then(() => APP.toast(inp.checked ? "Locked for the whole team" : "Unlocked: each person can choose"))
+        .catch(e => this.writeError(e));
+    }));
+  }
+}
+
+function closeMore() {
+  const menu = document.getElementById("more-menu");
+  const btn = document.getElementById("btn-more");
+  if (menu) menu.classList.remove("open");
+  if (btn) btn.setAttribute("aria-expanded", "false");
+}
+
+if (APP && APP.teamMode) start();

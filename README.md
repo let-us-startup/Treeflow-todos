@@ -18,6 +18,27 @@ On the deployed site: **iPhone/iPad** Safari → Share → *Add to Home Screen*;
 ## Deploy (Cloudflare Workers)
 `wrangler.jsonc` serves the `public/` folder as a static site. With Workers Builds connected to this repo, every push to `main` deploys automatically (deploy command: `npx wrangler deploy`). To deploy by hand: `npx wrangler deploy`.
 
+## Team mode (Firebase)
+
+On the hosted site, TreeFlow is a shared team space: sign in with Google, invite-only.
+
+- **One shared tree.** Tasks are stored in Firestore as a flat list (`teams/main/tasks/{id}`), and subtasks point to their parent with `parentId`. Changes show up live for everyone.
+- **Owner:**
+  - invites people by email, sets each person's weekly capacity, and removes people;
+  - controls **Team settings**: preferences, each with an optional 🔒 lock for everyone, and member permissions (delete own/any tasks, change priorities, save views, edit tags).
+- **Views:** the owner saves views for 👥 Team or 🔒 Only me. Members' views are always their own.
+- **Per person, per device:** theme, which folders are collapsed, search, unlocked preferences.
+- **Rules:** `firestore.rules` enforces the permissions on the server, not only in the app.
+- **Personal mode:** opening `index.html` as a file, or adding `?demo=1` to the address, uses the original version that stores everything on this device.
+
+Setup, once:
+
+1. Set the owner's Google email in `public/team.js` (`OWNER_EMAIL`) and in `firestore.rules` (`ownerEmail()`).
+2. Firebase console → Authentication → Sign-in method → enable **Google**. Under Settings → Authorized domains, add the site's domain.
+3. Firestore Database → Create database (production mode) → Rules → paste `firestore.rules` → Publish.
+
+Test with the emulators: `tests/team/run.sh` (needs Java).
+
 ## Tests
 Headless browser tests using [Playwright](https://playwright.dev), emulating an iPhone 13.
 

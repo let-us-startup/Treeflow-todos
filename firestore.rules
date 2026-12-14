@@ -1,0 +1,77 @@
+rules_version = '2';
+
+// TreeFlow team mode. Paste into Firebase console → Firestore Database → Rules → Publish.
+// Set OWNER_EMAIL below to the Google account that owns the team (lowercase).
+service cloud.firestore {
+  match /databases/{db}/documents {
+
+    function ownerEmail() { return "OWNER_EMAIL_NOT_SET"; }
+
+    function signedIn() { return request.auth != null; }
+    function myEmail() { return request.auth.token.email.lower(); }
+    function verified() { return request.auth.token.email_verified == true; }
+    function teamDoc(t) { return get(/databases/$(db)/documents/teams/$(t)).data; }
+    function isMember(t) { return signedIn() && request.auth.uid in teamDoc(t).members; }
+    function isOwner(t) { return signedIn() && teamDoc(t).ownerUid == request.auth.uid; }
+    function perm(t, p) { return teamDoc(t).settings.perms.get(p, false) == true; }
+
+    function validTask(d) {
+      return d.title is string && d.title.size() > 0 && d.title.size() <= 500
+        && (!('parentId' in d) || d.parentId == null || d.parentId is string)
+        && (!('completed' in d) || d.completed is bool)
+        && (!('estimateMin' in d) || d.estimateMin == null || d.estimateMin is number)
+        && d.keys().size() <= 40;
+    }
+
+    match /teams/{t} {
+      // Members (and people invited by email) can read the team; a missing team can be checked by anyone signed in.
+      allow read: if signedIn() && (resource == null
+        || request.auth.uid in resource.data.members
+        || (verified() && myEmail() in resource.data.invites));
+
+      // Only the owner's account can create the team, as its owner.
+      allow create: if signedIn() && verified() && myEmail() == ownerEmail()
+        && request.resource.data.ownerUid == request.auth.uid
+        && request.resource.data.members[request.auth.uid].role == 'owner';
+
+      allow update: if signedIn() && (
+        // The owner changes anything except who owns it.
+        (resource.data.ownerUid == request.auth.uid && request.resource.data.ownerUid == resource.data.ownerUid)
+        // An invited person adds only themselves, as a member, with their own email.
+        || (verified() && myEmail() in resource.data.invites
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members'])
+            && request.resource.data.members.diff(resource.data.members).affectedKeys().hasOnly([request.auth.uid])
+            && request.resource.data.members[request.auth.uid].role == 'member'
+            && request.resource.data.members[request.auth.uid].email == myEmail())
+        // Members may edit tags when the owner allows it.
+        || (request.auth.uid in resource.data.members
+            && resource.data.settings.perms.get('devEditTags', false) == true
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['tagGroups']))
+      );
+      allow delete: if false;
+
+      match /tasks/{taskId} {
+        allow read: if isMember(t);
+        allow create: if isMember(t) && validTask(request.resource.data)
+          && request.resource.data.createdBy == request.auth.uid;
+        allow update: if isMember(t) && validTask(request.resource.data)
+          && request.resource.data.createdBy == resource.data.createdBy
+          && (isOwner(t) || perm(t, 'devReorderPrio')
+              || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['prioRank']));
+        allow delete: if isMember(t) && (isOwner(t) || perm(t, 'devDeleteAny')
+          || (perm(t, 'devDeleteOwn') && resource.data.createdBy == request.auth.uid));
+      }
+
+      // Views the owner shares with everyone.
+      match /views/{viewId} {
+        allow read: if isMember(t);
+        allow write: if isOwner(t);
+      }
+    }
+
+    // Each person's own views.
+    match /users/{uid}/views/{viewId} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
+    }
+  }
+}

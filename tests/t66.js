@@ -5,7 +5,7 @@ const { chromium } = require('playwright');
   const ctx = await b.newContext({ viewport: { width: 390, height: 844 } });
   const p = await ctx.newPage();
   const errs = []; p.on('pageerror', e => errs.push(e.message));
-  await p.goto('http://localhost:8765/');
+  await p.goto('http://localhost:8765/?demo=1');
   const man = await p.evaluate(async () => (await fetch(document.querySelector('link[rel=manifest]').href)).json());
   console.log('manifest:', man.name, man.display, man.icons.length, 'icons');
   for (const ic of man.icons) console.log('  icon', ic.src, (await p.evaluate(u => fetch(u).then(r => r.status), ic.src)));
