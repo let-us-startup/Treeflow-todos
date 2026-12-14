@@ -225,7 +225,10 @@ class Team {
     try {
       snap = await getDoc(this.teamRef);
     } catch (err) {
-      if (err.code === "permission-denied") { this.notOnTeam(); return; }
+      if (err.code === "permission-denied") {
+        if (email === lower(ownerEmail)) { this.rulesProblem(err); return; }
+        this.notOnTeam(); return;
+      }
       throw err;
     }
     if (!snap.exists()) {
@@ -259,6 +262,20 @@ class Team {
     }
     this.teamData = data;
     this.listen();
+  }
+
+  // The owner was refused: Firebase's rules aren't the ones from firestore.rules (yet).
+  rulesProblem(err) {
+    console.warn("Owner refused by Firestore rules:", err && err.message);
+    gate({
+      title: "Firebase isn't letting TreeFlow in yet",
+      text: `You're signed in as <b>${esc(this.user.email)}</b>, the team owner, but the database refused to open the team. `
+        + `This almost always means the security rules aren't published yet.<br><br>`
+        + `In the Firebase console: <b>Firestore Database → Rules</b>, replace everything with the contents of <b>firestore.rules</b> from the repo, then tap <b>Publish</b>. Wait a minute and tap Try again.`,
+      actions: [{ label: "Try again", cls: "btn-primary", onClick: () => this.onUser(this.user) },
+        { label: "Sign out", onClick: () => this.signOut() }],
+      small: esc((err && err.code) || "")
+    });
   }
 
   notOnTeam() {
