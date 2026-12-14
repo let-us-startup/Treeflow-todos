@@ -129,6 +129,11 @@ class Team {
     this.teamViews = [];
     this.personalViews = [];
     this.viewsLoaded = { team: false, personal: false };
+    this.syncedFolds = null;          // canon() of this person's collapsed folders as last saved/received
+    this.foldTimer = null;
+    this.sheetTaskId = null;          // task open in the edit sheet (for comments)
+    this.commentUnsub = null;
+    this.comments = [];
   }
 
   init() {
@@ -161,6 +166,7 @@ class Team {
     };
     getRedirectResult(this.auth).catch(err => this.authError(err));
     onAuthStateChanged(this.auth, (user) => this.onUser(user));
+    window.addEventListener("treeflow:sheet", (e) => this.onSheet(e.detail || {}));
     window.addEventListener("online", () => this.renderHeader());
     window.addEventListener("offline", () => this.renderHeader());
   }
@@ -317,6 +323,8 @@ class Team {
       this.viewsLoaded.team = true;
       this.applyViews();
     }, (err) => this.listenError(err)));
+    // This person's collapsed folders, shared across their devices
+    this.unsubs.push(onSnapshot(this.fb.doc(this.db, "users", this.user.uid, "prefs", "ui"), (snap) => this.applyFolds(snap), (err) => this.listenError(err)));
     this.unsubs.push(onSnapshot(collection(this.db, "users", this.user.uid, "views"), (snap) => {
       this.personalViews = snap.docs.map(d => ({ ...d.data(), id: d.id, scope: "personal", builtin: false }));
       this.viewsLoaded.personal = true;
@@ -335,6 +343,9 @@ class Team {
     this.synced.clear();
     this.syncedViews.clear();
     this.syncedTags = null;
+    this.syncedFolds = null;
+    clearTimeout(this.foldTimer);
+    this.stopComments();
     this.viewsLoaded = { team: false, personal: false };
     const box = document.getElementById("team-menu-items");
     if (box) box.remove();
@@ -407,6 +418,7 @@ class Team {
       this.synced.set(id, canon(t, TASK_SKIP));
     });
     const tasks = [...this.remoteTasks.values()].map(t => ({ ...t }));
+    if (this.sheetTaskId) setTimeout(() => this.renderSheetTeam(), 0);
     APP.applyRemote(st => {
       st.tasks = tasks;
       const ids = new Set(tasks.map(t => t.id));
@@ -474,6 +486,169 @@ class Team {
     });
   }
 
+  // ---------- collapsed folders (per person, synced across their devices) ----------
+  foldsOf(st) {
+    const ids = new Set(st.tasks.map(t => t.id));
+    const tasks = {};
+    Object.entries(st.collapsedTaskIds || {}).forEach(([k, v]) => { if (v && ids.has(k)) tasks[k] = true; });
+    const groups = {};
+    Object.entries(st.collapsedGroupKeys || {}).slice(-400).forEach(([k, v]) => { groups[k] = !!v; });
+    return { collapsedTaskIds: tasks, collapsedGroupKeys: groups };
+  }
+  applyFolds(snap) {
+    if (snap.metadata.hasPendingWrites) return;
+    const st = APP.getState();
+    if (!snap.exists()) {
+      // First device: start the shared copy from this one
+      this.syncedFolds = "";
+      if (this.ready) this.queueFolds(true);
+      return;
+    }
+    const d = snap.data();
+    const remote = { collapsedTaskIds: d.collapsedTaskIds || {}, collapsedGroupKeys: d.collapsedGroupKeys || {} };
+    const rc = canon(remote);
+    this.syncedFolds = rc;
+    if (canon(this.foldsOf(st)) === rc) return;
+    APP.applyRemote(x => { x.collapsedTaskIds = { ...remote.collapsedTaskIds }; x.collapsedGroupKeys = { ...remote.collapsedGroupKeys }; }, { soon: true });
+  }
+  queueFolds(now) {
+    clearTimeout(this.foldTimer);
+    this.foldTimer = setTimeout(() => {
+      if (!this.ready || !this.user || this.syncedFolds === null) return;
+      const f = this.foldsOf(APP.getState());
+      const c = canon(f);
+      if (c === this.syncedFolds) return;
+      this.syncedFolds = c;
+      this.fb.setDoc(this.fb.doc(this.db, "users", this.user.uid, "prefs", "ui"), { ...f, at: Date.now() }).catch(err => console.warn("Folders not saved:", err.code || err));
+    }, now ? 0 : 800);
+  }
+
+  // ---------- task sheet: who and when, comments ----------
+  onSheet({ open, taskId }) {
+    const box = $("sheet-team");
+    if (!box) return;
+    if (!open || !taskId || !this.ready) { this.stopComments(); box.hidden = true; box.innerHTML = ""; return; }
+    if (this.sheetTaskId === taskId && this.commentUnsub) { this.renderSheetTeam(); return; }
+    this.stopComments();
+    this.sheetTaskId = taskId;
+    this.comments = [];
+    this.commentsLoaded = false;
+    box.hidden = false;
+    box.innerHTML = `<div class="st-meta"></div><div class="st-head">Comments</div><div class="st-list"><div class="st-empty">Loading…</div></div>
+      <div class="st-new"><textarea class="input" rows="1" maxlength="2000" placeholder="Write a comment" aria-label="Write a comment"></textarea><button type="button" class="btn btn-primary">Send</button></div>`;
+    const ta = box.querySelector("textarea"), send = box.querySelector(".st-new .btn");
+    const grow = () => { ta.style.height = "auto"; ta.style.height = Math.min(140, ta.scrollHeight) + "px"; };
+    ta.addEventListener("input", grow);
+    ta.addEventListener("keydown", (e) => {
+      // Enter sends the comment (Shift+Enter: new line) instead of saving the task
+      if (e.key === "Enter") { e.stopPropagation(); if (!e.shiftKey) { e.preventDefault(); this.addComment(ta); } }
+    });
+    send.addEventListener("click", () => this.addComment(ta));
+    const { onSnapshot, collection, query, orderBy } = this.fb;
+    this.commentUnsub = onSnapshot(query(collection(this.teamRef, "tasks", taskId, "comments"), orderBy("at", "asc")), (snap) => {
+      this.comments = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      this.commentsLoaded = true;
+      this.renderSheetTeam();
+    }, (err) => { console.warn("Comments:", err.code || err); this.commentsLoaded = true; this.renderSheetTeam(); });
+    this.renderSheetTeam();
+  }
+  stopComments() {
+    if (this.commentUnsub) { try { this.commentUnsub(); } catch (_) {} }
+    this.commentUnsub = null;
+    this.sheetTaskId = null;
+  }
+  ago(ms) {
+    if (!ms) return "";
+    const s = Math.max(0, (Date.now() - ms) / 1000);
+    if (s < 60) return "just now";
+    if (s < 3600) return Math.floor(s / 60) + "m ago";
+    if (s < 86400) return Math.floor(s / 3600) + "h ago";
+    if (s < 7 * 86400) return Math.floor(s / 86400) + "d ago";
+    return new Date(ms).toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  }
+  nameOf(uid, fallback) {
+    const m = this.teamData && this.teamData.members && this.teamData.members[uid];
+    if (uid && this.user && uid === this.user.uid) return "You";
+    return (m && (m.name || m.email)) || fallback || "Someone";
+  }
+  renderSheetTeam() {
+    const box = $("sheet-team");
+    if (!box || box.hidden || !this.sheetTaskId) return;
+    const t = this.remoteTasks.get(this.sheetTaskId) || APP.getState().tasks.find(x => x.id === this.sheetTaskId);
+    const meta = box.querySelector(".st-meta");
+    if (t) {
+      const parts = [];
+      if (t.createdBy) parts.push(`Created by <b>${esc(this.nameOf(t.createdBy))}</b>${t.createdAt ? " · " + esc(this.ago(t.createdAt)) : ""}`);
+      if (t.updatedBy && (t.updatedBy !== t.createdBy || (t.updatedAt && t.createdAt && t.updatedAt - t.createdAt > 60000))) parts.push(`edited by <b>${esc(this.nameOf(t.updatedBy))}</b>${t.updatedAt ? " " + esc(this.ago(t.updatedAt)) : ""}`);
+      if (t.completed && t.completedBy) parts.push(`done by <b>${esc(this.nameOf(t.completedBy))}</b>${t.completedAt ? " " + esc(this.ago(t.completedAt)) : ""}`);
+      meta.innerHTML = parts.join(" · ");
+    } else meta.innerHTML = "";
+    const list = box.querySelector(".st-list");
+    if (!this.commentsLoaded) return;
+    const owner = this.isOwner(), me = this.user.uid;
+    list.innerHTML = this.comments.length ? this.comments.map(c => {
+      const m = this.teamData.members[c.by] || { name: c.byName };
+      const av = m.photo ? `<img src="${esc(m.photo)}" alt="" referrerpolicy="no-referrer" />` : esc(initials(m.name || c.byName, m.email));
+      return `<div class="st-comment" data-id="${esc(c.id)}"><span class="team-avatar">${av}</span><div class="st-body"><div class="st-who"><b>${esc(this.nameOf(c.by, c.byName))}</b> · ${esc(this.ago(c.at))}${(c.by === me || owner) ? ` <button type="button" class="st-del" aria-label="Delete comment">Delete</button>` : ""}</div><div class="st-text">${esc(c.text)}</div></div></div>`;
+    }).join("") : `<div class="st-empty">No comments yet.</div>`;
+    list.querySelectorAll(".st-del").forEach(b => b.addEventListener("click", () => this.deleteComment(b.closest(".st-comment").dataset.id)));
+  }
+  async addComment(ta) {
+    const text = ta.value.trim();
+    if (!text || !this.sheetTaskId) return;
+    const taskId = this.sheetTaskId;
+    if (!this.remoteTasks.has(taskId)) { APP.toast("Save the task first, then comment"); return; }
+    const { writeBatch, doc, collection, increment } = this.fb;
+    const b = writeBatch(this.db);
+    const ref = doc(collection(this.teamRef, "tasks", taskId, "comments"));
+    b.set(ref, { text: text.slice(0, 2000), by: this.user.uid, byName: this.user.displayName || this.user.email, at: Date.now() });
+    b.update(doc(this.teamRef, "tasks", taskId), { commentCount: increment(1) });
+    ta.value = ""; ta.style.height = "auto";
+    try { await b.commit(); } catch (err) { ta.value = text; this.writeError(err); }
+  }
+  async deleteComment(id) {
+    const taskId = this.sheetTaskId;
+    if (!taskId || !confirm("Delete this comment?")) return;
+    const { writeBatch, doc, increment } = this.fb;
+    const b = writeBatch(this.db);
+    b.delete(doc(this.teamRef, "tasks", taskId, "comments", id));
+    if (this.remoteTasks.has(taskId)) b.update(doc(this.teamRef, "tasks", taskId), { commentCount: increment(-1) });
+    try { await b.commit(); } catch (err) { this.writeError(err); }
+  }
+
+  // ---------- backup (owner) ----------
+  async downloadBackup() {
+    const { getDocs, collection } = this.fb;
+    APP.toast("Preparing backup…");
+    try {
+      const tasksSnap = await getDocs(collection(this.teamRef, "tasks"));
+      const tasks = tasksSnap.docs.map(d => ({ ...d.data(), id: d.id }));
+      const viewsSnap = await getDocs(collection(this.teamRef, "views"));
+      const views = viewsSnap.docs.map(d => ({ ...d.data(), id: d.id, builtin: false, scope: "team" }));
+      const comments = {};
+      for (const t of tasks.filter(t => t.commentCount > 0)) {
+        const cs = await getDocs(collection(this.teamRef, "tasks", t.id, "comments"));
+        if (!cs.empty) comments[t.id] = cs.docs.map(d => ({ id: d.id, ...d.data() }));
+      }
+      const team = plain({ ...this.teamData, createdAt: undefined });
+      const st = APP.getState();
+      // Top-level tasks / views / tagGroups keep it importable by TreeFlow's own Import too.
+      const backup = {
+        format: "treeflow-team-backup", version: 1, exportedAt: new Date().toISOString(),
+        tasks, views: st.views.filter(v => v.builtin).concat(views), tagGroups: plain(this.teamData.tagGroups || []),
+        team, comments
+      };
+      const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `treeflow-team-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      APP.toast(`Backup saved: ${tasks.length} tasks`);
+      return backup;
+    } catch (err) { this.writeError(err); return null; }
+  }
+
   // ---------- outgoing ----------
   onLocalSave() {
     if (!this.ready || !this.user) return;
@@ -518,6 +693,16 @@ class Team {
       });
       if (reverted) { APP.toast("Only the team owner can assign tasks to others"); APP.render(); }
     }
+
+    // Remember when and by whom a task was finished (for Reports)
+    st.tasks.forEach(t => {
+      const r = this.remoteTasks.get(t.id);
+      const was = !!(r && r.completed);
+      if (t.completed && !was && !t.completedAt) { t.completedAt = Date.now(); t.completedBy = uid; }
+      else if (t.completed && !was && r && !r.completed) { t.completedAt = Date.now(); t.completedBy = uid; }
+      else if (!t.completed && (t.completedAt || t.completedBy)) { delete t.completedAt; delete t.completedBy; }
+    });
+    this.queueFolds();
 
     const ops = [];
     const tasksCol = collection(this.teamRef, "tasks");
@@ -626,11 +811,18 @@ class Team {
     }
     box.innerHTML = `<div class="more-item" style="cursor:default"><b>${esc(u.displayName || "Signed in")}</b><span class="more-item-note">${esc(u.email)} · ${this.isOwner() ? "Owner" : "Member"}</span></div>`
       + `<button type="button" class="more-item" role="menuitem" data-team="workload">Workload</button>`
+      + `<button type="button" class="more-item" role="menuitem" data-team="plan">Week plan</button>`
+      + `<button type="button" class="more-item" role="menuitem" data-team="reports">Reports</button>`
       + `<button type="button" class="more-item" role="menuitem" data-team="team">Team</button>`
       + (this.isOwner() ? `<button type="button" class="more-item" role="menuitem" data-team="settings">Team settings</button>` : "")
+      + (this.isOwner() ? `<button type="button" class="more-item" role="menuitem" data-team="backup">Download team backup</button>` : "")
       + `<button type="button" class="more-item" role="menuitem" data-team="signout">Sign out</button>`;
     box.querySelector('[data-team="team"]').addEventListener("click", () => { closeMore(); this.openTeamModal(); });
     box.querySelector('[data-team="workload"]').addEventListener("click", () => { closeMore(); APP.openWorkload(); });
+    box.querySelector('[data-team="plan"]').addEventListener("click", () => { closeMore(); APP.openPlanner(); });
+    box.querySelector('[data-team="reports"]').addEventListener("click", () => { closeMore(); APP.openReports(); });
+    const bk = box.querySelector('[data-team="backup"]');
+    if (bk) bk.addEventListener("click", () => { closeMore(); this.downloadBackup(); });
     const sb = box.querySelector('[data-team="settings"]');
     if (sb) sb.addEventListener("click", () => { closeMore(); this.openSettingsModal(); });
     box.querySelector('[data-team="signout"]').addEventListener("click", () => { closeMore(); this.signOut(); });

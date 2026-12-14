@@ -71,6 +71,19 @@ service cloud.firestore {
               || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['prioRank']));
         allow delete: if isMember(t) && (isOwner(t) || perm(t, 'devDeleteAny')
           || (perm(t, 'devDeleteOwn') && resource.data.createdBy == request.auth.uid));
+
+        // Comments on a task: members read and write their own; the owner can delete any.
+        match /comments/{commentId} {
+          allow read: if isMember(t);
+          allow create: if isMember(t)
+            && request.resource.data.keys().hasOnly(['text', 'by', 'byName', 'at'])
+            && request.resource.data.by == request.auth.uid
+            && request.resource.data.text is string
+            && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 2000
+            && request.resource.data.at is number;
+          allow update: if false;
+          allow delete: if isMember(t) && (resource.data.by == request.auth.uid || isOwner(t));
+        }
       }
 
       // Views the owner shares with everyone.
@@ -80,8 +93,8 @@ service cloud.firestore {
       }
     }
 
-    // Each person's own views.
-    match /users/{uid}/views/{viewId} {
+    // Each person's own views and settings (like collapsed folders).
+    match /users/{uid}/{document=**} {
       allow read, write: if signedIn() && request.auth.uid == uid;
     }
   }

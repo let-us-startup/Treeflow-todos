@@ -32,6 +32,18 @@ On the hosted site, TreeFlow is a shared team space: sign in with Google, invite
   - Only the owner assigns to anyone. Members can take an unassigned task or hand back their own, unless the owner turns on "Members can assign tasks to anyone".
 - **Workload** (⋯ → Workload): for each person, hours due in the next 7 days against their capacity, hours left in total, open and overdue tasks, and tasks with no estimate.
 - **Person filter** (the 👥 chip next to the task count): Everyone, Mine, a teammate, or Nobody's. The Priority lane is numbered for the person you pick.
+- **Week plan** (⋯ → Week plan): pick each person's tasks for this week or next, and see planned hours against their capacity.
+  - The owner plans for anyone; members plan their own week.
+  - Planned tasks show 📅 This week on the row, and "Show" lists just those.
+- **Reports** (⋯ → Reports): for this week, last week or the last 4 weeks, per person:
+  - tasks done, and planned vs done;
+  - estimated hours against timer time (how good the estimates are);
+  - overdue tasks;
+  - tasks done per week over the last 6 weeks.
+  Finishing a task records who finished it and when.
+- **Comments** in the task sheet, plus who created and last edited the task. A 💬 count shows on the row.
+- **Collapsed folders** follow you across your devices (each person has their own).
+- **Backup** (owner, ⋯ → Download team backup): a JSON file with tasks, comments, views, tags and members.
 - **Per person, per device:** theme, which folders are collapsed, search, unlocked preferences.
 - **Rules:** `firestore.rules` enforces the permissions on the server, not only in the app.
 - **Personal mode:** opening `index.html` as a file, or adding `?demo=1` to the address, uses the original version that stores everything on this device.
@@ -42,7 +54,7 @@ Setup, once:
 2. Firebase console → Authentication → Sign-in method → enable **Google**. Under Settings → Authorized domains, add the site's domain.
 3. Firestore Database → Create database (production mode) → Rules → paste `firestore.rules` → Publish.
 
-Test with the emulators: `tests/team/run.sh` (needs Java).
+Test with the emulators: `tests/team/run.sh` (needs Java). After changing `firestore.rules`, paste it into the Firebase console again and Publish.
 
 ## Tests
 Headless browser tests using [Playwright](https://playwright.dev), emulating an iPhone 13.
