@@ -7,7 +7,7 @@ ROOT="$(cd "$HERE/../.." && pwd)"
 FB_DIR="${FB_DIR:-$HERE/.fb}"
 mkdir -p "$FB_DIR"
 [ -d "$FB_DIR/node_modules/firebase-tools" ] || (cd "$FB_DIR" && npm i --silent firebase@13.5.0 firebase-tools)
-sed 's/OWNER_EMAIL_NOT_SET/owner@test.dev/' "$ROOT/firestore.rules" > "$FB_DIR/firestore.rules"
+sed 's/shivam\.friendly@gmail\.com/owner@test.dev/' "$ROOT/firestore.rules" > "$FB_DIR/firestore.rules"
 cat > "$FB_DIR/firebase.json" <<'JSON'
 { "firestore": { "rules": "firestore.rules" }, "emulators": { "auth": { "port": 9099 }, "firestore": { "port": 8080 }, "ui": { "enabled": false }, "singleProjectMode": true } }
 JSON

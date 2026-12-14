@@ -21,7 +21,7 @@ const firebaseConfig = {
   appId: "1:412797874866:web:9dedb951b92f0f25c94fab"
 };
 // The only account that can create the team (must match OWNER_EMAIL in firestore.rules).
-const OWNER_EMAIL = "OWNER_EMAIL_NOT_SET";
+const OWNER_EMAIL = "shivam.friendly@gmail.com";
 const TEAM_ID = "main";
 
 // Preferences the owner can lock for everyone, and permissions for members.

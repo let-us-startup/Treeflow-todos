@@ -5,7 +5,7 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{db}/documents {
 
-    function ownerEmail() { return "OWNER_EMAIL_NOT_SET"; }
+    function ownerEmail() { return "shivam.friendly@gmail.com"; }
 
     function signedIn() { return request.auth != null; }
     function myEmail() { return request.auth.token.email.lower(); }
