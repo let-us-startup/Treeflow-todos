@@ -46,6 +46,13 @@ const row = (title) => `#task-output .task-row:has(.task-title-btn:text-is("${ti
   ok(/Nobody yet[\s\S]*?2 open[\s\S]*?2h left in total/.test(wlText), 'nobody: 2 open, 2h total');
   await shot(A, 'team-workload');
   await A.click('#workload-backdrop .icon-btn[aria-label="Close"]');
+  // Subtasks first: a guess on the parent doesn't count, and each subtask's hours go to its own person
+  await local(A, `st.tasks.find(t => t.id === 'P').estimateMin = 30; st.tasks.find(t => t.id === 'S2').assigneeUid = a;`, ua);
+  await A.click('#btn-more'); await wait(150); await A.click('#team-menu-items [data-team="workload"]'); await wait(250);
+  const wl2 = await A.innerText('#workload-backdrop .wl-body');
+  ok(/Olivia Owner \(you\)[\s\S]*?1 open[\s\S]*?2h left in total[\s\S]*?Dev Eloper[\s\S]*?1h of 30h[\s\S]*?1 open[\s\S]*?1h left in total/.test(wl2), 'parent guess ignored; Refunds 2h counts for the owner, Stripe keys 1h for the developer');
+  await A.click('#workload-backdrop .icon-btn[aria-label="Close"]');
+  await local(A, `st.tasks.find(t => t.id === 'P').estimateMin = null; st.tasks.find(t => t.id === 'S2').assigneeUid = null;`);
 
   // 3. Person filter + per-person priority on the developer's phone
   ok(await B.isVisible('#person-filter-chip'), 'person filter chip shows');

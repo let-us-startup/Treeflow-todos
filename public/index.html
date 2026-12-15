@@ -3395,7 +3395,7 @@
           if (hasKids.has(t.id) && !t.estimateMin && !t.spentMs) return; // a parent ticked off along with its subtasks
           const r = get(creditOf(t));
           r.done++;
-          const est = t.estimateMin || 0, sp = t.spentMs || 0;
+          const est = getEstimates().ownCounts(t) ? (t.estimateMin || 0) : 0, sp = t.spentMs || 0;
           r.estMin += est; r.spentMs += sp;
           if (est && sp) { r.pairEst += est; r.pairSpent += sp; }
         });
@@ -3448,24 +3448,26 @@
         const today = daysFromNowISO(0), weekEnd = daysFromNowISO(6);
         const res = new Map();
         const bucket = (k) => { if (!res.has(k)) res.set(k, { min: 0, weekMin: 0, undatedMin: 0, missing: 0, open: 0, overdue: 0 }); return res.get(k); };
-        const walk = (task, inherited, covered, coveredDue) => {
+        // Subtasks first (as everywhere): a task's own estimate counts only when none of its subtasks has one.
+        const E = getEstimates();
+        const walk = (task, inherited, inheritedDue) => {
           if (task.completed) return;
           const who = task.assigneeUid || inherited || null;
           const b = bucket(who || "__none");
           const open = (kids.get(task.id) || []).filter(c => !c.completed);
-          const due = task.dueDate || coveredDue || "";
+          const due = task.dueDate || inheritedDue || "";
           if (!open.length) { b.open++; if (task.dueDate && task.dueDate < today) b.overdue++; }
-          const own = ownEstimate(task);
-          if (!covered && own) {
-            b.min += own.min;
-            if (due && due <= weekEnd) b.weekMin += own.min; else if (!due) b.undatedMin += own.min;
-            open.forEach(c => walk(c, who, true, due));
-          } else {
-            if (!covered && !own && !open.length) b.missing++;
-            open.forEach(c => walk(c, who, covered, due));
+          const allKids = kids.get(task.id) || [];
+          if (!(allKids.length && E.subtreeEstimated(task))) {
+            const own = ownEstimate(task);
+            if (own) {
+              b.min += own.min;
+              if (due && due <= weekEnd) b.weekMin += own.min; else if (!due) b.undatedMin += own.min;
+            } else if (!open.length) b.missing++;
           }
+          open.forEach(c => walk(c, who, due));
         };
-        (kids.get("__root") || []).forEach(t => walk(t, null, false, ""));
+        (kids.get("__root") || []).forEach(t => walk(t, null, ""));
         return res;
       }
       function loadBarHtml(weekMin, capHrs, addMin = 0) {
@@ -3713,7 +3715,9 @@
         const kids = new Map();
         state.tasks.forEach(t => { const k = t.parentId || "__root"; if (!kids.has(k)) kids.set(k, []); kids.get(k).push(t); });
         const memo = { left: new Map(), total: new Map() };
-        // effective estimate of a task: its own if set, otherwise the sum of its subtasks
+        // Effective estimate of a task, subtasks first: when any of its subtasks (at any depth) has an
+        // estimate, the subtasks' sum is used and the task's own number is only a first guess;
+        // otherwise its own estimate; otherwise nothing (counted as "missing").
         const eff = (task, mode, seen = new Set()) => {
           const cache = memo[mode];
           if (cache.has(task.id)) return cache.get(task.id);
@@ -3724,7 +3728,8 @@
           else {
             const own = ownEstimate(task);
             const children = kids.get(task.id) || [];
-            if (own) res = { min: own.min, missing: 0, approx: own.approx };
+            if (children.length && subtreeEstimated(task)) res = sumOf(children, mode, seen);
+            else if (own) res = { min: own.min, missing: 0, approx: own.approx };
             else if (children.length) res = sumOf(children, mode, seen);
             else res = { min: 0, missing: 1, approx: false };
           }
@@ -3736,7 +3741,19 @@
           return { min: acc.min + e.min, missing: acc.missing + e.missing, approx: acc.approx || e.approx };
         }, { min: 0, missing: 0, approx: false });
         const subtasks = (task, mode) => sumOf(kids.get(task.id) || [], mode);
-        estimateCache = { eff, subtasks, kids };
+        // Does any subtask, at any depth, have its own estimate?
+        const estMemo = new Map();
+        function subtreeEstimated(task, seen = new Set()) {
+          if (estMemo.has(task.id)) return estMemo.get(task.id);
+          if (seen.has(task.id)) return false;
+          seen.add(task.id);
+          const r = (kids.get(task.id) || []).some(c => ownEstimate(c) || subtreeEstimated(c, seen));
+          estMemo.set(task.id, r);
+          return r;
+        }
+        // The task's own estimate is in use (not replaced by its subtasks' estimates)
+        const ownCounts = (task) => !!ownEstimate(task) && !subtreeEstimated(task);
+        estimateCache = { eff, subtasks, kids, subtreeEstimated, ownCounts };
         return estimateCache;
       }
 
@@ -3765,7 +3782,9 @@
       function focusEstimateHtml(task) {
         const E = getEstimates();
         const own = ownEstimate(task);
-        const ownHtml = own ? `<span class="mini-badge est" title="Your estimate">${TIMER_ICON}${escapeHtml(formatMinutes(own.min))}</span>` : "";
+        const ownHtml = !own ? "" : E.subtreeEstimated(task)
+          ? `<span class="mini-badge est-sub" title="Your own estimate for this task. Its subtasks' estimates are used instead.">guess ${escapeHtml(formatMinutes(own.min))}</span>`
+          : `<span class="mini-badge est" title="Your estimate">${TIMER_ICON}${escapeHtml(formatMinutes(own.min))}</span>`;
         const ids = getDescendantIds(task.id, state.tasks);
         if (!ids.size) return ownHtml;
         const pending = state.tasks.filter((t) => ids.has(t.id) && !t.completed).length;
@@ -3789,20 +3808,21 @@
         const own = ownEstimate(task);
         const hasKids = (E.kids.get(task.id) || []).length > 0;
         const out = [];
-        if (own && !own.approx) {
+        const subUsed = hasKids && E.subtreeEstimated(task);
+        if (own && !own.approx && !subUsed) {
           out.push(`<span class="mini-badge est" title="Your estimate">${TIMER_ICON}${escapeHtml(formatMinutes(own.min))}</span>`);
-          if (hasKids) {
-            const sub = E.subtasks(task, "total");
-            if (sub.min > 0 && Math.round(sub.min) !== Math.round(own.min)) out.push(`<span class="mini-badge est-sub" title="Your subtasks' estimates add up to this">subtasks ${escapeHtml(formatMinutes(sub.min))}</span>`);
-          }
-        } else if (!own && hasKids) {
+        } else if (hasKids) {
           const left = E.eff(task, "left"), total = E.eff(task, "total");
           if (left.min > 0) {
             const plus = left.missing ? "+" : "";
             const of = Math.round(total.min) > Math.round(left.min) ? ` left of ${formatMinutes(total.min)}` : "";
             const tip = `Calculated from subtasks${left.missing ? ` · ${left.missing} not estimated` : ""}${left.approx ? " · includes time tags as rough estimates" : ""}`;
             out.push(`<span class="mini-badge est calc" title="${escapeHtml(tip)}">≈ ${escapeHtml(formatMinutes(left.min))}${plus}${escapeHtml(of)}</span>`);
+          } else if (subUsed) {
+            out.push(`<span class="mini-badge est calc" title="Every estimated subtask is done">≈ 0m left of ${escapeHtml(formatMinutes(total.min))}</span>`);
           }
+          // The task's own number, kept as a first guess
+          if (own && subUsed) out.push(`<span class="mini-badge est-sub" title="Your own estimate for this task. Its subtasks' estimates are used instead.">guess ${escapeHtml(formatMinutes(own.min))}</span>`);
         }
         return out;
       }
@@ -5760,7 +5780,7 @@
       // How long a timer for this task should run: its own estimate (less time already spent),
       // else the time left on its subtasks. null means "ask".
       function timerPlanFor(task) {
-        const own = ownEstimate(task);
+        const own = getEstimates().ownCounts(task) ? ownEstimate(task) : null;
         if (own && own.min > 0) {
           const spent = (task.spentMs || 0) / 60000;
           if (spent >= 1 && spent < own.min) return { min: Math.max(1, Math.round(own.min - spent)), note: `${formatMinutes(own.min - spent)} left of ${formatMinutes(own.min)}` };
@@ -6085,7 +6105,9 @@
         const ms = task.spentMs || 0;
         if (ms < 30000) return "";
         const own = ownEstimate(task);
-        const text = `Spent ${formatMinutes(Math.max(1, ms / 60000))}${own ? ` of ${formatMinutes(own.min)}` : ""}`;
+        const E = getEstimates();
+        const est = own && E.ownCounts(task) ? own.min : E.subtreeEstimated(task) ? E.eff(task, "total").min : 0;
+        const text = `Spent ${formatMinutes(Math.max(1, ms / 60000))}${est ? ` of ${formatMinutes(est)}` : ""}`;
         return `<span class="mini-badge spent" title="Time tracked with the timer">${escapeHtml(text)}</span>`;
       }
 
@@ -6119,7 +6141,9 @@
         head.className = "prio-menu-head";
         const E = getEstimates(), own = ownEstimate(task);
         const sub = (E.kids.get(task.id) || []).length ? E.subtasks(task, "total") : null;
-        head.textContent = own ? `Estimate · ${formatMinutes(own.min)}` : sub && sub.min ? `Estimate · subtasks add up to ${formatMinutes(sub.min)}` : "Estimate";
+        head.textContent = sub && sub.min
+          ? `Subtasks add up to ${formatMinutes(sub.min)}${own ? ` · your guess ${formatMinutes(own.min)}` : ""}`
+          : own ? `Estimate · ${formatMinutes(own.min)}` : "Estimate";
         menu.appendChild(head);
         const startBtn = document.createElement("button");
         startBtn.type = "button";
