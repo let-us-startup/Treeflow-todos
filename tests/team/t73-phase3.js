@@ -66,7 +66,7 @@ const menu = async (p, item) => { await p.click('#btn-more'); await wait(150); a
   const rp = await A.innerText('#reports-backdrop .rp-body');
   ok(/1\s*tasks done/.test(rp), 'team total: 1 task done');
   ok(/Dev Eloper[\s\S]*?1 done · 1 of 2 planned done/.test(rp), 'developer: 1 done, 1 of 2 planned');
-  ok(/1h estimated[\s\S]*?1\.5h tracked[\s\S]*?\+50%/.test(rp), 'estimate vs timer: +50%');
+  ok(/1h estimated[\s\S]*?1h 30m tracked[\s\S]*?\+50%/.test(rp), 'estimate vs timer: +50%');
   await shot(A, 'team-reports');
   await A.click('#reports-backdrop [data-range="last"]'); await wait(150);
   ok(/0\s*tasks done/.test(await A.innerText('#reports-backdrop .rp-body')), 'last week: nothing done');

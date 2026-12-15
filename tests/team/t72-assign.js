@@ -26,7 +26,7 @@ const row = (title) => `#task-output .task-row:has(.task-title-btn:text-is("${ti
   await A.tap(`${row('Payments')} [data-quick="assign"]`); await wait(250);
   const pickText = await A.innerText('#pick-backdrop .pick-body');
   ok(/Olivia Owner \(you\)/.test(pickText) && /Dev Eloper/.test(pickText) && /Nobody/.test(pickText), 'picker lists both people and Nobody');
-  ok(/This week 0h of 30h/.test(pickText), 'picker shows each person\'s week load');
+  ok(/This week 0m of 30h/.test(pickText), 'picker shows each person\'s week load');
   await shot(A, 'team-assign-picker');
   await A.tap('#pick-backdrop .pick-item:has-text("Dev Eloper")'); await wait(200);
   ok((await task(A, 'Payments')).assigneeUid === ub, 'parent assigned to developer');

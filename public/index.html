@@ -3469,7 +3469,8 @@
         const w = Math.min(100, (weekMin / cap) * 100), a = Math.max(0, Math.min(100 - w, (addMin / cap) * 100));
         return `<div class="load-bar ${cls}"><span style="width:${w.toFixed(1)}%"></span>${addMin ? `<span class="add" style="left:${w.toFixed(1)}%;width:${a.toFixed(1)}%"></span>` : ""}</div>`;
       }
-      const hrs = (min) => (min >= 600 ? Math.round(min / 60) : Math.round(min / 6) / 10) + "h";
+      // Amounts of work as hours and minutes: "45m", "1h 30m", "12h"
+      const hrs = (min) => (min > 0 ? formatMinutes(Math.max(1, min)) : "0m");
 
       // A small list window (assign picker, person filter)
       function openPickList({ title, note = "", items, footer = null }) {
