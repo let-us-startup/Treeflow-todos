@@ -279,7 +279,7 @@ class Team {
     gate({
       title: "Firebase isn't letting TreeFlow in yet",
       text: `You're signed in as <b>${esc(this.user.email)}</b>, the team owner, but the database refused to open the team. `
-        + `This almost always means the security rules aren't published yet.<br><br>`
+        + `This almost always means the security rules in Firebase are missing or out of date.<br><br>`
         + `In the Firebase console: <b>Firestore Database → Rules</b>, replace everything with the contents of <b>firestore.rules</b> from the repo, then tap <b>Publish</b>. Wait a minute and tap Try again.`,
       actions: [{ label: "Try again", cls: "btn-primary", onClick: () => this.onUser(this.user) },
         { label: "Sign out", onClick: () => this.signOut() }],
@@ -310,30 +310,42 @@ class Team {
       if (!data.members || !data.members[this.user.uid]) { this.stop(); this.notOnTeam(); return; }
       this.teamData = data;
       this.applyTeamDoc();
-    }, (err) => this.listenError(err)));
+    }, (err) => this.listenError(err, "team")));
     this.unsubs.push(onSnapshot(collection(this.teamRef, "tasks"), { includeMetadataChanges: true }, (snap) => {
       this.fromCache = snap.metadata.fromCache;
       this.renderHeader();
       if (snap.metadata.hasPendingWrites === false && !snap.docChanges().length && !firstTasks) return;
       this.applyTasks(snap);
       if (firstTasks) { firstTasks = false; this.afterFirstLoad(snap); }
-    }, (err) => this.listenError(err)));
+    }, (err) => this.listenError(err, "team")));
     this.unsubs.push(onSnapshot(collection(this.teamRef, "views"), (snap) => {
       this.teamViews = snap.docs.map(d => ({ ...d.data(), id: d.id, scope: "team", builtin: false }));
       this.viewsLoaded.team = true;
       this.applyViews();
-    }, (err) => this.listenError(err)));
+    }, (err) => { this.viewsLoaded.team = true; this.applyViews(); this.listenError(err, "extra"); }));
     // This person's collapsed folders, shared across their devices
-    this.unsubs.push(onSnapshot(this.fb.doc(this.db, "users", this.user.uid, "prefs", "ui"), (snap) => this.applyFolds(snap), (err) => this.listenError(err)));
+    this.unsubs.push(onSnapshot(this.fb.doc(this.db, "users", this.user.uid, "prefs", "ui"), (snap) => this.applyFolds(snap), (err) => this.listenError(err, "extra")));
     this.unsubs.push(onSnapshot(collection(this.db, "users", this.user.uid, "views"), (snap) => {
       this.personalViews = snap.docs.map(d => ({ ...d.data(), id: d.id, scope: "personal", builtin: false }));
       this.viewsLoaded.personal = true;
       this.applyViews();
-    }, (err) => this.listenError(err)));
+    }, (err) => { this.viewsLoaded.personal = true; this.applyViews(); this.listenError(err, "extra"); }));
   }
-  listenError(err) {
-    if (err.code === "permission-denied") { console.warn("Team access ended:", err.code); this.stop(); this.notOnTeam(); return; }
-    console.error(err);
+  // kind "team": the team itself or its tasks — a refusal means you lost access (or, for the owner, the rules are wrong).
+  // kind "extra": views, synced folders, comments — a refusal only switches that feature off.
+  listenError(err, kind) {
+    if (err.code !== "permission-denied") { console.error(err); return; }
+    if (kind === "extra") {
+      console.warn("A team feature was refused by the Firebase rules:", err.message);
+      if (!this.rulesNoteShown) {
+        this.rulesNoteShown = true;
+        APP.toast(this.isOwner() ? "Some features need the latest Firebase rules: paste firestore.rules in the Firebase console and Publish" : "Some features are off until the team owner updates the Firebase rules");
+      }
+      return;
+    }
+    this.stop();
+    if (this.user && lower(this.user.email) === lower(ownerEmail)) { this.rulesProblem(err); return; }
+    this.notOnTeam();
   }
   stop() {
     this.unsubs.forEach(u => { try { u(); } catch (_) {} });
