@@ -1946,6 +1946,17 @@
     .load-bar > span.add { background: rgba(139,92,246,0.55); }
     .load-bar.warn > span:first-child { background: #f59e0b; }
     .load-bar.over > span:first-child { background: #ef4444; }
+    .seg4 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin-top: 8px; }
+    .sg { display: block; min-width: 0; font-size: 12px; }
+    .sg-l { display: flex; align-items: baseline; gap: 4px; color: var(--text-muted); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
+    .sg-add { font-style: normal; color: #8b5cf6; text-transform: none; letter-spacing: 0; }
+    .sg-v { display: block; color: var(--text-secondary); margin-top: 1px; white-space: nowrap; }
+    .sg-v b { color: var(--text-primary); font-weight: 700; }
+    .sg.warn .sg-v b { color: #d97706; }
+    .sg.over .sg-v b { color: #ef4444; }
+    .sg .load-bar { margin-top: 4px; height: 5px; }
+    .sg-n { display: block; font-size: 11px; color: var(--text-muted); margin-top: 3px; }
+    .sg-n .bad { color: #ef4444; }
     .wl-card { border: 1px solid var(--border); border-radius: 14px; padding: 12px; margin-bottom: 10px; }
     .wl-top { display: flex; align-items: center; gap: 10px; }
     .wl-nums { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 12px; color: var(--text-secondary); margin-top: 8px; }
@@ -3445,9 +3456,9 @@
       function workloadByPerson() {
         const kids = new Map(), ids = new Set(state.tasks.map(t => t.id));
         state.tasks.forEach(t => { const k = t.parentId && ids.has(t.parentId) ? t.parentId : "__root"; if (!kids.has(k)) kids.set(k, []); kids.get(k).push(t); });
-        const today = daysFromNowISO(0), weekEnd = daysFromNowISO(6);
+        const { today, tomorrow, weekEnd } = loadDays();
         const res = new Map();
-        const bucket = (k) => { if (!res.has(k)) res.set(k, { min: 0, weekMin: 0, undatedMin: 0, missing: 0, open: 0, overdue: 0 }); return res.get(k); };
+        const bucket = (k) => { if (!res.has(k)) res.set(k, { ...EMPTY_LOAD }); return res.get(k); };
         // Subtasks first (as everywhere): a task's own estimate counts only when none of its subtasks has one.
         const E = getEstimates();
         const walk = (task, inherited, inheritedDue) => {
@@ -3462,7 +3473,13 @@
             const own = ownEstimate(task);
             if (own) {
               b.min += own.min;
-              if (due && due <= weekEnd) b.weekMin += own.min; else if (!due) b.undatedMin += own.min;
+              if (!due) b.undatedMin += own.min;
+              else {
+                if (due < today) b.overdueMin += own.min;
+                if (due <= today) b.todayMin += own.min;
+                if (due === tomorrow) b.tomorrowMin += own.min;
+                if (due <= weekEnd) b.weekMin += own.min;
+              }
             } else if (!open.length) b.missing++;
           }
           open.forEach(c => walk(c, who, due));
@@ -3519,26 +3536,66 @@
       }
       function closePickList() { const bd = document.getElementById("pick-backdrop"); if (bd) bd.classList.remove("open"); }
 
-      function personRowHtml(m, w, extra = "", addMin = 0) {
-        const cap = m.capacityHrs ?? 30;
-        const sub = `This week ${hrs(w.weekMin + addMin)} of ${cap}h · ${w.open} open${w.overdue ? ` · <span style="color:#ef4444">${w.overdue} overdue</span>` : ""}`;
-        return `${avatarHtml(m, "lg")}<span class="pick-main"><span class="pick-name">${escapeHtml(m.name || m.email)}${m.uid === myUid() ? " (you)" : ""}${extra}</span><span class="pick-sub">${sub}</span>${loadBarHtml(w.weekMin, cap, addMin)}</span>`;
+      // Which segments a due date falls in. A day's line is a fifth of the weekly hours.
+      function loadDays() {
+        const mon = new Date(weekStartISO(0) + "T00:00:00"); mon.setDate(mon.getDate() + 6);
+        const weekEnd = `${mon.getFullYear()}-${String(mon.getMonth() + 1).padStart(2, "0")}-${String(mon.getDate()).padStart(2, "0")}`;
+        return { today: daysFromNowISO(0), tomorrow: daysFromNowISO(1), weekEnd };
       }
-      const EMPTY_LOAD = { min: 0, weekMin: 0, undatedMin: 0, missing: 0, open: 0, overdue: 0 };
+      function loadAddFor(min, due) {
+        const add = { all: min, today: 0, tomorrow: 0, week: 0 };
+        if (!min || !due) return add;
+        const { today, tomorrow, weekEnd } = loadDays();
+        if (due <= today) add.today = min;
+        if (due === tomorrow) add.tomorrow = min;
+        if (due <= weekEnd) add.week = min;
+        return add;
+      }
+      function effectiveDueOf(task) {
+        const byId = new Map(state.tasks.map(t => [t.id, t]));
+        for (let t = task, n = 0; t && n < 50; t = byId.get(t.parentId), n++) if (t.dueDate) return t.dueDate;
+        return "";
+      }
+      // Overall · Today · Tomorrow · This week, as a 2×2 grid. add = {all, today, tomorrow, week} minutes this task would add.
+      function loadSegsHtml(m, w, add = null, detail = false) {
+        const capH = m ? (m.capacityHrs ?? 30) : 0;
+        const plus = (a) => (a ? ` <em class="sg-add">+${hrs(a)}</em>` : "");
+        const cell = (label, have, a, capMin, note = "") => {
+          const ratio = capMin ? (have + a) / capMin : 0;
+          const cls = !capMin ? "" : ratio > 1 ? " over" : ratio > 0.8 ? " warn" : "";
+          return `<span class="sg${cls}"><span class="sg-l">${label}${plus(a)}</span><span class="sg-v"><b>${hrs(have + a)}</b>${capMin ? ` of ${hrs(capMin)}` : ""}</span>${capMin ? loadBarHtml(have, capMin / 60, a) : ""}${note ? `<span class="sg-n">${note}</span>` : ""}</span>`;
+        };
+        const A = add || { all: 0, today: 0, tomorrow: 0, week: 0 };
+        const day = capH * 60 / 5;
+        const total = w.min + A.all;
+        const weeks = capH ? total / (capH * 60) : 0;
+        const overallNote = !m ? "" : weeks ? `≈ ${weeks < 0.1 ? "<0.1" : weeks.toFixed(1)} week${weeks.toFixed(1) === "1.0" ? "" : "s"} of work` : "";
+        return `<span class="seg4">`
+          + cell("Overall", w.min, A.all, 0, overallNote + (detail && w.undatedMin ? `${overallNote ? " · " : ""}${hrs(w.undatedMin)} with no date` : ""))
+          + cell("Today", w.todayMin, A.today, m ? day : 0, w.overdueMin ? `<span class="bad">${hrs(w.overdueMin)} overdue</span>` : "")
+          + cell("Tomorrow", w.tomorrowMin, A.tomorrow, m ? day : 0)
+          + cell("This week", w.weekMin, A.week, m ? capH * 60 : 0)
+          + `</span>`;
+      }
+      function personRowHtml(m, w, extra = "", add = null) {
+        const sub = `${w.open} open${w.overdue ? ` · <span style="color:#ef4444">${w.overdue} overdue</span>` : ""}`;
+        return `${avatarHtml(m, "lg")}<span class="pick-main"><span class="pick-name">${escapeHtml(m.name || m.email)}${m.uid === myUid() ? " (you)" : ""}${extra}</span><span class="pick-sub">${sub}</span>${loadSegsHtml(m, w, add)}</span>`;
+      }
+      const EMPTY_LOAD = { min: 0, todayMin: 0, overdueMin: 0, tomorrowMin: 0, weekMin: 0, undatedMin: 0, missing: 0, open: 0, overdue: 0 };
 
       // Pick who works on a task. onPick(uid|null) — used by the row chip and the sheet.
       function openAssignPicker(task, current, onPick) {
         const load = workloadByPerson();
         const E = task && state.tasks.includes(task) ? getEstimates().eff(task, "left") : { min: (modalState && modalState.estimateMin) || 0 };
-        const due = task ? task.dueDate : (modalState && modalState.dueDate);
-        const inWeek = !due || due <= daysFromNowISO(6);
+        const due = task && state.tasks.includes(task) ? effectiveDueOf(task) : ((modalState && modalState.dueDate) || (task && task.dueDate) || "");
+        const addAll = loadAddFor(E.min, due);
         const inherited = task && !task.assigneeUid ? effectiveAssignee(task) : null;
         const items = teamMemberList().map(m => {
           const w = load.get(m.uid) || EMPTY_LOAD;
           const isCur = (current || null) === m.uid;
-          const add = !isCur && inWeek && due ? E.min : 0;
+          const add = isCur ? null : addAll;
           const ok = canAssignTo(task || { assigneeUid: current }, m.uid);
-          return { html: personRowHtml(m, w, add ? ` <small style="color:var(--text-muted);font-weight:500">→ +${hrs(add)}</small>` : "", add), selected: isCur, disabled: !ok,
+          return { html: personRowHtml(m, w, "", add), selected: isCur, disabled: !ok,
             disabledTip: "Only the team owner can assign to others", onClick: () => onPick(m.uid) };
         });
         const nobody = load.get("__none") || EMPTY_LOAD;
@@ -3546,7 +3603,7 @@
           selected: !current, disabled: !canAssignTo(task || { assigneeUid: current }, null), disabledTip: "Only the team owner can unassign others", onClick: () => onPick(null) });
         const est = E.min ? `${hrs(E.min)} of work` : "no estimate yet";
         const inh = inherited ? ` Subtask of a task for <b>${escapeHtml(firstName(memberOf(inherited)))}</b>, so it's theirs unless you pick someone.` : "";
-        openPickList({ title: task ? `Assign “${task.title.length > 40 ? task.title.slice(0, 40) + "…" : task.title}”` : "Assign to", note: `This task: ${est}${due ? `, due ${escapeHtml(formatShortDate(due))}` : ""}. Bars show each person's work due in the next 7 days against their weekly hours.${inh}`,
+        openPickList({ title: task ? `Assign “${task.title.length > 40 ? task.title.slice(0, 40) + "…" : task.title}”` : "Assign to", note: `This task: ${est}${due ? `, due ${escapeHtml(formatShortDate(due))}` : ""}. ${E.min ? " Purple shows what it adds." : ""} Today and Tomorrow are measured against a day's share of weekly hours (÷ 5); This week runs Mon–Sun.${inh}`,
           items, footer: { label: "Open Workload →", onClick: openWorkload } });
       }
 
@@ -3627,19 +3684,18 @@
         const load = workloadByPerson();
         const card = (m, w, isNobody) => {
           const cap = m ? (m.capacityHrs ?? 30) : 0;
-          const pct = cap ? Math.round((w.weekMin / (cap * 60)) * 100) : 0;
           return `<div class="wl-card">
             <div class="wl-top">${avatarHtml(m, "lg")}<div class="pick-main"><div class="pick-name">${isNobody ? "Nobody yet" : escapeHtml(m.name || m.email) + (m.uid === myUid() ? " (you)" : "")}</div>
               <div class="pick-sub">${isNobody ? "Tasks not assigned to anyone" : `${cap}h a week`}</div></div>
               <button type="button" class="btn wl-show" data-person="${isNobody ? "__none" : escapeHtml(m.uid)}">Show</button></div>
-            ${isNobody ? "" : `<div class="wl-week"><span>Due in the next 7 days</span><span><b>${hrs(w.weekMin)}</b> of ${cap}h · ${pct}%</span></div>${loadBarHtml(w.weekMin, cap)}`}
-            <div class="wl-nums"><span><b>${w.open}</b> open</span><span><b>${hrs(w.min)}</b> left in total</span>${w.undatedMin ? `<span>${hrs(w.undatedMin)} with no due date</span>` : ""}${w.overdue ? `<span class="bad"><b>${w.overdue}</b> overdue</span>` : ""}${w.missing ? `<span>${w.missing} without an estimate</span>` : ""}</div>
+            ${loadSegsHtml(m, w, null, true)}
+            <div class="wl-nums"><span><b>${w.open}</b> open</span>${w.overdue ? `<span class="bad"><b>${w.overdue}</b> overdue</span>` : ""}${w.missing ? `<span>${w.missing} without an estimate</span>` : ""}</div>
           </div>`;
         };
         const body = bd.querySelector(".wl-body");
         body.innerHTML = teamMemberList().map(m => card(m, load.get(m.uid) || EMPTY_LOAD, false)).join("")
           + card(null, load.get("__none") || EMPTY_LOAD, true)
-          + `<p class="data-note">Hours come from estimates on open tasks. A subtask without its own person counts for whoever has its parent.${teamApi().isOwner() ? " Change weekly hours in ⋯ → Team." : ""}</p>`;
+          + `<p class="data-note">Hours come from estimates on open tasks and sit on each task's due date. Overall counts everything, dated or not; Today includes overdue work; This week runs Mon–Sun. A day's line is a fifth of the weekly hours. A subtask without its own person or due date follows its parent.${teamApi().isOwner() ? " Change weekly hours in ⋯ → Team." : ""}</p>`;
         body.querySelectorAll("[data-person]").forEach(b => b.addEventListener("click", () => {
           state.personFilter = b.dataset.person; saveState(); bd.classList.remove("open"); renderAll();
         }));

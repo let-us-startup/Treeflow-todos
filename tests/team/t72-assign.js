@@ -26,7 +26,11 @@ const row = (title) => `#task-output .task-row:has(.task-title-btn:text-is("${ti
   await A.tap(`${row('Payments')} [data-quick="assign"]`); await wait(250);
   const pickText = await A.innerText('#pick-backdrop .pick-body');
   ok(/Olivia Owner \(you\)/.test(pickText) && /Dev Eloper/.test(pickText) && /Nobody/.test(pickText), 'picker lists both people and Nobody');
-  ok(/This week 0m of 30h/.test(pickText), 'picker shows each person\'s week load');
+  const segsIn = (pg, sel) => pg.evaluate((sel) => [...document.querySelectorAll(sel)].map(el => Object.fromEntries([...el.querySelectorAll('.sg')].map(g => { const k = g.querySelector('.sg-l').firstChild.textContent.trim(), q = (c) => (g.querySelector(c) ? g.querySelector(c).textContent.trim() : ''); return [k, [k, q('.sg-v'), q('.sg-add'), q('.sg-n')].filter(Boolean).join(' ')]; }))), sel);
+  const pk = await segsIn(A, '#pick-backdrop .pick-item');
+  ok(pk.length >= 2 && pk[0].Overall && pk[0].Today && pk[0].Tomorrow && pk[0]['This week'], 'picker shows Overall, Today, Tomorrow, This week');
+  ok(/\+3h/.test(pk[1].Overall) && !/\+/.test(pk[1].Today + pk[1].Tomorrow + pk[1]['This week']), 'undated task (3h from subtasks) adds to Overall only: ' + JSON.stringify(pk[1]));
+  ok(/of 6h/.test(pk[1].Today) && /of 30h/.test(pk[1]['This week']), 'day line is a fifth of weekly hours');
   await shot(A, 'team-assign-picker');
   await A.tap('#pick-backdrop .pick-item:has-text("Dev Eloper")'); await wait(200);
   ok((await task(A, 'Payments')).assigneeUid === ub, 'parent assigned to developer');
@@ -42,16 +46,26 @@ const row = (title) => `#task-output .task-row:has(.task-title-btn:text-is("${ti
   await A.click('#team-menu-items [data-team="workload"]'); await wait(250);
   const wlText = await A.innerText('#workload-backdrop .wl-body');
   const cardOf = (name) => wlText.split(/\n(?=[A-Z][a-z]+ [A-Z][a-z]+( \(you\))?\n|Nobody yet)/).find(c => c && c.startsWith(name)) || '';
-  ok(/Dev Eloper[\s\S]*?1h of 30h[\s\S]*?2 open[\s\S]*?3h left in total/.test(wlText), 'developer: 1h this week, 2 open, 3h total');
-  ok(/Nobody yet[\s\S]*?2 open[\s\S]*?2h left in total/.test(wlText), 'nobody: 2 open, 2h total');
+  const wcard = (uid) => segsIn(A, `#workload-backdrop .wl-card:has([data-person="${uid}"])`).then(r => r[0] || {});
+  const dv = await wcard(ub), nb = await wcard('__none');
+  ok(/^Overall 3h/.test(dv.Overall) && /^Today 1h of 6h/.test(dv.Today) && /^Tomorrow 0m of 6h/.test(dv.Tomorrow) && /^This week 1h of 30h/.test(dv['This week']), 'developer: 3h overall, 1h today, 0m tomorrow, 1h this week ' + JSON.stringify(dv));
+  ok(/Dev Eloper[\s\S]*?2 open/.test(wlText), 'developer: 2 open');
+  ok(/^Overall 2h/.test(nb.Overall) && /^Tomorrow 1h 30m/.test(nb.Tomorrow) && /^Today 0m/.test(nb.Today), 'nobody: 2h overall, 1h 30m tomorrow ' + JSON.stringify(nb));
   await shot(A, 'team-workload');
   await A.click('#workload-backdrop .icon-btn[aria-label="Close"]');
   // Subtasks first: a guess on the parent doesn't count, and each subtask's hours go to its own person
   await local(A, `st.tasks.find(t => t.id === 'P').estimateMin = 30; st.tasks.find(t => t.id === 'S2').assigneeUid = a;`, ua);
   await A.click('#btn-more'); await wait(150); await A.click('#team-menu-items [data-team="workload"]'); await wait(250);
   const wl2 = await A.innerText('#workload-backdrop .wl-body');
-  ok(/Olivia Owner \(you\)[\s\S]*?1 open[\s\S]*?2h left in total[\s\S]*?Dev Eloper[\s\S]*?1h of 30h[\s\S]*?1 open[\s\S]*?1h left in total/.test(wl2), 'parent guess ignored; Refunds 2h counts for the owner, Stripe keys 1h for the developer');
+  const ow2 = await wcard(ua), dv2 = await wcard(ub);
+  ok(/^Overall 2h/.test(ow2.Overall) && /^Today 0m/.test(ow2.Today) && /^Overall 1h/.test(dv2.Overall) && /^Today 1h of 6h/.test(dv2.Today), 'parent guess ignored; Refunds 2h counts for the owner, Stripe keys 1h for the developer');
+  // Dated task in the picker: Release (1h 30m, due tomorrow) adds to Overall, Tomorrow and (unless today is Sunday) This week, not Today
   await A.click('#workload-backdrop .icon-btn[aria-label="Close"]');
+  await A.tap(`${row('Release')} [data-quick="assign"]`); await wait(250);
+  const pr = (await segsIn(A, '#pick-backdrop .pick-item'))[1];
+  ok(/\+1h 30m/.test(pr.Overall) && /\+1h 30m/.test(pr.Tomorrow) && !/\+/.test(pr.Today), 'due-tomorrow task adds to Tomorrow, not Today ' + JSON.stringify(pr));
+  await shot(A, 'team-assign-picker-dated');
+  await A.click('#pick-backdrop .icon-btn'); await wait(150);
   await local(A, `st.tasks.find(t => t.id === 'P').estimateMin = null; st.tasks.find(t => t.id === 'S2').assigneeUid = null;`);
 
   // 3. Person filter + per-person priority on the developer's phone
