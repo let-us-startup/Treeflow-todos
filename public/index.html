@@ -4619,6 +4619,15 @@
 
       let lastHiddenInfo = { ids: new Set(), roots: new Set(), subtaskCount: 0 };
 
+      // Lists (flat and grouped) leave folders out, except a folder that a tag filter or search matches itself:
+      // that's how a "Goals" or "Features" view lists the folders you tagged.
+      let lastDirectMatchIds = new Set();
+      function listableInLists(t) {
+        if (!t.isFolder) return true;
+        const filtering = state.selectedTagIds.length > 0 || (state.searchQuery || "").trim() !== "";
+        return filtering && lastDirectMatchIds.has(t.id);
+      }
+
       function getFilteredTasks() {
         const tagMap = getTagMap();
         const childrenMap = getChildrenMap(state.tasks);
@@ -4635,6 +4644,7 @@
         const directMatchIds = new Set(
           scopeTasks.filter(t => taskMatchesQueryAndTags(t, tagMap, revealIds)).map(t => t.id)
         );
+        lastDirectMatchIds = directMatchIds;
 
         const visibleIds = new Set(directMatchIds);
 
@@ -5595,6 +5605,10 @@
 
         if (!flatMode && allSubtasks.length > 0 && !task.isFolder) {
           badges.push(`<span class="mini-badge">${allSubtasks.length} sub</span>`);
+        } else if (flatMode && !task.isFolder) {
+          // In a list, a parent shows how far along its subtasks are (all of them, shown or not)
+          const kidsAll = getEstimates().kids.get(task.id) || [];
+          if (kidsAll.length) badges.push(`<span class="mini-badge sub-progress" title="Subtasks done">${kidsAll.filter(c => c.completed).length}/${kidsAll.length} subtasks</span>`);
         }
         if (teamOn() && !task.completed && task.plannedWeek) {
           const wk = task.plannedWeek === weekStartISO(0) ? "This week" : task.plannedWeek === weekStartISO(1) ? "Next week" : task.plannedWeek < weekStartISO(0) ? "Planned " + formatShortDate(task.plannedWeek) : "Week of " + formatShortDate(task.plannedWeek);
@@ -6881,7 +6895,7 @@
           const listEl = document.createElement("div");
           listEl.className = "task-list";
           const itemsToRender = useFlat
-            ? filteredTasks.filter(t => !t.isFolder)
+            ? filteredTasks.filter(listableInLists)
             : (topLevelTasks.length > 0 ? topLevelTasks : filteredTasks);
           itemsToRender.forEach(task => {
             listEl.appendChild(createTaskElement(task, childrenMap, visibleSet, tagMap, 0, useFlat));
@@ -6894,7 +6908,7 @@
         ensureInitialGroupDefaults(filteredTasks, primarySpec, secondarySpec, tagMap);
 
         const primaryBuckets = new Map();
-        filteredTasks.filter(t => !t.isFolder).forEach(task => {
+        filteredTasks.filter(listableInLists).forEach(task => {
           getGroupBuckets(task, primarySpec, tagMap).forEach(bucket => {
             if (!primaryBuckets.has(bucket.key)) {
               primaryBuckets.set(bucket.key, { bucket, tasks: [] });
