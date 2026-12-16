@@ -542,7 +542,8 @@ class Team {
     Object.entries(st.collapsedTaskIds || {}).forEach(([k, v]) => { if (v && ids.has(k)) tasks[k] = true; });
     const groups = {};
     Object.entries(st.collapsedGroupKeys || {}).slice(-400).forEach(([k, v]) => { groups[k] = !!v; });
-    return { collapsedTaskIds: tasks, collapsedGroupKeys: groups };
+    const viewOrder = (Array.isArray(st.viewOrder) ? st.viewOrder : []).filter(x => typeof x === "string").slice(0, 200);
+    return { collapsedTaskIds: tasks, collapsedGroupKeys: groups, viewOrder };
   }
   applyFolds(snap) {
     if (snap.metadata.hasPendingWrites) return;
@@ -554,11 +555,12 @@ class Team {
       return;
     }
     const d = snap.data();
-    const remote = { collapsedTaskIds: d.collapsedTaskIds || {}, collapsedGroupKeys: d.collapsedGroupKeys || {} };
+    // An older copy without a view order keeps this device's order
+    const remote = { collapsedTaskIds: d.collapsedTaskIds || {}, collapsedGroupKeys: d.collapsedGroupKeys || {}, viewOrder: Array.isArray(d.viewOrder) ? d.viewOrder : (Array.isArray(st.viewOrder) ? st.viewOrder : []) };
     const rc = canon(remote);
     this.syncedFolds = rc;
     if (canon(this.foldsOf(st)) === rc) return;
-    APP.applyRemote(x => { x.collapsedTaskIds = { ...remote.collapsedTaskIds }; x.collapsedGroupKeys = { ...remote.collapsedGroupKeys }; }, { soon: true });
+    APP.applyRemote(x => { x.collapsedTaskIds = { ...remote.collapsedTaskIds }; x.collapsedGroupKeys = { ...remote.collapsedGroupKeys }; x.viewOrder = [...remote.viewOrder]; }, { soon: true });
   }
   queueFolds(now) {
     clearTimeout(this.foldTimer);
