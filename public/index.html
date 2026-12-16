@@ -2804,10 +2804,13 @@
         const vv = window.visualViewport;
         if (!vv) return;
         const root = document.documentElement;
-        let raf = 0;
+        let raf = 0, pressing = false, releaseTimer = 0;
         function update() {
           raf = 0;
           const kb = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+          // A tap on a button closes the keyboard: keep the sheet where it is until the tap has landed,
+          // or the button moves away from under the finger and the tap is lost.
+          if (kb <= 60 && pressing && root.classList.contains("kb-open")) return;
           if (kb > 60) {
             root.style.setProperty("--kb", kb + "px");
             root.style.setProperty("--vvh", Math.round(vv.height) + "px");
@@ -2821,6 +2824,10 @@
         const queue = () => { if (!raf) raf = requestAnimationFrame(update); };
         vv.addEventListener("resize", queue);
         vv.addEventListener("scroll", queue);
+        document.addEventListener("pointerdown", () => { clearTimeout(releaseTimer); pressing = true; }, true);
+        const release = () => { clearTimeout(releaseTimer); releaseTimer = setTimeout(() => { pressing = false; queue(); }, 350); };
+        document.addEventListener("pointerup", release, true);
+        document.addEventListener("pointercancel", release, true);
         document.addEventListener("focusin", (e) => {
           const el = e.target;
           if (!el.closest || !el.closest(".sheet")) return;
@@ -6856,6 +6863,8 @@
 
         const toggleAllBtn = document.getElementById("btn-expand-collapse-all");
         toggleAllBtn.textContent = state.allExpandedState ? "Collapse All" : "Expand All";
+        // A plain flat list has nothing to fold (grouped lists still fold their groups)
+        toggleAllBtn.style.display = Boolean(state.flatView) && (state.groupByPrimary || "none") === "none" ? "none" : "";
 
         const container = document.getElementById("task-output");
         container.innerHTML = "";
