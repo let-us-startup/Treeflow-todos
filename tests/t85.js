@@ -36,6 +36,32 @@ const { chromium, devices } = require('playwright');
   await p.tap('.task-node:has-text("Gym") \.task-checkbox >> nth=0'); await p.waitForTimeout(300);
   t = await get('Gym');
   ok(t.dueDate === '2026-12-21' && t.repeatCount === 2, 'twice: Fri then Mon ' + t.dueDate);
+  // Done today chip: tap, then confirm -> not done, due goes back
+  const chip = '.task-node:has-text("Gym") .repeat-done >> nth=0';
+  ok(await p.isVisible(chip), 'row shows ✓ Done today');
+  await p.tap(chip); await p.waitForTimeout(100);
+  ok((await p.textContent(chip)).includes('Mark as not done'), 'first tap asks');
+  await p.screenshot({ path: require('path').resolve(__dirname, '../screenshots/repeat-done-chip.png') });
+  await p.tap(chip); await p.waitForTimeout(300);
+  t = await get('Gym');
+  ok(t.dueDate === '2026-12-18' && t.doneLog.length === 1 && t.repeatCount === 1, 'second tap: latest round removed, due Fri again ' + t.dueDate);
+  // History in the opened task
+  await p.tap('.task-node:has-text("Gym") .task-title-btn >> nth=0'); await p.waitForTimeout(300);
+  ok(await p.isVisible('.focused-root-history .rh'), 'opened task shows Done on');
+  ok((await p.textContent('.focused-root-history .rh-count')).includes('Done 1 time'), 'count: ' + await p.textContent('.focused-root-history .rh-count'));
+  ok(await p.$$eval('.focused-root-history .rh-day.done', e => e.map(x => x.textContent).join(',')) === '16', 'Wed 16 filled in the grid');
+  await p.screenshot({ path: require('path').resolve(__dirname, '../screenshots/repeat-history.png') });
+  await p.tap('#focused-root-edit-btn'); await p.waitForTimeout(300);
+  ok(await p.isVisible('#sheet-repeat-history .rh-item'), 'edit sheet lists the rounds');
+  await p.tap('#sheet-repeat-history .rh-x'); await p.waitForTimeout(300);
+  t = await get('Gym');
+  ok(t.dueDate === '2026-12-16' && !t.doneLog, 'removing the last round in the sheet: due today again, no rounds');
+  ok((await p.textContent('#sheet-repeat-history')).includes('Not done yet'), 'sheet history updates');
+  await p.tap('#btn-save-task'); await p.waitForTimeout(300);
+  ok((await get('Gym')).dueDate === '2026-12-16', 'saving keeps the restored due date');
+  await p.evaluate(() => window.TreeFlowApp && document.getElementById('btn-focus-back').click()); await p.waitForTimeout(200);
+  await p.tap('.task-node:has-text("Gym") .task-checkbox >> nth=0'); await p.waitForTimeout(300);
+  await p.tap('.task-node:has-text("Gym") .task-checkbox >> nth=0'); await p.waitForTimeout(300);
   // Edit: Weekends preset, then stop repeating
   const edit = async () => { await p.tap('.task-node:has-text("Gym") [title="Edit task"]'); await p.waitForTimeout(300); };
   await edit();
