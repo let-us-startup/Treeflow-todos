@@ -937,7 +937,7 @@
     }
 
     .row-path { display: flex; align-items: center; flex-wrap: nowrap; gap: 2px; min-width: 0; margin: 0 0 1px -4px; font-size: 11.5px; color: var(--text-muted); overflow: hidden; }
-    .row-path-btn { background: none; border: 0; padding: 1px 4px; border-radius: 6px; color: inherit; font: inherit; cursor: pointer; max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex-shrink: 1; min-width: 0; }
+    .row-path-btn { background: none; border: 0; padding: 1px 4px; border-radius: 6px; color: inherit; font: inherit; cursor: pointer; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex-shrink: 1; min-width: 0; }
     .row-path-btn:hover { background: var(--hover-bg, rgba(127,127,127,0.12)); color: var(--text-primary); }
     .row-path-sep { flex-shrink: 0; opacity: .7; }
     .folder-ico { width: 24px; height: 24px; flex-shrink: 0; display: inline-grid; place-items: center; color: #8b5cf6; }
@@ -4787,7 +4787,11 @@
         else target = state.views.find(v => v.id === state.lastExecuteViewId && viewMode(v.id) === "execute")
           || state.views.find(v => v.id === EXECUTE_DEFAULT_ID)
           || state.views.find(v => viewMode(v.id) === "execute");
-        if (target && target.id !== state.activeViewId) applyView(target);
+        if (target && target.id !== state.activeViewId) { applyView(target); return; }
+        // Tapping the view you're already on: back to its top level (out of any opened task), and to the top of the list.
+        if (state.focusedTaskId) navigateBreadcrumbTo(null);
+        const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        window.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
       }
 
       function syncDrawerInputs() {
@@ -5120,7 +5124,11 @@
         titleBtn.title = task.title.length > 80 ? task.title : "Open task & subtasks";
         titleBtn.addEventListener("click", () => focusOnTask(task.id));
 
-        if (!flatMode && !opts.inLane && depth === 0 && task.parentId && task.parentId !== state.focusedTaskId && !visibleSet.has(task.parentId) && personFiltering()) {
+        // Where the task lives, as a small path above its title: in flat, grouped and Priority lists, and for a
+        // filtered person's task whose parent isn't shown. Inside an opened task the path starts below it.
+        const showPath = task.parentId && task.parentId !== state.focusedTaskId && depth === 0
+          && (flatMode || (!opts.inLane && !visibleSet.has(task.parentId) && personFiltering()));
+        if (showPath) {
           let chain = getAncestorChain(task.id).slice(0, -1);
           const fi = state.focusedTaskId ? chain.findIndex(c => c.id === state.focusedTaskId) : -1;
           if (fi >= 0) chain = chain.slice(fi + 1);
@@ -5165,14 +5173,6 @@
             : `<span class="mini-badge prio-badge mini-badge-link ${prioPos === 1 ? "top" : ""}" role="button" tabindex="0" data-prio-jump="${escapeHtml(task.id)}" title="Show in Priority">${label}</span>`);
         }
         badges.push(...quickChips);
-        if (flatMode && task.parentId) {
-          const chain = getAncestorChain(task.id);
-          if (chain.length > 1) {
-            const pathStr = chain.slice(0, -1).map(p => p.title).join(" › ");
-            const parentTask = chain[chain.length - 2];
-            badges.push(`<span class="mini-badge mini-badge-link" role="button" tabindex="0" data-focus-id="${escapeHtml(parentTask.id)}" title="Go to ${escapeHtml(parentTask.title)}">in ${escapeHtml(pathStr)}</span>`);
-          }
-        }
 
         if (!task.completed && !task.isFolder && (state.groupByPrimary === "timeline" || state.groupBySecondary === "timeline")) {
           const short = formatShortDate;

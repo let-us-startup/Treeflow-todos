@@ -48,7 +48,9 @@ const { chromium, devices } = require('playwright');
   await p.evaluate(() => { const s = window.TreeFlowApp.getState(); s.flatView = true; window.TreeFlowApp.render(); }); await p.waitForTimeout(150);
   const flat = await p.$$eval('#task-output > .task-list .task-title-btn', e => e.map(x => x.textContent.trim()));
   ok(!flat.includes('Groceries') && !flat.includes('Fruit') && flat.includes('Apples'), 'flat view has no folder rows');
-  ok(/in Groceries › Fruit/.test(await row('Apples').innerText()), 'and shows the folder path on tasks');
+  const ap = await row('Apples').locator('.row-path').innerText().catch(() => '');
+  ok(ap.replace(/\s+/g, ' ').trim() === 'Groceries › Fruit', 'and shows the folder path above the title: ' + ap);
+  ok(!/\bin Groceries/.test(await row('Apples').innerText()), 'no separate "in …" chip');
   await p.evaluate(() => { const s = window.TreeFlowApp.getState(); s.flatView = false; window.TreeFlowApp.render(); }); await p.waitForTimeout(150);
 
   // Drilled into the folder
