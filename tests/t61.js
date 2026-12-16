@@ -32,7 +32,7 @@ const { chromium, devices } = require('playwright');
   await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('treeflow_state_v1')); s.tasks.find(t => t.title === 'Creator & Team Check-ins').dueDate = ''; s.tasks.find(t => t.title === 'Creator & Team Check-ins').startDate = '2026-12-12'; localStorage.setItem('treeflow_state_v1', JSON.stringify(s)); });
   await p.reload(); await p.waitForTimeout(150);
   const pickDate = async (t, v) => { await p.tap(`${row(t)} [data-quick="due"]`); await p.waitForTimeout(80);
-    return p.evaluate((v) => { const i = [...document.querySelectorAll('body > input[type=date]')].pop(); if (!i) return 'no picker'; i.value = v; i.dispatchEvent(new Event('change', { bubbles: true })); return 'ok'; }, v); };
+    return p.evaluate(([v, t]) => { const r = [...document.querySelectorAll('#task-output .task-row')].find(r => r.querySelector('.task-title-btn').textContent === t); const i = r && r.querySelector('[data-quick="due"] input[type=date]'); if (!i) return 'no picker'; i.value = v; i.dispatchEvent(new Event('change', { bubbles: true })); return 'ok'; }, [v, t]); };
   console.log('  due chip opens picker:', await pickDate('Creator & Team Check-ins', '2026-12-20'), '->', (await task('Creator & Team Check-ins')).dueDate, '|', await p.textContent('#toast'), '| drilled in:', await p.$eval('#focus-bar', e => e.classList.contains('active')));
   await pickDate('Creator & Team Check-ins', '2026-12-11');
   console.log('  due before start refused:', (await task('Creator & Team Check-ins')).dueDate, '|', await p.textContent('#toast'));
