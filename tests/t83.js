@@ -1,0 +1,32 @@
+// "Add time?" bar: 1m, 5m … 2h and a Custom time typed in place.
+const { chromium, devices } = require('playwright');
+(async () => {
+  const b = await chromium.launch();
+  const p = await (await b.newContext({ ...devices['iPhone 13'] })).newPage();
+  const errs = []; p.on('pageerror', e => errs.push(e.message));
+  let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
+  await p.goto('file://' + require('path').resolve(__dirname, '../public/index.html')); await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForTimeout(200);
+  const add = async (title) => { await p.tap('#fab-add-task'); await p.waitForTimeout(250); await p.fill('#task-title-input', title); await p.tap('#btn-save-task'); await p.waitForTimeout(300); };
+  const est = (title) => p.evaluate((t) => window.TreeFlowApp.getState().tasks.find(x => x.title === t).estimateMin, title);
+  await add('Quick one');
+  const chips = await p.$$eval('#ts-options .ts-chip', e => e.map(x => x.textContent.trim()));
+  ok(chips.join(' ') === '1m 5m 15m 30m 1h 2h Custom', 'chips: ' + chips.join(' '));
+  await p.screenshot({ path: require('path').resolve(__dirname, '../screenshots/ts-chips.png') });
+  await p.tap('#ts-options .ts-chip >> text=5m'); await p.waitForTimeout(200);
+  ok(await est('Quick one') === 5, '5m sets 5 minutes');
+  await add('Odd one');
+  await p.tap('#ts-options .ts-custom'); await p.waitForTimeout(200);
+  ok(await p.isVisible('#ts-options .ts-input'), 'Custom shows a box in the bar');
+  ok(await p.evaluate(() => document.activeElement && document.activeElement.classList.contains('ts-input')), 'with the cursor in it');
+  await p.waitForTimeout(8000);
+  ok(await p.evaluate(() => document.getElementById('time-snackbar').classList.contains('show')), 'the bar waits while you type');
+  await p.fill('#ts-options .ts-input', 'soon'); await p.press('#ts-options .ts-input', 'Enter'); await p.waitForTimeout(150);
+  ok(await p.evaluate(() => document.querySelector('#ts-options .ts-input').classList.contains('bad')) && !(await est('Odd one')), 'a time it can\'t read is marked, nothing set');
+  await p.screenshot({ path: require('path').resolve(__dirname, '../screenshots/ts-custom.png') });
+  await p.fill('#ts-options .ts-input', '1h 45m'); await p.press('#ts-options .ts-input', 'Enter'); await p.waitForTimeout(200);
+  ok(await est('Odd one') === 105, '"1h 45m" sets 105 minutes');
+  ok(!(await p.evaluate(() => document.getElementById('time-snackbar').classList.contains('show'))), 'and the bar closes');
+  ok(/1h 45m/.test(await p.textContent('#toast')), 'toast: ' + await p.textContent('#toast'));
+  ok(!errs.length, 'no page errors ' + JSON.stringify(errs));
+  await b.close(); if (fails) { console.log(fails + ' FAILED'); process.exit(1); } console.log('ALL PASSED');
+})();
