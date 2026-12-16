@@ -3035,7 +3035,7 @@
             sortBy: "recent",
             showCompleted: true,
             includeSubtasks: true,
-            flatView: false,
+            flatView: true,
             selectedTagIds: []
           },
           {
@@ -3321,6 +3321,14 @@
           if (!parsed.timelineFirstV1) {
             merged.views = orderViews(merged.views);
             merged.timelineFirstV1 = true;
+            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(merged)); } catch (_) {}
+          }
+          // One-time: Recent lists tasks flat (newest change first), each with its path
+          if (!parsed.recentFlatV1) {
+            const rv = merged.views.find(v => v.id === "view-recent");
+            if (rv) rv.flatView = true;
+            if (merged.activeViewId === "view-recent") merged.flatView = true;
+            merged.recentFlatV1 = true;
             try { localStorage.setItem(STORAGE_KEY, JSON.stringify(merged)); } catch (_) {}
           }
           if (!parsed.estimateV1) {
