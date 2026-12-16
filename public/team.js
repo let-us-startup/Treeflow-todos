@@ -70,6 +70,25 @@ function canon(value, skip) {
   return JSON.stringify(value === undefined ? null : value);
 }
 const TASK_SKIP = ["id", "updatedBy"];
+// Titles have no length limit in the app. The Firebase rules cap the "title" field, so a long title is
+// stored as its start in "title" and the rest in "titleMore", and joined again when it is read.
+const TITLE_PART = 400;
+function toDoc(data) {
+  delete data.titleMore;
+  if (typeof data.title === "string" && data.title.length > TITLE_PART) {
+    let cut = TITLE_PART;
+    const code = data.title.charCodeAt(cut - 1);
+    if (code >= 0xd800 && code <= 0xdbff) cut--; // don't split an emoji in two
+    data.titleMore = data.title.slice(cut);
+    data.title = data.title.slice(0, cut);
+  }
+  return data;
+}
+function fromDoc(d) {
+  if (typeof d.titleMore === "string") { d.title = (d.title || "") + d.titleMore; }
+  delete d.titleMore;
+  return d;
+}
 const plain = (o) => JSON.parse(JSON.stringify(o));
 
 // While a spinner would only cover tasks this device already shows (fast open), keep the app visible instead.
@@ -407,6 +426,7 @@ class Team {
         delete data.id;
         data.createdBy = this.user.uid;
         data.updatedBy = this.user.uid;
+        toDoc(data);
         return (b) => b.set(doc(collection(this.teamRef, "tasks"), t.id), data);
       });
       (personal.views || []).filter(v => !v.builtin).forEach(v => {
@@ -441,7 +461,7 @@ class Team {
     snap.docChanges().forEach(ch => {
       const id = ch.doc.id;
       if (ch.type === "removed") { this.remoteTasks.delete(id); this.synced.delete(id); return; }
-      const t = { ...ch.doc.data(), id };
+      const t = fromDoc({ ...ch.doc.data(), id });
       this.remoteTasks.set(id, t);
       this.synced.set(id, canon(t, TASK_SKIP));
     });
@@ -650,7 +670,7 @@ class Team {
     APP.toast("Preparing backup…");
     try {
       const tasksSnap = await getDocs(collection(this.teamRef, "tasks"));
-      const tasks = tasksSnap.docs.map(d => ({ ...d.data(), id: d.id }));
+      const tasks = tasksSnap.docs.map(d => fromDoc({ ...d.data(), id: d.id }));
       const viewsSnap = await getDocs(collection(this.teamRef, "views"));
       const views = viewsSnap.docs.map(d => ({ ...d.data(), id: d.id, builtin: false, scope: "team" }));
       const comments = {};
@@ -747,6 +767,7 @@ class Team {
         if (r && r.createdBy) data.createdBy = r.createdBy; // never changes after creation
       }
       this.synced.set(t.id, canon({ ...data, id: t.id }, TASK_SKIP));
+      toDoc(data);
       ops.push(b => b.set(doc(tasksCol, t.id), data));
     });
     deleted.forEach(id => { this.synced.delete(id); ops.push(b => b.delete(doc(tasksCol, id))); });
