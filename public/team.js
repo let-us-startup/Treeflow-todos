@@ -186,6 +186,7 @@ class Team {
       isOwner: () => this.isOwner(),
       canDeleteView: (v) => (v.scope === "team" ? this.isOwner() : true),
       canSaveViews: () => this.isOwner() || this.perm("devSaveViews"),
+      canEditTags: () => this.isOwner() || this.perm("devEditTags"),
       canAssignAny: () => this.perm("devAssign"),
       ready: () => this.ready,
       members: () => (this.teamData && this.teamData.members) || {},
