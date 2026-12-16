@@ -3528,6 +3528,18 @@
           r.estMin += est; r.spentMs += sp;
           if (est && sp) { r.pairEst += est; r.pairSpent += sp; }
         });
+        // Repeating tasks: each round counts on the day it was ticked off
+        state.tasks.forEach(t => {
+          if (!Array.isArray(t.doneLog)) return;
+          t.doneLog.forEach(e => {
+            if (!e || typeof e.at !== "number" || e.at < fromMs || e.at >= toMs) return;
+            const r = get(effectiveAssignee(t) || e.by || "__none");
+            const est = e.estMin || 0, sp = e.spentMs || 0;
+            r.done++;
+            r.estMin += est; r.spentMs += sp;
+            if (est && sp) { r.pairEst += est; r.pairSpent += sp; }
+          });
+        });
         return per;
       }
       function renderReports() {
@@ -5062,7 +5074,7 @@
         const base = task.dueDate && task.dueDate > today ? task.dueDate : today;
         const next = nextRepeatDate(days, base, false);
         const descIds = getDescendantIds(task.id, state.tasks);
-        const before = { dueDate: task.dueDate, startDate: task.startDate, spentMs: task.spentMs, repeatCount: task.repeatCount, lastDoneAt: task.lastDoneAt, updatedAt: task.updatedAt,
+        const before = { doneLog: Array.isArray(task.doneLog) ? [...task.doneLog] : null, dueDate: task.dueDate, startDate: task.startDate, spentMs: task.spentMs, repeatCount: task.repeatCount, lastDoneAt: task.lastDoneAt, updatedAt: task.updatedAt,
           kids: state.tasks.filter(t => descIds.has(t.id)).map(t => ({ id: t.id, completed: t.completed, spentMs: t.spentMs, updatedAt: t.updatedAt })) };
         const now = Date.now();
         if (task.startDate && task.dueDate) task.startDate = isoAddDays(task.startDate, isoDayDiff(task.dueDate, next));
@@ -5072,6 +5084,11 @@
         task.repeatCount = (task.repeatCount || 0) + 1;
         task.lastDoneAt = now;
         task.updatedAt = now;
+        // Remember this round so Reports count it on the day it was done (keep the last 100)
+        const entry = { at: now, spentMs: before.spentMs || 0 };
+        if (getEstimates().ownCounts(task) && task.estimateMin) entry.estMin = task.estimateMin;
+        if (teamOn() && myUid()) entry.by = myUid();
+        task.doneLog = [...(Array.isArray(task.doneLog) ? task.doneLog : []), entry].slice(-100);
         state.tasks.forEach(t => {
           if (!descIds.has(t.id)) return;
           t.completed = false; t.spentMs = 0; t.updatedAt = now;
@@ -5081,6 +5098,7 @@
         showToastUndo(`↻ Done · next ${formatDueChip(next)}`, () => {
           Object.assign(task, { dueDate: before.dueDate, startDate: before.startDate, spentMs: before.spentMs, repeatCount: before.repeatCount, lastDoneAt: before.lastDoneAt, updatedAt: Date.now() });
           if (!task.spentMs) delete task.spentMs;
+          if (before.doneLog) task.doneLog = before.doneLog; else delete task.doneLog;
           const byId = new Map(before.kids.map(k => [k.id, k]));
           state.tasks.forEach(t => {
             const k = byId.get(t.id);
