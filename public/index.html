@@ -2733,7 +2733,11 @@
         && !!document.querySelector('meta[name="treeflow-team"]')
         && !/[?&]demo=1\b/.test(location.search);
       const STORAGE_KEY = TEAM_MODE ? "treeflow_team_state_v1" : PERSONAL_STORAGE_KEY;
-      if (TEAM_MODE) document.body.classList.add("team-gate");
+      // Team mode opens straight to the tasks this device last saw when you were signed in on it last time;
+      // team.js reconnects underneath. Otherwise the sign-in screen covers the app until the team has loaded.
+      let FAST_OPEN = false, appBooted = false;
+      try { FAST_OPEN = TEAM_MODE && !!localStorage.getItem("treeflow_team_last") && !!localStorage.getItem(STORAGE_KEY); } catch (_) {}
+      if (TEAM_MODE && !FAST_OPEN) document.body.classList.add("team-gate");
 
       const DEFAULT_TAG_GROUPS = [
         {
@@ -3221,6 +3225,17 @@
         }
       }
       function saveState() {
+        // Opened from the cache and not reconnected yet: a change to tasks can't be sent, and the team's
+        // copy would replace it a moment later, so undo it and say why. Screen changes (folding, views) are kept.
+        if (FAST_OPEN && appBooted && !teamOn()) {
+          try {
+            const prev = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+            if (prev && Array.isArray(prev.tasks) && JSON.stringify(prev.tasks) !== JSON.stringify(state.tasks)) {
+              state.tasks = prev.tasks;
+              setTimeout(() => { showToast("Still connecting to your team… try that again in a moment"); renderAll(); }, 0);
+            }
+          } catch (_) {}
+        }
         persistLocal();
         // Team mode: team.js sends what changed to Firebase.
         const team = window.TreeFlowApp && window.TreeFlowApp.team;
@@ -3286,9 +3301,10 @@
         return (to === me && !from) || (from === me && !to);
       }
       // Person or week filter on: show only that person's tasks, with a path where their parent isn't shown.
-      function personFiltering() { return teamOn() && Boolean(state.personFilter || state.weekFilter); }
+      function personFiltering() { return (teamOn() || FAST_OPEN) && Boolean(state.personFilter || state.weekFilter); }
       function personFilterOk(task) {
-        if (!teamOn()) return true;
+        // Opened from the cache: the person filter already applies to the tasks this device has.
+        if (!teamOn() && !FAST_OPEN) return true;
         if (state.weekFilter && plannedWeekOf(task) !== weekStartISO(0)) return false;
         const pf = state.personFilter;
         if (!pf) return true;
@@ -8584,6 +8600,7 @@
         openPlanner: () => openPlanner(),
         openReports: () => openReports(),
         getFoldState: () => ({ collapsedTaskIds: state.collapsedTaskIds, collapsedGroupKeys: state.collapsedGroupKeys }),
+        fastOpen: () => FAST_OPEN,
         openGate() { document.body.classList.add("team-gate"); },
         closeGate() { document.body.classList.remove("team-gate"); }
       });
@@ -8598,6 +8615,7 @@
       bindEvents();
       renderAll();
       initTimer();
+      appBooted = true;
       if (TEAM_MODE) {
         // Load the team code now that the app is ready for it.
         const teamScript = document.createElement("script");
@@ -9211,6 +9229,21 @@
   <script data-pwa>
     if ("serviceWorker" in navigator && document.querySelector('link[rel="manifest"]') && /^https?:$/.test(location.protocol)) {
       window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(() => {}));
+      const showUpdateBar = () => {
+        if (document.getElementById("tf-update-bar")) return;
+        const bar = document.createElement("button");
+        bar.type = "button";
+        bar.id = "tf-update-bar";
+        bar.textContent = "✨ New version ready · Tap to reload";
+        bar.style.cssText = "position:fixed;left:50%;transform:translateX(-50%);top:calc(10px + env(safe-area-inset-top));white-space:nowrap;z-index:9999;max-width:calc(100% - 32px);padding:10px 16px;border-radius:999px;border:0;background:#7c3aed;color:#fff;font:600 13px/1.3 inherit;box-shadow:0 8px 24px rgba(0,0,0,.3);cursor:pointer";
+        bar.addEventListener("click", () => location.reload());
+        document.body.appendChild(bar);
+      };
+      // The app opens from the cache; when a newer version has been downloaded, offer to switch to it.
+      navigator.serviceWorker.addEventListener("message", (e) => { if (e.data && e.data.type === "tf-update") showUpdateBar(); });
+      const checkUpdate = () => { if (window.caches) caches.match("/__tf-update-ready").then((hit) => { if (hit) showUpdateBar(); }).catch(() => {}); };
+      window.addEventListener("load", () => { [1500, 4000, 10000].forEach((ms) => setTimeout(checkUpdate, ms)); });
+      document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkUpdate(); });
     }
   </script>
 </body>

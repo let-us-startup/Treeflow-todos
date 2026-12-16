@@ -72,6 +72,14 @@ function canon(value, skip) {
 const TASK_SKIP = ["id", "updatedBy"];
 const plain = (o) => JSON.parse(JSON.stringify(o));
 
+// While a spinner would only cover tasks this device already shows (fast open), keep the app visible instead.
+function loading(text) {
+  if (APP.fastOpen && APP.fastOpen() && !document.body.classList.contains("team-gate")) return;
+  gate({ spinner: true, text });
+}
+const LAST_KEY = "treeflow_team_last";
+const rememberEntry = (uid) => { try { localStorage.setItem(LAST_KEY, uid); } catch (_) {} };
+const forgetEntry = () => { try { localStorage.removeItem(LAST_KEY); } catch (_) {} };
 function gate({ title = "", text = "", actions = [], spinner = false, small = "" }) {
   APP.openGate();
   const body = $("team-gate-body");
@@ -94,7 +102,7 @@ const GOOGLE_ICON = `<svg width="18" height="18" viewBox="0 0 48 48" aria-hidden
 
 // ---------- start ----------
 async function start() {
-  gate({ spinner: true, text: "Loading TreeFlow…" });
+  loading("Loading TreeFlow…");
   let fb;
   try {
     const [app, auth, fs] = await Promise.all([
@@ -212,8 +220,8 @@ class Team {
   async onUser(user) {
     this.stop();
     this.user = user;
-    if (!user) { this.showSignIn(); return; }
-    gate({ spinner: true, text: "Opening your team…" });
+    if (!user) { forgetEntry(); this.showSignIn(); return; }
+    loading("Opening your team…");
     try {
       await this.enterTeam();
     } catch (err) {
@@ -230,9 +238,15 @@ class Team {
   async enterTeam() {
     const { getDoc, setDoc, updateDoc, serverTimestamp } = this.fb;
     const u = this.user, email = lower(u.email);
-    let snap;
+    let snap = null;
+    // This device's copy of the team first (instant); the live listener checks it against the server right after.
     try {
-      snap = await getDoc(this.teamRef);
+      const cached = await this.fb.getDocFromCache(this.teamRef);
+      const d = cached.exists() ? cached.data() : null;
+      if (d && d.members && d.members[u.uid]) snap = cached;
+    } catch (_) { /* not on this device yet */ }
+    try {
+      if (!snap) snap = await getDoc(this.teamRef);
     } catch (err) {
       if (err.code === "permission-denied") {
         if (email === lower(ownerEmail)) { this.rulesProblem(err); return; }
@@ -288,6 +302,7 @@ class Team {
   }
 
   notOnTeam() {
+    forgetEntry();
     gate({
       title: "You're not on this team yet",
       text: `You're signed in as <b>${esc(this.user && this.user.email)}</b>. TreeFlow is invite-only: ask the owner to add this email, then sign in again.`,
@@ -415,6 +430,7 @@ class Team {
 
   openApp() {
     this.ready = true;
+    rememberEntry(this.user.uid);
     this.renderHeader();
     APP.closeGate();
     APP.render();

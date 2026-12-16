@@ -1,7 +1,8 @@
-// TreeFlow service worker: makes the app installable and usable offline.
-// The app's own files load fresh from the network when online and fall back to the cached copy offline.
-// The Firebase SDK files (versioned, never change) are cached the first time they load.
-const CACHE = "treeflow-v2";
+// TreeFlow service worker: makes the app open instantly, installable and usable offline.
+// The app's own files come straight from the cache; a fresh copy is fetched in the background and,
+// when it differs, the open page is told so it can offer a reload.
+// The Firebase SDK files (versioned, never change) are cached up front.
+const CACHE = "treeflow-v3";
 const FILES = [
   "/",
   "/team.js",
@@ -13,9 +14,19 @@ const FILES = [
   "/icons/favicon-32.png",
 ];
 const SDK_PREFIX = "https://www.gstatic.com/firebasejs/";
+const SDK_FILES = ["firebase-app.js", "firebase-auth.js", "firebase-firestore.js"].map((f) => SDK_PREFIX + "13.5.0/" + f);
+// Files whose change means a new version of the app
+const VERSIONED = new Set(["/", "/team.js"]);
+// Left in the cache when a new version has been downloaded but the open page is still the old one.
+// (A page that is still loading can miss a message, so it also looks for this.)
+const UPDATE_MARK = "/__tf-update-ready";
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
+  event.waitUntil(
+    caches.open(CACHE)
+      .then((c) => c.addAll(FILES).then(() => Promise.all(SDK_FILES.map((u) => c.add(u).catch(() => {})))))
+      .then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener("activate", (event) => {
@@ -25,6 +36,11 @@ self.addEventListener("activate", (event) => {
       .then(() => self.clients.claim())
   );
 });
+
+async function tellPages(msg) {
+  const pages = await self.clients.matchAll({ type: "window" });
+  pages.forEach((p) => p.postMessage(msg));
+}
 
 self.addEventListener("fetch", (event) => {
   const req = event.request;
@@ -43,14 +59,37 @@ self.addEventListener("fetch", (event) => {
   }
   if (url.origin !== self.location.origin) return;
 
-  // Our own files: network first so updates show up straight away; cached copy when offline.
-  const key = req.mode === "navigate" ? "/" : req;
-  event.respondWith(
-    fetch(req)
-      .then((res) => {
-        if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(key, copy)); }
+  // Our own files: the cached copy right away, refreshed in the background (stale-while-revalidate).
+  const key = req.mode === "navigate" ? "/" : url.pathname;
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE);
+    const hit = await cache.match(key);
+    const oldText = hit && VERSIONED.has(key) ? hit.clone().text() : null;
+    const refresh = fetch(req, { cache: "no-cache" })
+      .then(async (res) => {
+        if (!res.ok || res.type === "opaqueredirect") return res;
+        // A redirected response can't answer a page load from the cache (Safari refuses it): store a clean copy.
+        const copy = res.redirected ? new Response(await res.clone().blob(), { status: res.status, statusText: res.statusText, headers: res.headers }) : res.clone();
+        if (oldText) {
+          const [before, after] = await Promise.all([oldText, res.clone().text()]);
+          await cache.put(key, copy);
+          if (before !== after) {
+            await cache.put(UPDATE_MARK, new Response(String(Date.now())));
+            tellPages({ type: "tf-update" });
+          }
+        } else {
+          await cache.put(key, copy);
+        }
         return res;
       })
-      .catch(() => caches.match(key).then((hit) => hit || caches.match(req, { ignoreSearch: true })))
-  );
+      .catch(() => null);
+    // Opening the page from the cache opens the newest version there is: nothing is pending any more.
+    if (hit && key === "/") await cache.delete(UPDATE_MARK);
+    if (hit) {
+      event.waitUntil(refresh);
+      return hit;
+    }
+    const res = await refresh;
+    return res || (await cache.match(req, { ignoreSearch: true })) || Response.error();
+  })());
 });
