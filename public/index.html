@@ -7261,7 +7261,9 @@
             openGroupId: null, locOpen: false, locKbIndex: -1,
             prio: Boolean(preset && preset.prio), doNow: false, wasTop: false, folder: false, repeatDays: [],
             // In a person's list, a new task is theirs (when you may assign it to them)
-            assigneeUid: teamOn() && state.personFilter && state.personFilter !== "__none" && canAssignTo({ assigneeUid: null }, state.personFilter) ? state.personFilter : null
+            assigneeUid: teamOn() && state.personFilter && state.personFilter !== "__none" && canAssignTo({ assigneeUid: null }, state.personFilter) ? state.personFilter : null,
+            // Otherwise it's yours, unless it goes under a task that already has a person (then it follows that one)
+            assignAuto: !(teamOn() && state.personFilter && state.personFilter !== "__none" && canAssignTo({ assigneeUid: null }, state.personFilter))
           };
           document.getElementById("task-title-input").value = "";
           document.getElementById("task-desc-input").value = "";
@@ -7413,6 +7415,7 @@
       function chooseLocation(id) {
         modalState.selectedParentId = id || null;
         renderLocTrigger();
+        renderTaskModalTags(); // the person chip can follow the new parent
         setLocDropdown(false);
         document.getElementById("task-title-input").focus();
       }
@@ -7488,6 +7491,10 @@
         });
         if (!modalState.folder) chips.appendChild(prio);
         if (teamOn()) {
+          if (modalState.mode === "create" && modalState.assignAuto) {
+            const parentTask = modalState.selectedParentId ? state.tasks.find(t => t.id === modalState.selectedParentId) : null;
+            modalState.assigneeUid = parentTask && effectiveAssignee(parentTask) ? null : myUid();
+          }
           const editTask = modalState.editingTaskId ? state.tasks.find(t => t.id === modalState.editingTaskId) : null;
           const who = modalState.assigneeUid || null;
           // With nobody picked, the task follows its parent's person
@@ -7504,11 +7511,11 @@
             if (e.target.dataset.clear) {
               e.stopPropagation();
               if (!canAssignTo(base, null)) { showToast("Only the team owner can unassign others"); return; }
-              modalState.assigneeUid = null; renderTaskModalTags(); return;
+              modalState.assigneeUid = null; modalState.assignAuto = false; renderTaskModalTags(); return;
             }
             openAssignPicker(editTask, modalState.assigneeUid, (uid) => {
               if (!canAssignTo(base, uid)) { showToast("Only the team owner can assign tasks to others"); return; }
-              modalState.assigneeUid = uid; renderTaskModalTags();
+              modalState.assigneeUid = uid; modalState.assignAuto = false; renderTaskModalTags();
             });
           });
           chips.appendChild(as);
