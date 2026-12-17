@@ -1,4 +1,4 @@
-// Recent: newest activity first (created, edited, completed, opened), with day headers and a "what · when" line.
+// Recent: one list, newest activity first (created, edited, completed, opened), each row with a "what · when" line.
 const { chromium, devices } = require('playwright');
 (async () => {
   const b = await chromium.launch();
@@ -26,16 +26,15 @@ const { chromium, devices } = require('playwright');
   await p.tap('#task-output .task-node:has-text("Opened one") .task-title-btn >> nth=0'); await p.waitForTimeout(300);
   await p.tap('#btn-focus-back'); await p.waitForTimeout(200);
   await p.tap('#top-modes [data-mode="recent"]'); await p.waitForTimeout(300);
-  const items = await p.$$eval('#task-output > .task-list > *', els => els.map(e => e.classList.contains('recent-day') ? '# ' + e.textContent : e.querySelector('.task-title-btn').textContent.trim() + ' — ' + (e.querySelector('.row-activity') || { textContent: '' }).textContent));
+  const items = await p.$$eval('#task-output > .task-list > *', els => els.map(e => e.querySelector('.task-title-btn').textContent.trim() + ' — ' + (e.querySelector('.row-activity') || { textContent: '' }).textContent));
   console.log(items.join('\n'));
-  const at = (t) => items.findIndex(x => x.startsWith(t));
-  ok(items[0] === '# Today', 'starts with Today');
-  ok(at('Opened one') === 1 && items[at('Opened one')].includes('Opened just now'), 'opened task is on top: Opened just now');
-  ok(items[at('Made today')].includes('Created 2:00 PM') || items[at('Made today')].includes('Created 1:00 PM') || /Created \d/.test(items[at('Made today')]), 'created today shows the time');
-  ok(at('# Yesterday') < at('Finished yesterday') && items[at('Finished yesterday')].includes('Completed Yesterday'), 'completed yesterday under Yesterday');
-  ok(at('# Last 7 days') < at('Edited this week') && /Edited \w{3} /.test(items[at('Edited this week')]), 'edited this week shows weekday + time');
-  ok(at('# Older') < at('Old idea') && items[at('Old idea')].includes('Created Nov 27'), 'older shows the date');
-  ok(at('Made today') < at('Child') && at('Child') < at('# Yesterday'), 'newest first within Today');
+  ok(!(await p.$('.recent-day')), 'no section headers');
+  ok(JSON.stringify(items.map(x => x.split(' — ')[0])) === JSON.stringify(['Opened one', 'Made today', 'Child', 'Finished yesterday', 'Edited this week', 'Old idea']), 'one list, newest activity first (opened counts)');
+  ok(items[0].endsWith('Opened · just now'), 'opened: ' + items[0]);
+  ok(/Created · \d{1,2}:\d{2}/.test(items[1]), 'today shows the clock time: ' + items[1]);
+  ok(items[3].endsWith('Completed · Yesterday 3:00 PM'), 'yesterday: ' + items[3]);
+  ok(items[4].endsWith('Edited · Dec 14'), 'older shows the date: ' + items[4]);
+  ok(items[5].endsWith('Created · Nov 27'), items[5]);
   await p.screenshot({ path: require('path').resolve(__dirname, '../screenshots/recent-activity.png') });
   // opening via the edit sheet counts too
   await p.tap('#task-output .task-node:has-text("Old idea") [title*="Edit"] >> nth=0').catch(async () => { await p.evaluate(() => {}); });
