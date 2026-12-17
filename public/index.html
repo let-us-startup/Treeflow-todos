@@ -945,6 +945,9 @@
       flex: 1;
     }
 
+    .row-activity { font-size: 11.5px; color: var(--text-muted); margin: 1px 0 2px; }
+    .recent-day { font-size: 12px; font-weight: 700; color: var(--text-secondary); text-transform: uppercase; letter-spacing: .04em; padding: 10px 4px 2px; }
+    .task-list > .recent-day:first-child { padding-top: 0; }
     .row-path { display: flex; align-items: center; flex-wrap: nowrap; gap: 2px; min-width: 0; margin: 0 0 1px -4px; font-size: 11.5px; color: var(--text-muted); overflow: hidden; }
     .row-path-btn { background: none; border: 0; padding: 1px 4px; border-radius: 6px; color: inherit; font: inherit; cursor: pointer; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex-shrink: 1; min-width: 0; }
     .row-path-btn:hover { background: var(--hover-bg, rgba(127,127,127,0.12)); color: var(--text-primary); }
@@ -2487,7 +2490,7 @@
       <div data-src-line="2487" id="top-modes" class="mode-switch top-modes" role="group" aria-label="View">
         <button data-src-line="2488" id="mode-plan" type="button" class="mode-btn" data-mode="plan" aria-pressed="false" title="Every task, as a tree">Plan</button>
         <button data-src-line="2489" id="mode-execute" type="button" class="mode-btn" data-mode="execute" aria-pressed="false" title="Work through tasks: priority first, by time, deadlines or timeline">Execute</button>
-        <button data-src-line="2490" id="mode-recent" type="button" class="mode-btn" data-mode="recent" aria-pressed="false" title="Tasks you changed most recently">Recent</button>
+        <button data-src-line="2490" id="mode-recent" type="button" class="mode-btn" data-mode="recent" aria-pressed="false" title="Tasks you opened, added, changed or finished most recently">Recent</button>
       </div>
     </section>
     <div data-src-line="2493" id="subviews-row" class="subviews-row" hidden>
@@ -4577,7 +4580,7 @@
 
       function compareTasks(a, b) {
         if (state.sortBy === "recent") {
-          return (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0);
+          return activityOf(b).at - activityOf(a).at;
         }
         if (state.sortBy === "dueAsc") {
           if (!a.dueDate && !b.dueDate) return 0;
@@ -5482,6 +5485,7 @@
         const prev = lastFocusSeen;
         lastFocusSeen = id;
         if (!id) return;
+        markOpened(id);
         if (prev && getAncestorChain(prev).some(a => a.id === id)) return;
         rememberPlace(id);
       }
@@ -5704,6 +5708,15 @@
           }
         }
         content.appendChild(titleBtn);
+        if (opts.activity) {
+          const a = opts.activity;
+          const who = a.by && teamOn() && a.by !== myUid() && memberOf(a.by) ? ` · ${firstName(memberOf(a.by))}` : "";
+          const line = document.createElement("div");
+          line.className = "row-activity";
+          line.textContent = `${a.kind} ${activityTimeLabel(a.at)}${who}`;
+          line.title = new Date(a.at).toLocaleString();
+          content.appendChild(line);
+        }
 
         const badges = [];
         // Due date and estimate are always on the row, and tapping them sets them right here.
@@ -7088,7 +7101,21 @@
           const itemsToRender = useFlat
             ? filteredTasks.filter(listableInLists)
             : (topLevelTasks.length > 0 ? topLevelTasks : filteredTasks);
+          const inRecent = viewMode(state.activeViewId) === "recent" && state.sortBy === "recent";
+          let lastBucket = null;
           itemsToRender.forEach(task => {
+            if (inRecent) {
+              const act = activityOf(task), bucket = activityBucket(act.at);
+              if (bucket !== lastBucket) {
+                lastBucket = bucket;
+                const h = document.createElement("div");
+                h.className = "recent-day";
+                h.textContent = bucket;
+                listEl.appendChild(h);
+              }
+              listEl.appendChild(createTaskElement(task, childrenMap, visibleSet, tagMap, 0, useFlat, { activity: act }));
+              return;
+            }
             listEl.appendChild(createTaskElement(task, childrenMap, visibleSet, tagMap, 0, useFlat));
           });
           container.appendChild(listEl);
@@ -7421,6 +7448,7 @@
         if (editTaskId) {
           const task = state.tasks.find(t => t.id === editTaskId);
           if (!task) return;
+          markOpened(task.id);
           modalState = {
             mode: "edit", editingTaskId: task.id,
             selectedParentId: task.parentId || null,
@@ -7500,6 +7528,54 @@
       // Builds the visible rows of the location tree.
       // No search: real tree, expand/collapse via modalState.locExpanded.
       // Search: matches plus their ancestors, all expanded.
+      // When you last opened each task (drilled in or opened it to edit), kept on this device only.
+      const OPENED_KEY = "treeflow_opened";
+      let openedCache = null;
+      function openedMap() {
+        if (!openedCache) { try { openedCache = JSON.parse(localStorage.getItem(OPENED_KEY) || "{}") || {}; } catch (_) { openedCache = {}; } }
+        return openedCache;
+      }
+      function markOpened(id) {
+        if (!id) return;
+        const m = openedMap();
+        m[id] = Date.now();
+        const ids = Object.keys(m);
+        if (ids.length > 300) ids.sort((a, b) => m[a] - m[b]).slice(0, ids.length - 300).forEach(k => delete m[k]);
+        try { localStorage.setItem(OPENED_KEY, JSON.stringify(m)); } catch (_) {}
+      }
+      // The latest thing that happened to a task: { at, kind, by }.
+      function activityOf(t) {
+        const ev = [{ at: t.createdAt || 0, kind: "Created", by: t.createdBy || null }];
+        if (t.updatedAt && t.updatedAt - (t.createdAt || 0) > 60000) ev.push({ at: t.updatedAt, kind: "Edited", by: t.updatedBy || null });
+        if (t.completed && t.completedAt) ev.push({ at: t.completedAt + 2000, real: t.completedAt, kind: "Completed", by: t.updatedBy || null });
+        if (t.lastDoneAt && !t.completed) ev.push({ at: t.lastDoneAt + 2000, real: t.lastDoneAt, kind: "Done", by: null });
+        const op = openedMap()[t.id];
+        if (op) ev.push({ at: op, kind: "Opened", by: null });
+        // A completion (or a repeating round) shows as that, not as the edit that saved it.
+        const best = ev.reduce((a, b) => (b.at > a.at ? b : a));
+        return { at: best.real || best.at, kind: best.kind, by: best.by };
+      }
+      function activityTimeLabel(ms) {
+        const d = new Date(ms), now = new Date();
+        const time = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+        const day0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+        if (ms >= day0) {
+          const mins = Math.floor((now - d) / 60000);
+          return mins < 1 ? "just now" : mins < 60 ? `${mins}m ago` : time;
+        }
+        if (ms >= day0 - 86400000) return `Yesterday ${time}`;
+        if (ms >= day0 - 6 * 86400000) return `${d.toLocaleDateString([], { weekday: "short" })} ${time}`;
+        return formatShortDate(ms);
+      }
+      function activityBucket(ms) {
+        const now = new Date();
+        const day0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+        if (ms >= day0) return "Today";
+        if (ms >= day0 - 86400000) return "Yesterday";
+        if (ms >= day0 - 6 * 86400000) return "Last 7 days";
+        return "Older";
+      }
+
       // Tasks you recently opened or added a task into (newest first), kept on this device.
       const RECENT_PLACES_KEY = "treeflow_recent_places";
       function placeUsable(id) {
