@@ -1,0 +1,45 @@
+// Priority lane: a small toggle in its header shows or hides the priority tasks that are done.
+const { chromium, devices } = require('playwright');
+(async () => {
+  const b = await chromium.launch();
+  const p = await (await b.newContext({ ...devices['iPhone 13'] })).newPage();
+  const errs = []; p.on('pageerror', e => errs.push(e.message));
+  let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
+  await p.goto('file://' + require('path').resolve(__dirname, '../public/index.html')); await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForTimeout(200);
+  await p.evaluate(() => {
+    const s = window.TreeFlowApp.getState(); const now = Date.now();
+    s.tasks = [
+      { id: 'a', title: 'Open one', prioRank: 1, completed: false, tagIds: [], parentId: null, createdAt: 1, updatedAt: 1 },
+      { id: 'b', title: 'Open two', prioRank: 2, completed: false, tagIds: [], parentId: null, createdAt: 1, updatedAt: 1 },
+      { id: 'c', title: 'Done old', prioRank: 3, completed: true, completedAt: now - 9000, tagIds: [], parentId: null, createdAt: 1, updatedAt: 1 },
+      { id: 'd', title: 'Done new', prioRank: 4, completed: true, completedAt: now - 1000, tagIds: [], parentId: null, createdAt: 1, updatedAt: 1 },
+      { id: 'e', title: 'Plain done', completed: true, completedAt: now, tagIds: [], parentId: null, createdAt: 1, updatedAt: 1 },
+    ];
+    localStorage.setItem('treeflow_state_v1', JSON.stringify(s));
+  });
+  await p.reload(); await p.waitForTimeout(200);
+  await p.tap('#top-modes [data-mode="execute"]'); await p.waitForTimeout(200);
+  await p.tap('#views-bar .view-chip:has-text("By Time")'); await p.waitForTimeout(300);
+  const laneTitles = () => p.$$eval('#prio-lane .task-title-btn', e => e.map(x => x.textContent.trim()));
+  ok(await p.isVisible('#prio-done-toggle'), 'toggle in the Priority header');
+  ok((await p.textContent('#prio-done-toggle')).includes('✓ 2'), 'shows how many are done: ' + (await p.textContent('#prio-done-toggle')).trim());
+  ok(!(await laneTitles()).some(t => t.startsWith('Done')), 'done ones hidden at first');
+  ok((await p.textContent('#prio-lane .count-pill')).trim() === '2', 'count stays the open ones');
+  await p.tap('#prio-done-toggle'); await p.waitForTimeout(250);
+  let t = await laneTitles();
+  console.log('lane:', t.join(' | '));
+  ok(await p.$eval('#prio-done-toggle', e => e.getAttribute('aria-pressed')) === 'true', 'toggle is on');
+  const done = await p.$$eval('#prio-lane .prio-done-list .task-title-btn', e => e.map(x => x.textContent.trim()));
+  ok(JSON.stringify(done) === '["Done new","Done old"]', 'done ones listed below, newest first: ' + done.join(','));
+  ok(!done.includes('Plain done'), 'non-priority done tasks stay out');
+  await p.screenshot({ path: require('path').resolve(__dirname, '../screenshots/prio-done.png') });
+  // unticking a done one puts it back in the lane at its place
+  await p.tap('#prio-lane .prio-done-list .task-node:has-text("Done old") .task-checkbox >> nth=0'); await p.waitForTimeout(300);
+  ok((await p.textContent('#prio-lane .count-pill')).trim() === '3', 'unticked one is back in the lane');
+  await p.reload(); await p.waitForTimeout(300);
+  ok(await p.isVisible('#prio-lane .prio-done-list'), 'setting kept after reload');
+  await p.tap('#prio-done-toggle'); await p.waitForTimeout(250);
+  ok(!(await p.$('#prio-lane .prio-done-list')), 'tap again hides them');
+  ok(!errs.length, 'no errors ' + errs.join(';'));
+  await b.close(); process.exit(fails ? 1 : 0);
+})();
