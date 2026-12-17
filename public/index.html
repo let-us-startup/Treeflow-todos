@@ -4505,7 +4505,7 @@
       // A priority task leaves the list once it is done. With "Hide completed tasks (incl. parents
       // with all subtasks done)" on, a parent whose subtasks are all finished counts as done too.
       function getPriorityOrder() {
-        const candidates = state.tasks.filter(t => isPriority(t) && !t.completed && personFilterOk(t));
+        const candidates = state.tasks.filter(t => isPriority(t) && !isDoneNow(t) && personFilterOk(t));
         let allSubtasksDone = () => false;
         if (state.hideDoneParents && candidates.length) {
           const childrenMap = getChildrenMap(state.tasks);
@@ -4514,7 +4514,7 @@
             if (memo.has(task.id)) return memo.get(task.id);
             memo.set(task.id, false);
             const kids = childrenMap.get(task.id) || [];
-            const res = kids.length > 0 && kids.every(k => k.completed && ((childrenMap.get(k.id) || []).length === 0 || allSubtasksDone(k)));
+            const res = kids.length > 0 && kids.every(k => isDoneNow(k) && ((childrenMap.get(k.id) || []).length === 0 || allSubtasksDone(k)));
             memo.set(task.id, res);
             return res;
           };
@@ -4636,7 +4636,7 @@
       function taskMatchesQueryAndTags(task, tagMap, revealIds) {
         // Completed tasks the user chose to reveal ("✓ N completed tasks hidden · Show") stay visible
         // even in views that hide completed tasks, such as Focus.
-        if (!state.showCompleted && task.completed && !state.showHiddenParents && !(revealIds && revealIds.has(task.id))) return false;
+        if (!state.showCompleted && isDoneNow(task) && !state.showHiddenParents && !(revealIds && revealIds.has(task.id))) return false;
 
         const q = state.searchQuery.trim().toLowerCase();
         if (q) {
@@ -4674,7 +4674,7 @@
           // A folder inside counts as done when everything in it is done (an empty one doesn't hold anything back).
           const kidDone = (k) => k.isFolder
             ? (childrenMap.get(k.id) || []).length === 0 || fullyDone(k)
-            : k.completed && ((childrenMap.get(k.id) || []).length === 0 || fullyDone(k));
+            : isDoneNow(k) && ((childrenMap.get(k.id) || []).length === 0 || fullyDone(k));
           const res = kids.length > 0 && kids.every(kidDone);
           memo.set(task.id, res);
           return res;
@@ -4683,7 +4683,7 @@
         const isTopLevel = (t) => !t.parentId || t.parentId === state.focusedTaskId;
         const doneParents = state.tasks.filter(t =>
           fullyDone(t) ||
-          (t.completed && isTopLevel(t) && (childrenMap.get(t.id) || []).length === 0)
+          (isDoneNow(t) && isTopLevel(t) && (childrenMap.get(t.id) || []).length === 0)
         );
         const doneSet = new Set(doneParents.map(t => t.id));
         const taskById = new Map(state.tasks.map(t => [t.id, t]));
@@ -4752,7 +4752,7 @@
             const stack = [...(childrenMap.get(id) || [])];
             while (stack.length) {
               const child = stack.pop();
-              if (!state.showCompleted && child.completed && !state.showHiddenParents && !(revealIds && revealIds.has(child.id))) continue;
+              if (!state.showCompleted && isDoneNow(child) && !state.showHiddenParents && !(revealIds && revealIds.has(child.id))) continue;
               if (!personFilterOk(child)) continue;
               if (!visibleIds.has(child.id)) {
                 visibleIds.add(child.id);
@@ -5372,6 +5372,10 @@
 
       function isoOfMs(ms) { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; }
       function doneLogOf(task) { return Array.isArray(task && task.doneLog) ? task.doneLog.filter(e => e && typeof e.at === "number") : []; }
+      // Done for hiding/counting: ticked, or a repeating task already done today.
+      function isDoneNow(task) {
+        return Boolean(task && (task.completed || (repeatDaysOf(task).length && doneTodayEntry(task))));
+      }
       function doneTodayEntry(task) {
         const log = doneLogOf(task), last = log[log.length - 1];
         return last && isoOfMs(last.at) === daysFromNowISO(0) ? last : null;
@@ -5864,7 +5868,7 @@
         let all;
         try {
           Object.assign(state, { showCompleted: true, hideDoneParents: false, showHiddenParents: false });
-          all = getFilteredTasks().filter(t => t.completed);
+          all = getFilteredTasks().filter(t => isDoneNow(t));
         } finally {
           Object.assign(state, saved);
           lastHiddenInfo = savedInfo;
@@ -5874,7 +5878,7 @@
       function appendEndOfListActions(container) {
         // Always there: shows how many completed tasks are hidden, or offers to hide the ones showing.
         const done = completedTasksHere();
-        const shownIds = new Set(getFilteredTasks().filter(t => t.completed).map(t => t.id));
+        const shownIds = new Set(getFilteredTasks().filter(t => isDoneNow(t)).map(t => t.id));
         const hidden = done.filter(t => !shownIds.has(t.id));
         const plural = (n) => `${n} completed ${n === 1 ? "task" : "tasks"}`;
         const withSubs = (list) => {
