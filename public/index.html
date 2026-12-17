@@ -7472,6 +7472,18 @@
           excluded.add(modalState.editingTaskId);
           getDescendantIds(modalState.editingTaskId, state.tasks).forEach(id => excluded.add(id));
         }
+        // Done tasks (and what's inside them) stay out of the picker, except the task's current place.
+        const keep = new Set(modalState.selectedParentId ? getAncestorChain(modalState.selectedParentId).map(a => a.id) : []);
+        const byIdLoc = new Map(state.tasks.map(t => [t.id, t])), doneMemo = new Map();
+        const underDone = (t) => {
+          if (!t || keep.has(t.id)) return false;
+          if (doneMemo.has(t.id)) return doneMemo.get(t.id);
+          doneMemo.set(t.id, false); // cycle guard
+          const r = Boolean(t.completed) || underDone(t.parentId ? byIdLoc.get(t.parentId) : null);
+          doneMemo.set(t.id, r);
+          return r;
+        };
+        state.tasks.forEach(t => { if (underDone(t)) excluded.add(t.id); });
         const byParent = new Map();
         state.tasks.forEach(t => {
           if (excluded.has(t.id)) return;
