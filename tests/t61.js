@@ -31,11 +31,14 @@ const { chromium, devices } = require('playwright');
   // set due on Weekly Training (no due? it has one) -> use "Creator" change due; and set due on a task with none
   await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('treeflow_state_v1')); s.tasks.find(t => t.title === 'Creator & Team Check-ins').dueDate = ''; s.tasks.find(t => t.title === 'Creator & Team Check-ins').startDate = '2026-12-12'; localStorage.setItem('treeflow_state_v1', JSON.stringify(s)); });
   await p.reload(); await p.waitForTimeout(150);
-  const pickDate = async (t, v) => { await p.tap(`${row(t)} [data-quick="due"]`); await p.waitForTimeout(80);
-    return p.evaluate(([v, t]) => { const r = [...document.querySelectorAll('#task-output .task-row')].find(r => r.querySelector('.task-title-btn').textContent === t); const i = r && r.querySelector('[data-quick="due"] input[type=date]'); if (!i) return 'no picker'; i.value = v; i.dispatchEvent(new Event('change', { bubbles: true })); return 'ok'; }, [v, t]); };
+  const pickDate = async (t, v) => { await p.tap(`${row(t)} [data-quick="due"]`); await p.waitForTimeout(120);
+    if (!(await p.isVisible('#dates-backdrop.open'))) return 'no picker';
+    await p.tap(`#dates-backdrop .dp-day[data-iso="${v}"]`); await p.waitForTimeout(150); return 'ok'; };
   console.log('  due chip opens picker:', await pickDate('Creator & Team Check-ins', '2026-12-20'), '->', (await task('Creator & Team Check-ins')).dueDate, '|', await p.textContent('#toast'), '| drilled in:', await p.$eval('#focus-bar', e => e.classList.contains('active')));
   await pickDate('Creator & Team Check-ins', '2026-12-11');
-  console.log('  due before start refused:', (await task('Creator & Team Check-ins')).dueDate, '|', await p.textContent('#toast'));
+  const tt = await task('Creator & Team Check-ins');
+  console.log('  due before start becomes the start:', tt.startDate, '→', tt.dueDate);
+  await p.evaluate(() => document.getElementById('dates-backdrop').classList.remove('open'));
   // estimate menu
   await p.tap(`${row('Creator & Team Check-ins')} [data-quick="est"]`); await p.waitForTimeout(100);
   console.log('  estimate menu:', await p.$eval('.est-menu', m => m.textContent.replace(/\s+/g, ' ').trim()));
