@@ -16,6 +16,8 @@ const menu = async (p, item) => { await p.click('#btn-more'); await wait(150); a
   let t = await task(B, 'Standup notes');
   ok(!t.completed && t.doneLog && t.doneLog.length === 1 && t.doneLog[0].by === ub, 'round logged for the developer');
   ok(await until(async () => ((await task(A, 'Standup notes')).doneLog || []).length === 1), 'owner receives the round');
+  // done today hides it in Plan (completed tasks are hidden there now): show them, then tick again
+  await A.click('#btn-done-toggle'); await wait(300);
   await A.click(rowSel('Standup notes') + ' .task-checkbox'); await wait(400);
   ok(await until(async () => ((await task(B, 'Standup notes')).doneLog || []).length === 2), 'second round (owner) syncs back');
   await menu(A, 'reports');

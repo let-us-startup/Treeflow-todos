@@ -55,6 +55,8 @@ const menu = async (p, item) => { await p.click('#btn-more'); await wait(150); a
   await local(B, "st.tasks.find(t => t.id === 'S1').spentMs = 90 * 60000;");
   await B.click(rowSel('Stripe keys') + ' .task-checkbox'); await wait(300);
   ok(await until(async () => { const t = await task(A, 'Stripe keys'); return t.completed && t.completedBy === ub && t.completedAt > Date.now() - 120000; }), 'completion stamped with who and when');
+  // Plan hides completed tasks now: show them with the top switch, then un-tick
+  await B.click('#btn-done-toggle'); await wait(300);
   await B.click(rowSel('Stripe keys') + ' .task-checkbox').catch(() => {}); await wait(300);
   const un = await task(B, 'Stripe keys');
   ok(!un.completed && !un.completedAt && !un.completedBy, 'un-ticking clears the stamp');

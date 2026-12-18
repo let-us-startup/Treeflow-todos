@@ -15,7 +15,7 @@ const { chromium, devices } = require('playwright');
       { id: 'r', title: 'Read', completed: false, tagIds: [], createdAt: 1, updatedAt: 1 },
       { id: 'o', title: 'Old', completed: true, tagIds: [], createdAt: 1, updatedAt: 1 },
     ];
-    s.showCompleted = true; s.hideDoneParents = false;
+    s.showCompleted = true; s.hideDoneParents = false; s.planHideDoneV1 = true;
     localStorage.setItem('treeflow_state_v1', JSON.stringify(s));
   });
   await p.reload(); await p.waitForTimeout(300);
