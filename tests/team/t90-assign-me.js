@@ -35,6 +35,9 @@ const closeModals = (p) => p.evaluate(() => document.querySelectorAll('.modal-ba
 
   // Clearing it keeps it unassigned
   await A.tap('#fab-add-task'); await wait(250);
+  // the sheet now starts in the last opened task (Payments); put this one at the top level
+  await A.tap('#loc-trigger'); await wait(150);
+  await A.tap('#loc-dd-list .loc-opt-name:text-is("Top level")'); await wait(150);
   await A.tap('#sheet-assign-chip .chip-x'); await wait(100);
   ok(/Assign/.test(await A.innerText('#sheet-assign-chip')), 'cleared: chip reads Assign');
   await A.fill('#task-title-input', 'Nobody thing'); await A.tap('#btn-save-task'); await wait(300); await closeModals(A);
