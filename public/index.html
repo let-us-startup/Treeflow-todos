@@ -7629,6 +7629,13 @@
           if (!byParent.has(k)) byParent.set(k, []);
           byParent.get(k).push(t);
         });
+        // Same order as the Plan view (its sort setting, your own order by default).
+        const planView = state.views.find(v => v.id === PLAN_VIEW_ID);
+        const savedSort = state.sortBy;
+        try {
+          state.sortBy = (planView && planView.sortBy) || "manual";
+          byParent.forEach(list => list.sort(compareTasks));
+        } finally { state.sortBy = savedSort; }
         const q = query.trim().toLowerCase();
         let visibleIds = null;
         if (q) {
