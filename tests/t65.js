@@ -9,7 +9,7 @@ const { chromium, devices } = require('playwright');
     s.tasks = [T('P', 'Big project', null, { estimateMin: 120 }), T('a', 'A', 'P', { estimateMin: 60 }), T('c', 'C', 'P'), T('d', 'D', 'c', { estimateMin: 120 }), T('e', 'E', 'd'), T('f', 'F', 'c')];
     localStorage.setItem('treeflow_state_v1', JSON.stringify(s)); });
   await p.reload(); await p.waitForTimeout(200);
-  const where = () => p.$eval('#btn-expand-collapse-all', e => (e.closest('.focused-root-card') ? 'card' : 'toolbar') + ' / ' + e.textContent + ' / visible=' + (e.offsetParent !== null));
+  const where = () => p.$eval('#btn-expand-collapse-all', e => (e.closest('.focused-root-card') ? 'card' : 'toolbar') + ' / ' + e.getAttribute('aria-label') + ' / visible=' + (e.offsetParent !== null));
   console.log('root:', await where(), '| toolbar shown:', await p.$eval('.context-toolbar', e => e.offsetParent !== null));
   await p.tap('.task-title-btn:text-is("Big project")'); await p.waitForTimeout(150);
   console.log('drilled:', await where(), '| toolbar shown:', await p.$eval('.context-toolbar', e => e.offsetParent !== null));

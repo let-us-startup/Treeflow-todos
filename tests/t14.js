@@ -17,7 +17,7 @@ const { chromium, devices } = require('playwright');
   const f0 = await count(); await p.click('#hidden-done-note'); await p.waitForTimeout(200);
   const f1 = await count(), t1 = await ticked();
   await p.click('#btn-expand-collapse-all'); await p.waitForTimeout(100);
-  if ((await p.textContent('#btn-expand-collapse-all')).includes('Expand')) { await p.click('#btn-expand-collapse-all'); await p.waitForTimeout(100); }
+  if ((await p.getAttribute('#btn-expand-collapse-all', 'aria-label')).includes('Expand')) { await p.click('#btn-expand-collapse-all'); await p.waitForTimeout(100); }
   await p.evaluate(() => document.querySelector('.group-section').scrollIntoView());
   await p.screenshot({ path: '' + require('path').resolve(__dirname, '../screenshots/focus-show-completed.png') + '' });
   console.log('Launch badges:', await p.$eval('#task-output .task-row:has-text("Launch TreeFlow") .task-meta-line', e => e.textContent.replace(/\s+/g,' ').trim()));
