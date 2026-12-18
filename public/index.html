@@ -7495,6 +7495,62 @@
         return chain.map(t => t.title).join(" › ");
       }
 
+      // Rich copies (Notes, web pages, docs, mail) often keep their lines and lists only in the HTML
+      // version; their plain text can come out as one long line. Turn the HTML into tidy text.
+      function htmlToPlainText(html) {
+        const doc = new DOMParser().parseFromString(html, "text/html");
+        const BLOCK = /^(P|DIV|H[1-6]|UL|OL|LI|TR|TABLE|BLOCKQUOTE|PRE|SECTION|ARTICLE|HEADER|FOOTER|DL|DT|DD|HR|FIGURE)$/;
+        const PARA = /^(P|H[1-6]|BLOCKQUOTE|PRE|TABLE|UL|OL)$/;
+        let out = "";
+        const nl = (n) => { if (!out) return; const have = out.match(/\n*$/)[0].length; if (have < n) out += "\n".repeat(n - have); };
+        const walk = (node, ctx) => {
+          if (node.nodeType === 3) {
+            let t = node.nodeValue;
+            if (!ctx.pre) { t = t.replace(/[\s\u00a0]+/g, " "); if (/(^|\n)$/.test(out)) t = t.replace(/^ /, ""); }
+            out += t;
+            return;
+          }
+          if (node.nodeType !== 1) return;
+          const tag = node.tagName;
+          if (/^(SCRIPT|STYLE|HEAD|META|TITLE|NOSCRIPT|TEMPLATE)$/.test(tag)) return;
+          if (tag === "BR") { out += "\n"; return; }
+          const block = BLOCK.test(tag);
+          if (block) nl(PARA.test(tag) && !ctx.list ? 2 : 1);
+          let inner = ctx;
+          if (tag === "UL" || tag === "OL") inner = { ...ctx, list: { ordered: tag === "OL", n: 0, depth: (ctx.list ? ctx.list.depth + 1 : 0) } };
+          if (tag === "LI" && ctx.list) { ctx.list.n++; out += "  ".repeat(ctx.list.depth) + (ctx.list.ordered ? ctx.list.n + ". " : "• "); }
+          if (tag === "PRE") inner = { ...inner, pre: true };
+          if (tag === "TD" || tag === "TH") { if (node.previousElementSibling) out += "\t"; }
+          node.childNodes.forEach(c => walk(c, inner));
+          if (tag === "A") {
+            const href = node.getAttribute("href") || "";
+            const txt = node.textContent.trim();
+            if (/^https?:/i.test(href) && txt && txt !== href) out += ` (${href})`;
+          }
+          if (block) nl(PARA.test(tag) && !ctx.list ? 2 : 1);
+        };
+        walk(doc.body, { list: null, pre: false });
+        return out.split("\n").map(l => l.replace(/[ \t]+$/, "")).join("\n").replace(/\n{3,}/g, "\n\n").trim();
+      }
+
+      function pasteIntoDesc(e) {
+        const cd = e.clipboardData || window.clipboardData;
+        if (!cd) return;
+        const html = cd.getData("text/html"), plain = (cd.getData("text/plain") || "").replace(/\r\n?/g, "\n");
+        let text = plain;
+        if (html) {
+          const fromHtml = htmlToPlainText(html);
+          const lines = (t) => t.split("\n").length;
+          // Use the HTML version only when it keeps more structure (more lines or list markers).
+          if (fromHtml && (lines(fromHtml) > lines(plain.trim()) || (/<li[\s>]/i.test(html) && !/^\s*([-*•]|\d+[.)])\s/m.test(plain)))) text = fromHtml;
+        }
+        if (text === plain && !/\r/.test(cd.getData("text/plain") || "")) return; // nothing to fix, let the browser paste
+        e.preventDefault();
+        const ta = e.target;
+        ta.setRangeText(text, ta.selectionStart, ta.selectionEnd, "end");
+        ta.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+
       function autoGrowDesc() {
         const ta = document.getElementById("task-desc-input");
         ta.style.height = "auto";
@@ -9546,6 +9602,7 @@
         });
         taskTitleInput.addEventListener("input", updateSaveEnabled);
         document.getElementById("task-desc-input").addEventListener("input", autoGrowDesc);
+        document.getElementById("task-desc-input").addEventListener("paste", pasteIntoDesc);
         document.getElementById("task-sheet-backdrop").addEventListener("click", closeTaskModal);
         document.getElementById("sheet-grab").addEventListener("click", closeTaskModal);
 
