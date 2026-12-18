@@ -5319,21 +5319,38 @@
         state.showHiddenParents = false; // revealed completed tasks go back to hidden on a new screen
       }
 
+      // Where you were scrolled on each level (per view), so going back up lands where you left off.
+      const scrollMemory = new Map();
+      const scrollKey = () => `${state.activeViewId}|${state.focusedTaskId || ""}`;
+      function rememberScroll() { scrollMemory.set(scrollKey(), window.scrollY); }
+      function restoreScroll(goingDeeper) {
+        const y = goingDeeper ? 0 : (scrollMemory.get(scrollKey()) || 0);
+        const go = () => window.scrollTo({ top: y, behavior: "auto" });
+        go();
+        requestAnimationFrame(() => { go(); requestAnimationFrame(go); });
+      }
+
       function focusOnTask(taskId) {
         if (!taskId) return;
         const exists = state.tasks.some(t => t.id === taskId);
         if (!exists) return;
-        if (state.focusedTaskId && state.focusedTaskId !== taskId) {
+        if (state.focusedTaskId === taskId) return;
+        rememberScroll();
+        // Going up to a task above this one (path or breadcrumb) is "back"; anything else goes deeper.
+        const goingUp = state.focusedTaskId && getAncestorChain(state.focusedTaskId).some(a => a.id === taskId);
+        if (state.focusedTaskId) {
           state.focusHistory.push(state.focusedTaskId);
         }
-        if (state.focusedTaskId !== taskId) resetGroupExpansion();
+        resetGroupExpansion();
         state.focusedTaskId = taskId;
         saveState();
         renderAll();
+        restoreScroll(!goingUp);
       }
 
       function navigateBreadcrumbTo(targetIdOrNull) {
-        if ((targetIdOrNull || null) !== (state.focusedTaskId || null)) resetGroupExpansion();
+        const changing = (targetIdOrNull || null) !== (state.focusedTaskId || null);
+        if (changing) { rememberScroll(); resetGroupExpansion(); }
         if (!targetIdOrNull) {
           state.focusedTaskId = null;
           state.focusHistory = [];
@@ -5343,9 +5360,11 @@
         }
         saveState();
         renderAll();
+        if (changing) restoreScroll(false);
       }
 
       function stepBackFocus() {
+        rememberScroll();
         resetGroupExpansion();
         if (state.focusHistory.length > 0) {
           state.focusedTaskId = state.focusHistory.pop();
@@ -5355,6 +5374,7 @@
         }
         saveState();
         renderAll();
+        restoreScroll(false);
       }
 
       function toggleTaskCompleted(taskId) {
