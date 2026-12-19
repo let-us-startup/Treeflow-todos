@@ -44,23 +44,28 @@ const row = (title) => `#task-output .task-row:has(.task-title-btn:text-is("${ti
   const wl = await A.evaluate(() => { const w = window.TreeFlowApp; return null; });
   await A.click('#btn-more'); await wait(150);
   await A.click('#team-menu-items [data-team="workload"]'); await wait(250);
-  const wlText = await A.innerText('#workload-backdrop .wl-body');
-  const cardOf = (name) => wlText.split(/\n(?=[A-Z][a-z]+ [A-Z][a-z]+( \(you\))?\n|Nobody yet)/).find(c => c && c.startsWith(name)) || '';
-  const wcard = (uid) => segsIn(A, `#workload-backdrop .wl-card:has([data-person="${uid}"])`).then(r => r[0] || {});
-  const dv = await wcard(ub), nb = await wcard('__none');
-  ok(/^Overall 3h/.test(dv.Overall) && /^Today 1h of 6h/.test(dv.Today) && /^Tomorrow 0m of 6h/.test(dv.Tomorrow) && /^This week 1h of 30h/.test(dv['This week']), 'developer: 3h overall, 1h today, 0m tomorrow, 1h this week ' + JSON.stringify(dv));
-  ok(/Dev Eloper[\s\S]*?2 open/.test(wlText), 'developer: 2 open');
-  ok(/^Overall 2h/.test(nb.Overall) && /^Tomorrow 1h 30m/.test(nb.Tomorrow) && /^Today 0m/.test(nb.Today), 'nobody: 2h overall, 1h 30m tomorrow ' + JSON.stringify(nb));
+  const cardText = (uid) => A.innerText(`#workload-backdrop .wl-card[data-person="${uid}"]`).catch(() => '');
+  await A.click('#workload-backdrop [data-range="today"]'); await wait(200);
+  let dv = await cardText(ub);
+  ok(/0 of 1 done/.test(dv) && /1 left · 1h total · 1h left/.test(dv), 'today: developer has Stripe keys, 1h ' + JSON.stringify(dv));
+  ok(!(await A.$(`#workload-backdrop .wl-card[data-person="__none"]`)), 'nobody card hidden when nothing is due today');
+  await A.click('#workload-backdrop [data-range="tomorrow"]'); await wait(200);
+  const nb = await cardText('__none');
+  ok(/1 task not assigned/.test(nb) && /1h 30m total/.test(nb), 'tomorrow: Release unassigned, 1h 30m ' + JSON.stringify(nb));
   await shot(A, 'team-workload');
+  await A.click('#workload-backdrop [data-range="today"]'); await wait(200);
   await A.click('#workload-backdrop .icon-btn[aria-label="Close"]');
   // Subtasks first: a guess on the parent doesn't count, and each subtask's hours go to its own person
   await local(A, `st.tasks.find(t => t.id === 'P').estimateMin = 30; st.tasks.find(t => t.id === 'S2').assigneeUid = a;`, ua);
   await A.click('#btn-more'); await wait(150); await A.click('#team-menu-items [data-team="workload"]'); await wait(250);
-  const wl2 = await A.innerText('#workload-backdrop .wl-body');
-  const ow2 = await wcard(ua), dv2 = await wcard(ub);
-  ok(/^Overall 2h/.test(ow2.Overall) && /^Today 0m/.test(ow2.Today) && /^Overall 1h/.test(dv2.Overall) && /^Today 1h of 6h/.test(dv2.Today), 'parent guess ignored; Refunds 2h counts for the owner, Stripe keys 1h for the developer');
+  dv = await cardText(ub); const ow = await cardText(ua);
+  ok(/1h total · 1h left/.test(dv) && /Nothing due/.test(ow), 'parent guess ignored today; Refunds (later) not in today ' + JSON.stringify([dv, ow]));
+  // Tapping a card shows that person's tasks in Execute
+  await A.click(`#workload-backdrop .wl-card[data-person="${ub}"]`); await wait(300);
+  ok(await A.evaluate(() => window.TreeFlowApp.getState().personFilter) === ub && /active|on/.test(await A.getAttribute('#mode-execute', 'class')), 'tap card → Execute filtered to the developer');
+  await A.evaluate(() => { const s = window.TreeFlowApp.getState(); s.personFilter = null; });
+  await A.click('#top-modes [data-mode="plan"]'); await wait(200);
   // Dated task in the picker: Release (1h 30m, due tomorrow) adds to Overall, Tomorrow and (unless today is Sunday) This week, not Today
-  await A.click('#workload-backdrop .icon-btn[aria-label="Close"]');
   await A.tap(`${row('Release')} [data-quick="assign"]`); await wait(250);
   const pr = (await segsIn(A, '#pick-backdrop .pick-item'))[1];
   ok(/\+1h 30m/.test(pr.Overall) && /\+1h 30m/.test(pr.Tomorrow) && !/\+/.test(pr.Today), 'due-tomorrow task adds to Tomorrow, not Today ' + JSON.stringify(pr));
