@@ -27,6 +27,7 @@ const rowSel = (title) => `#task-output .task-row:has(.task-title-btn:text-is("$
   ok(/\+1h 30m|\+1\.5h/.test(await A.innerText('#pick-backdrop .pick-list')), 'people show the new add');
   ok(await until(async () => (await task(B, 'Fix login')).estimateMin === 90), 'teammate gets the estimate');
   await A.tap('#pick-backdrop .pick-item:has-text("Dev Eloper")'); await wait(300);
+  await A.tap('#pick-backdrop .pick-link'); await wait(300); // Done
   ok(await until(async () => (await task(B, 'Fix login')).assigneeUid === await B.evaluate(() => window.__tfTeam.user.uid)), 'then assigning (after the estimate synced) works');
   // Parent with estimated subtasks: shows the total, no picks
   await A.tap(`${rowSel('Big one')} [data-quick="assign"]`); await wait(250);
@@ -40,6 +41,7 @@ const rowSel = (title) => `#task-output .task-row:has(.task-title-btn:text-is("$
   await A.tap('#pick-backdrop .pick-est-chip[data-min="60"]'); await wait(250);
   ok(/1h/.test(await A.innerText('#sheet-chips')), 'sheet estimate chip shows 1h');
   await A.tap('#pick-backdrop .pick-item >> nth=0'); await wait(200);
+  await A.tap('#pick-backdrop .pick-link'); await wait(200); // Done
   await A.tap('#btn-save-task'); await wait(300);
   ok((await task(A, 'Sheet one')).estimateMin === 60, 'saved with the estimate from the picker');
   await browser.close();

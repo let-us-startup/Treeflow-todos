@@ -14,13 +14,18 @@ service cloud.firestore {
     function isMember(t) { return signedIn() && request.auth.uid in teamDoc(t).members; }
     function isOwner(t) { return signedIn() && teamDoc(t).ownerUid == request.auth.uid; }
     function perm(t, p) { return teamDoc(t).settings.perms.get(p, false) == true; }
-    function assigneeOf(d) { return d.get('assigneeUid', null); }
-    // Owner (or anyone, when the owner allows it) assigns freely; otherwise you may take an
-    // unassigned task or hand back your own.
+    // A task's people: one in assigneeUid, or several in assigneeUids (each ticks it off for themselves).
+    function peopleOf(d) {
+      return d.get('assigneeUids', null) != null ? d.assigneeUids
+        : (d.get('assigneeUid', null) == null ? [] : [d.assigneeUid]);
+    }
+    // Owner (or anyone, when the owner allows it) assigns freely; otherwise you may take a task
+    // nobody has, or take yourself off one.
     function assignOk(t, before, after) {
-      return before == after || isOwner(t) || perm(t, 'devAssign')
-        || (after == request.auth.uid && before == null)
-        || (before == request.auth.uid && after == null);
+      return before.toSet() == after.toSet() || isOwner(t) || perm(t, 'devAssign')
+        || (before.size() == 0 && after.toSet() == [request.auth.uid].toSet())
+        || (after.toSet().difference(before.toSet()).size() == 0
+            && before.toSet().difference(after.toSet()) == [request.auth.uid].toSet());
     }
 
     function validTask(d) {
@@ -29,6 +34,8 @@ service cloud.firestore {
         && (!('completed' in d) || d.completed is bool)
         && (!('estimateMin' in d) || d.estimateMin == null || d.estimateMin is number)
         && (!('assigneeUid' in d) || d.assigneeUid == null || d.assigneeUid is string)
+        && (!('assigneeUids' in d) || d.assigneeUids == null || (d.assigneeUids is list && d.assigneeUids.size() <= 50))
+        && (!('doneBy' in d) || d.doneBy == null || d.doneBy is map)
         && d.keys().size() <= 40;
     }
 
@@ -63,10 +70,10 @@ service cloud.firestore {
         allow read: if isMember(t);
         allow create: if isMember(t) && validTask(request.resource.data)
           && request.resource.data.createdBy == request.auth.uid
-          && assignOk(t, null, assigneeOf(request.resource.data));
+          && assignOk(t, [], peopleOf(request.resource.data));
         allow update: if isMember(t) && validTask(request.resource.data)
           && request.resource.data.createdBy == resource.data.createdBy
-          && assignOk(t, assigneeOf(resource.data), assigneeOf(request.resource.data))
+          && assignOk(t, peopleOf(resource.data), peopleOf(request.resource.data))
           && (isOwner(t) || perm(t, 'devReorderPrio')
               || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['prioRank']));
         allow delete: if isMember(t) && (isOwner(t) || perm(t, 'devDeleteAny')

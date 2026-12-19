@@ -33,6 +33,7 @@ const row = (title) => `#task-output .task-row:has(.task-title-btn:text-is("${ti
   ok(/of 6h/.test(pk[1].Today) && /of 30h/.test(pk[1]['This week']), 'day line is a fifth of weekly hours');
   await shot(A, 'team-assign-picker');
   await A.tap('#pick-backdrop .pick-item:has-text("Dev Eloper")'); await wait(200);
+  await A.tap('#pick-backdrop .pick-link'); await wait(200); // Done
   ok((await task(A, 'Payments')).assigneeUid === ub, 'parent assigned to developer');
   ok(await until(async () => (await task(B, 'Payments')).assigneeUid === ub), 'developer receives the assignment');
   ok(/Me/.test(await B.innerText(`${row('Payments')} .assign-chip`)), 'developer\'s row says "Me"');
@@ -119,6 +120,7 @@ const row = (title) => `#task-output .task-row:has(.task-title-btn:text-is("${ti
   ok(/Assign/.test(await A.innerText('#sheet-assign-chip')), 'sheet shows Assign for a task with nobody');
   await A.tap('#sheet-assign-chip'); await wait(200);
   await A.tap('#pick-backdrop .pick-item:has-text("Olivia Owner")'); await wait(150);
+  await A.tap('#pick-backdrop .pick-link'); await wait(150); // Done
   ok(/Me/.test(await A.innerText('#sheet-assign-chip')), 'sheet chip updates to "Me"');
   await A.locator('#task-sheet').screenshot({ path: require('path').resolve(__dirname, '../../screenshots/team-sheet-assign.png') });
   await A.tap('#btn-save-task'); await wait(250);

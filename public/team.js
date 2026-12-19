@@ -737,10 +737,13 @@ class Team {
       let reverted = false;
       st.tasks.forEach(t => {
         const r = this.remoteTasks.get(t.id);
-        const was = r ? (r.assigneeUid || null) : null, now = t.assigneeUid || null;
-        if (was === now) return;
-        const ok = (now === uid && !was) || (was === uid && !now);
-        if (!ok) { t.assigneeUid = was; reverted = true; }
+        // One person in assigneeUid, or several in assigneeUids
+        const ppl = (x) => (x && Array.isArray(x.assigneeUids) && x.assigneeUids.length ? x.assigneeUids : x && x.assigneeUid ? [x.assigneeUid] : []);
+        const was = ppl(r), now = ppl(t);
+        const add = now.filter(u => !was.includes(u)), rem = was.filter(u => !now.includes(u));
+        if (!add.length && !rem.length) return;
+        const ok = was.length ? (!add.length && rem.length === 1 && rem[0] === uid) : (add.length === 1 && add[0] === uid);
+        if (!ok) { t.assigneeUid = r ? (r.assigneeUid || null) : null; t.assigneeUids = r ? (r.assigneeUids || null) : null; reverted = true; }
       });
       if (reverted) { APP.toast("Only the team owner can assign tasks to others"); APP.render(); }
     }
