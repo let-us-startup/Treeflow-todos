@@ -23,7 +23,7 @@ const { chromium, devices } = require('playwright');
   await p.tap('#loc-trigger'); await p.waitForTimeout(150);
   // expand Alpha
   await p.tap('#loc-dd-list .loc-opt:has(.loc-opt-name:text-is("Alpha")) .loc-twisty'); await p.waitForTimeout(150);
-  const pick = await p.$$eval('#loc-dd-list .loc-opt:not(.recent) .loc-opt-name', e => e.map(x => x.textContent.trim()).filter(t => t !== 'Top level'));
+  const pick = await p.$$eval('#loc-dd-list .loc-opt:not(.recent):not(.add-row) .loc-opt-name', e => e.map(x => x.textContent.trim()).filter(t => t !== 'Top level'));
   console.log('picker:', pick.join(' | '));
   ok(JSON.stringify(pick) === JSON.stringify(plan), 'picker order matches Plan');
   ok(!errs.length, 'no errors ' + errs.join(';'));
