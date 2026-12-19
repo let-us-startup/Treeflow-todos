@@ -26,7 +26,7 @@ const { chromium, devices } = require('playwright');
   await p.tap('#fab-add-task'); await p.waitForTimeout(250);
   ok(await where() === 'Payments', 'starts in the last opened task: ' + await where());
   await p.tap('#loc-trigger'); await p.waitForTimeout(150);
-  const rows = await p.$$eval('#loc-dd-list .loc-opt', e => e.map(x => (x.classList.contains('recent') ? 'R:' : '') + x.querySelector('.loc-opt-name').textContent.trim()));
+  const rows = await p.$$eval('#loc-dd-list .loc-opt', e => e.map(x => (x.classList.contains('recent') ? 'R:' : '') + (x.querySelector('.loc-opt-name').title || x.querySelector('.loc-opt-name').textContent).trim()));
   console.log('picker:', rows.join(' | '));
   ok(rows[0] === 'R:Website › Payments' && rows[1] === 'R:Website', 'recently opened on top, newest first');
   await p.screenshot({ path: require('path').resolve(__dirname, '../screenshots/loc-recent.png') });
