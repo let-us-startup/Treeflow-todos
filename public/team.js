@@ -160,6 +160,7 @@ class Team {
     this.synced = new Map();          // id -> canon() of what we last sent or received
     this.syncedTags = null;
     this.syncedStatuses = null;
+    this.syncedViewOrder = null;
     this.syncedViews = new Map();     // id -> canon() of shared/personal views
     this.syncedBuiltins = new Map();  // built-in view id -> canon() of the team's settings for it
     this.teamViews = [];
@@ -400,6 +401,7 @@ class Team {
     this.syncedViews.clear();
     this.syncedTags = null;
     this.syncedStatuses = null;
+    this.syncedViewOrder = null;
     this.syncedFolds = null;
     clearTimeout(this.foldTimer);
     this.stopComments();
@@ -495,6 +497,11 @@ class Team {
     const stJson = canon(d.statusList || null);
     if (Array.isArray(d.statusList) && stJson !== canon(st.statusList || null)) changes.push(x => { x.statusList = plain(d.statusList); });
     this.syncedStatuses = Array.isArray(d.statusList) ? stJson : canon(null);
+    // The order of the views bar is the team's, set by the owner
+    const ordJson = canon(d.viewOrder || null);
+    if (Array.isArray(d.viewOrder) && ordJson !== canon(st.teamViewOrder || null)) changes.push(x => { x.teamViewOrder = plain(d.viewOrder); });
+    else if (!Array.isArray(d.viewOrder) && this.isOwner() && Array.isArray(st.viewOrder) && !Array.isArray(st.teamViewOrder)) changes.push(x => { x.teamViewOrder = [...st.viewOrder]; });
+    this.syncedViewOrder = Array.isArray(d.viewOrder) ? ordJson : canon(null);
     // First time on this device: start from the owner's preferences. Locked ones always follow the owner.
     const initKey = "treeflow_team_prefs_init_" + this.user.uid;
     let first = false;
@@ -831,6 +838,19 @@ class Team {
         const list = Array.isArray(this.teamData.statusList) ? plain(this.teamData.statusList) : null;
         APP.applyRemote(x => { if (list) x.statusList = list; else delete x.statusList; });
         APP.toast("Only the team owner can change statuses");
+      }
+    }
+
+    // 3c) Order of the views bar (owner only)
+    const ordJson = canon(st.teamViewOrder || null);
+    if (this.syncedViewOrder != null && ordJson !== this.syncedViewOrder) {
+      if (owner) {
+        this.syncedViewOrder = ordJson;
+        const order = (st.teamViewOrder || []).filter(x => typeof x === "string").slice(0, 200);
+        ops.push(b => b.update(this.teamRef, { viewOrder: order }));
+      } else {
+        const order = Array.isArray(this.teamData.viewOrder) ? plain(this.teamData.viewOrder) : null;
+        APP.applyRemote(x => { if (order) x.teamViewOrder = order; else delete x.teamViewOrder; });
       }
     }
 

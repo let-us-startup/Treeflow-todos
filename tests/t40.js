@@ -30,7 +30,13 @@ const { chromium, devices } = require('playwright');
   await p.fill('#saveview-name', 'By Context'); await p.keyboard.press('Enter'); await p.waitForTimeout(150);
   console.log('saved:', await st(), '| toast:', await p.textContent('#toast'));
   // delete the active saved view -> back to By Time
-  await p.tap('#views-bar .view-chip:has-text("By Context") .view-del'); await p.waitForTimeout(150);
+  console.log('no × on chips:', await p.$$eval('#views-bar .view-del', e => e.length) === 0);
+  if (!(await p.isVisible('#btn-drawer-delete-view'))) { await p.tap('#btn-toggle-drawer'); await p.waitForTimeout(200); }
+  await p.tap('#btn-drawer-delete-view'); await p.waitForTimeout(100);
+  console.log('armed:', await p.textContent('#btn-drawer-delete-view'), '| still there:', await p.evaluate(() => JSON.parse(localStorage.getItem('treeflow_state_v1')).views.some(v => v.name === 'By Context')));
+  await p.tap('#btn-drawer-delete-view'); await p.waitForTimeout(150);
+  console.log('delete hidden on built-in:', await p.isHidden('#btn-drawer-delete-view'));
+  await p.tap('#btn-close-drawer'); await p.waitForTimeout(150);
   console.log('deleted active:', await st());
   // existing user: old views (Focus, By Time) and on the old By Time view
   await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('treeflow_state_v1'));
