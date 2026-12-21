@@ -1,5 +1,5 @@
 // Team views: the owner hides groups and saves a "Today" team view; "Update for team" reaches everyone.
-// Members see the 👥 badge, can hide groups on their own screen, but can't update the team view.
+// Team views have no icon (only private ones show 🔒). Members can hide groups on their own screen, but can't update the team view.
 const { chromium } = require('playwright');
 const { ok, wait, until, local, shot, twoPeople, done } = require('./helpers');
 (async () => {
@@ -25,9 +25,9 @@ const { ok, wait, until, local, shot, twoPeople, done } = require('./helpers');
   await A.click('#btn-drawer-save-view'); await wait(200);
   await A.fill('#saveview-name', 'Today'); await A.click('#btn-saveview-confirm'); await wait(400);
   ok(await until(async () => B.evaluate(() => !!window.TreeFlowApp.getState().views.find(v => v.name === 'Today'))), 'team view reaches the member');
-  // Member: 👥 badge, and the view hides Tomorrow
+  // Member: no icon on a team view, and the view hides Tomorrow
   await B.click('#mode-execute'); await wait(150);
-  ok((await B.textContent('#views-bar .view-chip:has-text("Today")')).includes('👥'), 'member sees the 👥 team badge');
+  ok(!/👥|🔒/.test(await B.textContent('#views-bar .view-chip:has-text("Today")')), 'member: team view chip has no icon');
   await B.click('#views-bar .view-chip:has-text("Today")'); await wait(300);
   ok(!/Tomorrow/.test(await groups(B)), "member's Today view hides Tomorrow: " + await groups(B));
   // Owner hides No dates and updates the team view
@@ -48,10 +48,10 @@ const { ok, wait, until, local, shot, twoPeople, done } = require('./helpers');
   await B.click('#btn-close-drawer'); await wait(500);
   const av = await A.evaluate(() => window.TreeFlowApp.getState().views.find(v => v.name === 'Today').hiddenGroups.map(g => g.label).sort().join(','));
   ok(av === 'No dates,Tomorrow', "member's change doesn't touch the team view: " + av);
-  // Built-in sub views are team views: 👥 on Timeline/By Time/Deadlines for both; the owner's Save reaches the member
+  // Built-in sub views are team views: no icon on Timeline/By Time/Deadlines for both; the owner's Save reaches the member
   for (const pg of [A, B]) {
     const chips = await pg.$$eval('#views-bar .view-chip', els => els.map(e => e.textContent));
-    ok(['Timeline', 'By Time', 'Deadlines'].every(n => chips.some(c => c.startsWith(n) && c.includes('👥'))), 'built-in sub views show 👥: ' + chips.join(' | '));
+    ok(['Timeline', 'By Time', 'Deadlines'].every(n => chips.some(c => c.startsWith(n) && !/👥|🔒/.test(c))), 'built-in sub views have no icon: ' + chips.join(' | '));
   }
   await B.click('#views-bar .view-chip:has-text("Deadlines")'); await wait(200);
   await B.click('#views-bar .view-chip:has-text("Timeline")'); await wait(300);

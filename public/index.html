@@ -5443,12 +5443,12 @@
           btn.textContent = view.name;
           btn.addEventListener("click", () => applyView(view));
           const teamNow = teamApi();
-          if (teamNow) {
-            const shared = isTeamView(view);
+          // Only private views get an icon; no icon means everyone in the team sees it
+          if (teamNow && !isTeamView(view)) {
             const badge = document.createElement("span");
             badge.className = "view-scope";
-            badge.textContent = shared ? "👥" : "🔒";
-            badge.title = shared ? "Team view: everyone sees it" : "Only you see this view";
+            badge.textContent = "🔒";
+            badge.title = "Only you see this view";
             btn.appendChild(badge);
           }
 
@@ -5699,8 +5699,8 @@
         upd.title = changed ? "" : "Nothing changed yet";
         const name = v ? `“${escapeHtml(v.name)}”` : "this view";
         note.innerHTML = team
-          ? (canUpd ? `👥 <b>Team view</b> · changes are just for you until you tap <b>Save for team</b>.`
-                    : `👥 <b>Team view</b> · changes here are just for you. Only the owner can save it.`)
+          ? (canUpd ? `<b>Team view</b> · changes are just for you until you tap <b>Save for team</b>.`
+                    : `<b>Team view</b> · changes here are just for you. Only the owner can save it.`)
           : `${teamOn() ? "🔒 Just for you · " : ""}<b>Save</b> keeps changes in ${name}; <b>Save as view</b> makes a new one.`;
       }
       function closeFilterDialog() {

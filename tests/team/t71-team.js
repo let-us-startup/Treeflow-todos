@@ -163,7 +163,8 @@ const direct = (p, src) => p.evaluate(async (src) => { const T = window.__tfTeam
   ok(await until(async () => (await viewNames(B)) === 'Dev focus:personal,Sprint board:team'), 'developer has own view plus team view');
   await wait(600);
   ok((await viewNames(A)) === 'My notes view:personal,Sprint board:team', 'owner does not see the developer\'s view');
-  ok(await B.evaluate(() => { const chip = [...document.querySelectorAll('.view-chip, [data-view-id]')].find(c => /Sprint board/.test(c.textContent)); return !!chip && /👥/.test(chip.textContent); }), 'team view shows 👥 badge');
+  ok(await B.evaluate(() => { const chip = [...document.querySelectorAll('.view-chip, [data-view-id]')].find(c => /Sprint board/.test(c.textContent)); return !!chip && !/👥|🔒/.test(chip.textContent); }), 'team view chip has no icon');
+  ok(await B.evaluate(() => { const chip = [...document.querySelectorAll('.view-chip')].find(c => /Dev focus/.test(c.textContent)); return !!chip && /🔒/.test(chip.textContent); }), 'own private view shows 🔒');
   ok(/permission-denied/.test(await direct(B, "await f.setDoc(f.doc(T.teamRef, 'views', 'hack'), { name: 'x' });")), 'rules: developer cannot write team views');
   await B.screenshot({ path: path.resolve(__dirname, '../../screenshots/team-views.png') });
 
