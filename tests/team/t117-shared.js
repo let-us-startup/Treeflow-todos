@@ -68,14 +68,15 @@ const task = (p, id) => p.evaluate((id) => window.TreeFlowApp.getState().tasks.f
   r = await task(A, 'R');
   ok(r.dueDate > today && r.doneLog.length === 2 && !r.doneBy, 'owner did it too: next round');
 
-  // 7. Who's done? Owner looking at the dev's list ticks for the dev
+  // 7. Who's where? Owner looking at the dev's list ticks for the dev
   await local(A, `st.tasks.push({ id: 'W', title: 'Fill survey', parentId: null, completed: false, tagIds: [], createdAt: Date.now(), dueDate: '', assigneeUids: [a.ua, a.ub], assigneeUid: null });`, { ua, ub });
   await A.evaluate((u) => { window.TreeFlowApp.getState().personFilter = u; window.TreeFlowApp.render(); }, ub); await wait(300);
   await A.tap(`${row('Fill survey')} .task-checkbox`); await wait(300);
-  ok(await A.isVisible('#pick-backdrop.open') && /Who's done/.test(await A.textContent('#pick-backdrop .modal-title')), "someone else's list: Who's done? opens");
+  ok(await A.isVisible('#pick-backdrop.open') && /Who's where/.test(await A.textContent('#pick-backdrop .modal-title')), "someone else's list: Who's where? opens");
   await shot(A, 'shared-who-done');
   await A.tap('#pick-backdrop .pick-item:has-text("Dev Eloper")'); await wait(150);
-  await A.tap('#pick-backdrop .pick-link'); await wait(300);
+  ok(/Dev's status/.test(await A.textContent('#pick-backdrop .modal-title')), "tapping a person opens their status");
+  await A.tap('#pick-backdrop .pick-item:has-text("Closed")'); await wait(300);
   let w = await task(A, 'W');
   ok(w.doneBy && w.doneBy[ub] && !w.doneBy[ua] && !w.completed, 'saved: dev done, owner not');
   await A.evaluate(() => { window.TreeFlowApp.getState().personFilter = null; window.TreeFlowApp.render(); }); await wait(200);

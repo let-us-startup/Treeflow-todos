@@ -36,6 +36,8 @@ service cloud.firestore {
         && (!('assigneeUid' in d) || d.assigneeUid == null || d.assigneeUid is string)
         && (!('assigneeUids' in d) || d.assigneeUids == null || (d.assigneeUids is list && d.assigneeUids.size() <= 50))
         && (!('doneBy' in d) || d.doneBy == null || d.doneBy is map)
+        && (!('status' in d) || d.status == null || d.status is string)
+        && (!('statusBy' in d) || d.statusBy == null || d.statusBy is map)
         && d.keys().size() <= 40;
     }
 

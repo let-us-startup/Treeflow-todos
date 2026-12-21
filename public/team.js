@@ -152,6 +152,7 @@ class Team {
     this.remoteTasks = new Map();     // id -> task as the server (and pending local writes) has it
     this.synced = new Map();          // id -> canon() of what we last sent or received
     this.syncedTags = null;
+    this.syncedStatuses = null;
     this.syncedViews = new Map();     // id -> canon() of shared/personal views
     this.teamViews = [];
     this.personalViews = [];
@@ -390,6 +391,7 @@ class Team {
     this.synced.clear();
     this.syncedViews.clear();
     this.syncedTags = null;
+    this.syncedStatuses = null;
     this.syncedFolds = null;
     clearTimeout(this.foldTimer);
     this.stopComments();
@@ -481,6 +483,10 @@ class Team {
     const changes = [];
     if (Array.isArray(d.tagGroups) && tagsJson !== canon(st.tagGroups)) changes.push(x => { x.tagGroups = plain(d.tagGroups); });
     this.syncedTags = tagsJson;
+    // The status list is the team's, set by the owner
+    const stJson = canon(d.statusList || null);
+    if (Array.isArray(d.statusList) && stJson !== canon(st.statusList || null)) changes.push(x => { x.statusList = plain(d.statusList); });
+    this.syncedStatuses = Array.isArray(d.statusList) ? stJson : canon(null);
     // First time on this device: start from the owner's preferences. Locked ones always follow the owner.
     const initKey = "treeflow_team_prefs_init_" + this.user.uid;
     let first = false;
@@ -789,6 +795,20 @@ class Team {
         const groups = plain(this.teamData.tagGroups || []);
         APP.applyRemote(x => { x.tagGroups = groups; });
         APP.toast("Only the team owner can change tags");
+      }
+    }
+
+    // 3b) Statuses (owner only)
+    const stJson = canon(st.statusList || null);
+    if (this.syncedStatuses !== null && stJson !== this.syncedStatuses) {
+      if (owner) {
+        this.syncedStatuses = stJson;
+        const list = plain(st.statusList || []);
+        ops.push(b => b.update(this.teamRef, { statusList: list }));
+      } else {
+        const list = Array.isArray(this.teamData.statusList) ? plain(this.teamData.statusList) : null;
+        APP.applyRemote(x => { if (list) x.statusList = list; else delete x.statusList; });
+        APP.toast("Only the team owner can change statuses");
       }
     }
 
