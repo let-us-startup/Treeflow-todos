@@ -3304,6 +3304,10 @@
       // Top level: Plan · Execute · Recent. Every other view is a sub-view of Execute.
       // Execute's sub-views, in order: Timeline (first, and where Execute opens by default), By Time, Deadlines, then saved views.
       const PLAN_VIEW_ID = "view-all", RECENT_VIEW_ID = "view-recent", BY_TIME_VIEW_ID = "view-priority-time", EXECUTE_DEFAULT_ID = "view-timeline";
+      // In team mode the built-in sub views (Timeline, By Time, Deadlines) are team views: the owner's Save
+      // changes them for everyone. Plan and Recent stay on each device.
+      function isSharedBuiltin(v) { return !!(v && v.builtin && v.id !== PLAN_VIEW_ID && v.id !== RECENT_VIEW_ID); }
+      function isTeamView(v) { return !!(teamOn() && v && (v.builtin ? isSharedBuiltin(v) : v.scope === "team")); }
       function orderViews(list) {
         const fixed = [PLAN_VIEW_ID, RECENT_VIEW_ID, "view-timeline", BY_TIME_VIEW_ID, "view-deadlines"];
         return [...fixed.map(id => list.find(v => v.id === id)).filter(Boolean), ...list.filter(v => !fixed.includes(v.id))];
@@ -5439,11 +5443,12 @@
           btn.textContent = view.name;
           btn.addEventListener("click", () => applyView(view));
           const teamNow = teamApi();
-          if (teamNow && !view.builtin) {
+          if (teamNow) {
+            const shared = isTeamView(view);
             const badge = document.createElement("span");
             badge.className = "view-scope";
-            badge.textContent = view.scope === "team" ? "👥" : "🔒";
-            badge.title = view.scope === "team" ? "Team view: everyone sees it" : "Only you see this view";
+            badge.textContent = shared ? "👥" : "🔒";
+            badge.title = shared ? "Team view: everyone sees it" : "Only you see this view";
             btn.appendChild(badge);
           }
 
@@ -5669,7 +5674,7 @@
         const v = state.views.find(x => x.id === state.activeViewId);
         if (!v) return null;
         const team = teamApi();
-        if (team && v.scope === "team" && !(team.isOwner && team.isOwner())) return null;
+        if (team && isTeamView(v) && !(team.isOwner && team.isOwner())) return null;
         return v;
       }
       function updateActiveView() {
@@ -5678,14 +5683,14 @@
         Object.assign(v, viewFieldsFromState());
         saveState();
         renderAll();
-        showToast(teamOn() && !v.builtin && v.scope === "team" ? `“${v.name}” saved for the whole team` : `“${v.name}” saved`);
+        showToast(isTeamView(v) ? `“${v.name}” saved for the whole team` : `“${v.name}” saved`);
       }
       function renderDrawerScope() {
         const note = document.getElementById("drawer-scope-note");
         const upd = document.getElementById("btn-drawer-update-view");
         if (!note || !upd) return;
         const v = state.views.find(x => x.id === state.activeViewId);
-        const team = teamOn() && v && !v.builtin && v.scope === "team";
+        const team = isTeamView(v);
         const canUpd = updatableActiveView();
         const changed = v && viewDiffersFromState(v);
         upd.hidden = !canUpd;
@@ -10989,6 +10994,20 @@
         teamMode: TEAM_MODE,
         personalStorageKey: PERSONAL_STORAGE_KEY,
         getState: () => state,
+        isSharedBuiltin,
+        viewDiffers: (v) => viewDiffersFromState(v),
+        // Put a view's settings on screen without saving or redrawing (applyRemote does both).
+        showViewFields(v) {
+          state.groupByPrimary = v.groupByPrimary || "none";
+          state.groupBySecondary = v.groupBySecondary || "none";
+          state.sortBy = v.sortBy || "manual";
+          state.showCompleted = v.showCompleted !== undefined ? v.showCompleted : true;
+          state.includeSubtasks = v.includeSubtasks !== undefined ? v.includeSubtasks : true;
+          state.flatView = Boolean(v.flatView);
+          state.selectedTagIds = Array.isArray(v.selectedTagIds) ? [...v.selectedTagIds] : [];
+          state.dueFilter = Array.isArray(v.dueFilter) ? [...v.dueFilter] : [];
+          state.hiddenGroups = Array.isArray(v.hiddenGroups) ? v.hiddenGroups.map(g => ({ ...g })) : [];
+        },
         // Apply changes that came from the team (no sync back), save on this device and redraw.
         // opts.soon: a burst of updates (e.g. hundreds of tasks at once) redraws once, a moment later.
         applyRemote(fn, opts) {

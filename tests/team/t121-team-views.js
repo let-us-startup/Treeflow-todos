@@ -48,6 +48,28 @@ const { ok, wait, until, local, shot, twoPeople, done } = require('./helpers');
   await B.click('#btn-close-drawer'); await wait(500);
   const av = await A.evaluate(() => window.TreeFlowApp.getState().views.find(v => v.name === 'Today').hiddenGroups.map(g => g.label).sort().join(','));
   ok(av === 'No dates,Tomorrow', "member's change doesn't touch the team view: " + av);
+  // Built-in sub views are team views: 👥 on Timeline/By Time/Deadlines for both; the owner's Save reaches the member
+  for (const pg of [A, B]) {
+    const chips = await pg.$$eval('#views-bar .view-chip', els => els.map(e => e.textContent));
+    ok(['Timeline', 'By Time', 'Deadlines'].every(n => chips.some(c => c.startsWith(n) && c.includes('👥'))), 'built-in sub views show 👥: ' + chips.join(' | '));
+  }
+  await B.click('#views-bar .view-chip:has-text("Deadlines")'); await wait(200);
+  await B.click('#views-bar .view-chip:has-text("Timeline")'); await wait(300);
+  ok(/Tomorrow/.test(await groups(B)), 'member Timeline shows Tomorrow before: ' + await groups(B));
+  await A.click('#views-bar .view-chip:has-text("Timeline")'); await wait(300);
+  await hide(A, 'Tomorrow');
+  await A.click('#btn-toggle-drawer'); await wait(200);
+  ok(/Save for team/.test(await A.textContent('#btn-drawer-update-view')), 'owner: Save for team on Timeline');
+  await A.click('#btn-drawer-update-view'); await wait(400);
+  await A.click('#btn-close-drawer'); await wait(150);
+  ok(await until(async () => !/Tomorrow/.test(await groups(B))), "owner's Timeline save shows on the member's open Timeline: " + await groups(B));
+  await B.click('#btn-toggle-drawer'); await wait(200);
+  ok(await B.isHidden('#btn-drawer-update-view'), 'member: no Save on Timeline');
+  ok(/Only the owner can save/.test(await B.textContent('#drawer-scope-note')), 'member: Timeline note says only the owner can save');
+  await B.click('#btn-close-drawer'); await wait(150);
+  // Plan and Recent are not team views
+  const planShared = await B.evaluate(() => window.TreeFlowApp.isSharedBuiltin(window.TreeFlowApp.getState().views.find(v => v.id === 'view-all')));
+  ok(!planShared, 'Plan stays on each device');
   await browser.close();
   done(A, B);
 })().catch(e => { console.error(e); process.exit(1); });

@@ -70,6 +70,13 @@ function canon(value, skip) {
   return JSON.stringify(value === undefined ? null : value);
 }
 const TASK_SKIP = ["id", "updatedBy"];
+// The settings of a built-in sub view (Timeline, By Time, Deadlines) that the owner shares with the team.
+const BUILTIN_FIELDS = ["groupByPrimary", "groupBySecondary", "sortBy", "showCompleted", "includeSubtasks", "flatView", "selectedTagIds", "dueFilter", "hiddenGroups"];
+function builtinFields(v) {
+  const o = {};
+  BUILTIN_FIELDS.forEach(k => { o[k] = v[k] === undefined ? null : JSON.parse(JSON.stringify(v[k])); });
+  return o;
+}
 // Titles have no length limit in the app. The Firebase rules cap the "title" field, so a long title is
 // stored as its start in "title" and the rest in "titleMore", and joined again when it is read.
 const TITLE_PART = 400;
@@ -154,6 +161,7 @@ class Team {
     this.syncedTags = null;
     this.syncedStatuses = null;
     this.syncedViews = new Map();     // id -> canon() of shared/personal views
+    this.syncedBuiltins = new Map();  // built-in view id -> canon() of the team's settings for it
     this.teamViews = [];
     this.personalViews = [];
     this.viewsLoaded = { team: false, personal: false };
@@ -530,11 +538,25 @@ class Team {
 
   applyViews() {
     if (!this.viewsLoaded.team || !this.viewsLoaded.personal) return;
-    const custom = [...this.teamViews, ...this.personalViews];
+    const overrides = this.teamViews.filter(v => v.forBuiltin);
+    const custom = [...this.teamViews.filter(v => !v.forBuiltin), ...this.personalViews];
     this.syncedViews.clear();
     custom.forEach(v => this.syncedViews.set(v.id, canon(v)));
+    this.syncedBuiltins.clear();
+    overrides.forEach(o => this.syncedBuiltins.set(o.id, canon(builtinFields(o))));
     APP.applyRemote(st => {
       const builtins = st.views.filter(v => v.builtin);
+      // The team's settings for Timeline, By Time and Deadlines
+      overrides.forEach(o => {
+        const b = builtins.find(v => v.id === o.id && APP.isSharedBuiltin(v));
+        if (!b) return;
+        const fields = builtinFields(o);
+        if (canon(builtinFields(b)) === canon(fields)) return;
+        // If it's on screen untouched, show the new settings too
+        const showNow = st.activeViewId === b.id && !APP.viewDiffers(b);
+        BUILTIN_FIELDS.forEach(k => { if (fields[k] === null) delete b[k]; else b[k] = fields[k]; });
+        if (showNow) APP.showViewFields(b);
+      });
       st.views = APP.orderViews(builtins.concat(custom.map(v => ({ ...v }))));
       if (!st.views.some(v => v.id === st.activeViewId)) st.activeViewId = "view-all";
       if (!st.views.some(v => v.id === st.lastExecuteViewId)) st.lastExecuteViewId = "view-timeline";
@@ -812,7 +834,18 @@ class Team {
       }
     }
 
-    // 4) Views (only saved ones; the built-in views stay on each device)
+    // 4) Views. Built-in sub views: the owner's settings are the team's (Plan and Recent stay on each device).
+    if (owner && this.viewsLoaded.team && this.viewsLoaded.personal) {
+      st.views.filter(v => APP.isSharedBuiltin(v)).forEach(v => {
+        const fields = builtinFields(v);
+        const c = canon(fields);
+        if (this.syncedBuiltins.get(v.id) === c) return;
+        this.syncedBuiltins.set(v.id, c);
+        const data = { forBuiltin: true };
+        BUILTIN_FIELDS.forEach(k => { if (fields[k] !== null) data[k] = fields[k]; });
+        ops.push(b => b.set(doc(collection(this.teamRef, "views"), v.id), data));
+      });
+    }
     const custom = st.views.filter(v => !v.builtin);
     const customIds = new Set(custom.map(v => v.id));
     custom.forEach(v => {
