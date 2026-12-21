@@ -73,6 +73,15 @@ const task = (p, id) => p.evaluate((id) => window.TreeFlowApp.getState().tasks.f
   await B.tap('#btn-save-task'); await wait(300);
   ok(await until(async () => ((await task(A, 'M')) || {}).status === 'planning'), 'solo task status syncs');
 
+  // Overall hours in the people pickers: owner only (with 🔒); teammates see Today / Tomorrow / This week
+  const labels = (pg) => pg.$$eval('#pick-backdrop .pick-item:nth-child(2) .sg-l', els => els.map(e => e.textContent.trim()).join(','));
+  await A.tap('#person-filter-chip'); await wait(250);
+  ok(/^Overall 🔒,Today,Tomorrow,This week/.test(await labels(A)), 'owner sees Overall 🔒: ' + await labels(A));
+  await A.tap('#pick-backdrop .icon-btn'); await wait(150);
+  await B.tap('#person-filter-chip'); await wait(250);
+  ok(await labels(B) === 'Today,Tomorrow,This week', 'teammate: no Overall: ' + await labels(B));
+  await shot(B, 'member-picker-no-overall');
+  await B.tap('#pick-backdrop .icon-btn'); await wait(150);
   await browser.close();
   done(A, B);
 })().catch(e => { console.error(e); process.exit(1); });
