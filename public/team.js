@@ -919,6 +919,22 @@ class Team {
     }
     return bd;
   }
+  // The team site's address, to send to teammates
+  siteLink() { return location.origin + location.pathname.replace(/index\.html$/, ""); }
+  copySiteLink(btn) {
+    const url = this.siteLink();
+    const ok = () => { APP.toast("Link copied · send it to your teammates"); if (btn) { btn.textContent = "✓ Copied"; setTimeout(() => { btn.textContent = "Copy link"; }, 1800); } };
+    const fallback = () => {
+      const ta = document.createElement("textarea");
+      ta.value = url; ta.setAttribute("readonly", ""); ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.appendChild(ta); ta.select();
+      let done = false; try { done = document.execCommand("copy"); } catch (_) {}
+      ta.remove();
+      if (done) ok(); else APP.toast(url);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(url).then(ok, fallback);
+    else fallback();
+  }
   openTeamModal() { const bd = this.modal("team-modal", "Team"); this.renderTeamModal(); bd.classList.add("open"); }
   renderTeamModal() {
     const bd = $("team-modal"), body = bd.querySelector(".tm-body");
@@ -940,8 +956,10 @@ class Team {
           ${owner ? `<button type="button" class="icon-btn tm-uninvite" aria-label="Cancel invite for ${esc(e)}" title="Cancel invite">✕</button>` : ""}
         </div>`).join("")
       + `</div>`
+      + `<div class="tm-link"><span class="tm-link-url" title="${esc(this.siteLink())}">${esc(this.siteLink().replace(/^https?:\/\//, ""))}</span><button type="button" class="btn tm-copy-link">Copy link</button></div>`
       + (owner ? `<form class="team-add" autocomplete="off"><input class="input" type="email" placeholder="teammate@gmail.com" aria-label="Email to invite" required /><button type="submit" class="btn btn-primary">Invite</button></form>
           <p class="data-note" style="margin-top:8px">They sign in with Google using this email. Only people you invite can open the team.</p>` : `<p class="data-note">Only the owner can add or remove people.</p>`);
+    body.querySelector(".tm-copy-link").addEventListener("click", (ev) => this.copySiteLink(ev.currentTarget));
     if (!owner) return;
     const { updateDoc, arrayUnion, arrayRemove, deleteField } = this.fb;
     body.querySelectorAll(".tm-cap").forEach(inp => inp.addEventListener("change", () => {

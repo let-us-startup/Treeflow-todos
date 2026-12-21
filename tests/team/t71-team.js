@@ -71,6 +71,13 @@ const direct = (p, src) => p.evaluate(async (src) => { const T = window.__tfTeam
   await A.click('#team-modal .team-add button');
   ok(await until(() => A.evaluate(() => /dev@test\.dev[\s\S]*Invited/.test(document.querySelector('#team-modal .tm-body').innerText))), 'invite listed as pending');
   await A.screenshot({ path: path.resolve(__dirname, '../../screenshots/team-members.png') });
+  // Copy the site link to send to teammates
+  await A.context().grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => {});
+  const shown = await A.textContent('#team-modal .tm-link-url');
+  await A.click('#team-modal .tm-copy-link'); await wait(250);
+  const copied = await A.evaluate(() => navigator.clipboard.readText().catch(() => ''));
+  ok(copied && copied === A.url().replace(/index\.html.*$/, '').replace(/[?#].*$/, '') && copied.endsWith(shown), 'Copy link copies the site address: ' + copied);
+  ok(/Copied/.test(await A.textContent('#team-modal .tm-copy-link')), 'button says Copied');
   await A.click('#team-modal .icon-btn[aria-label="Close"]');
 
   // 4. A stranger is turned away; the invited developer gets in
