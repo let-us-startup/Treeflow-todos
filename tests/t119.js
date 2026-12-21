@@ -82,7 +82,7 @@ const { chromium, devices } = require('playwright');
   ok(shown.includes('Write spec') && !shown.includes('Plan launch') && !shown.includes('Ship login'), 'status filter: only In review: ' + shown.join(','));
   ok(await p.isVisible('#filter-badge-dot.visible'), 'filter dot on');
   await p.tap('#drawer-status-pills .status-pill[data-status="review"]'); await p.waitForTimeout(200);
-  await p.tap('#btn-toggle-drawer').catch(() => {}); await p.waitForTimeout(200);
+  await p.tap('#btn-close-drawer').catch(() => {}); await p.waitForTimeout(200);
 
   // Search matches the status name
   await p.evaluate(() => { const s = window.TreeFlowApp.getState(); s.searchQuery = 'discussed'; localStorage.setItem('treeflow_state_v1', JSON.stringify(s)); });

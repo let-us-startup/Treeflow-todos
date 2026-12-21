@@ -36,7 +36,7 @@ const { chromium, devices } = require('playwright');
   console.log('+ on Today chips:', await p.$$eval('#sheet-chips .prop-chip', c => c.map(x => x.textContent.replace(/\s+/g, ' ').trim()).join(' | ')));
   await p.keyboard.press('Escape');
   // Group By dropdown has Timeline
-  await p.tap('#btn-toggle-drawer'); console.log('group-by options:', await p.$$eval('#group-by-primary option', o => o.map(x => x.textContent).join(', '))); await p.tap('#btn-toggle-drawer');
+  await p.tap('#btn-toggle-drawer'); console.log('group-by options:', await p.$$eval('#group-by-primary option', o => o.map(x => x.textContent).join(', '))); await p.tap('#btn-close-drawer');
   // existing user without Timeline gets it after Deadlines
   await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('treeflow_state_v1')); s.views = s.views.filter(v => v.id !== 'view-timeline'); delete s.timelineV1; localStorage.setItem('treeflow_state_v1', JSON.stringify(s)); });
   await p.reload(); await p.waitForTimeout(150);

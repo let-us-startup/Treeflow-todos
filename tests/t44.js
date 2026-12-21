@@ -32,7 +32,7 @@ const { chromium, devices } = require('playwright');
   await p.tap('.group-section .group-section .group-head-row:has-text("Up to 30m") .group-add-btn >> nth=1'); await p.waitForTimeout(200);
   console.log('+ on a date › time group:', await p.$$eval('#sheet-chips .prop-chip', c => c.map(x => x.textContent.replace(/\s+/g, ' ').trim()).filter(t => /Due|30m/.test(t)).join(' | ')));
   await p.keyboard.press('Escape'); await p.waitForTimeout(150);
-  await p.tap('#btn-toggle-drawer'); console.log('Filters show: Group By =', await p.$eval('#group-by-primary', e => e.selectedOptions[0].textContent), '| Then By =', await p.$eval('#group-by-secondary', e => e.selectedOptions[0].textContent)); await p.tap('#btn-toggle-drawer');
+  await p.tap('#btn-toggle-drawer'); console.log('Filters show: Group By =', await p.$eval('#group-by-primary', e => e.selectedOptions[0].textContent), '| Then By =', await p.$eval('#group-by-secondary', e => e.selectedOptions[0].textContent)); await p.tap('#btn-close-drawer');
   console.log('errors:', errs.length ? errs : 'none');
   await b.close();
 })();

@@ -35,7 +35,7 @@ const { chromium, devices } = require('playwright');
   ok(await shown() === 'Due today,End of week,Later,Overdue one,Someday', 'off: everything open again');
 
   // In Execute, save a "Today" view from the drawer; it keeps the filter
-  await p.tap('#btn-toggle-drawer').catch(() => {}); await p.waitForTimeout(200);
+  await p.tap('#btn-close-drawer').catch(() => {}); await p.waitForTimeout(200);
   await p.tap('#mode-execute'); await p.waitForTimeout(200);
   await p.tap('#btn-toggle-drawer'); await p.waitForTimeout(200);
   await p.tap('#drawer-due-pills [data-due="today"]'); await p.waitForTimeout(150);
@@ -51,9 +51,24 @@ const { chromium, devices } = require('playwright');
   await p.tap('#btn-toggle-drawer'); await p.waitForTimeout(200);
   await p.tap('#drawer-due-pills [data-due="today"]'); await p.waitForTimeout(200);
   ok(!(await p.isVisible('#task-count-pill')), 'Execute without a Due filter: no overall pill');
-  await p.tap('#btn-toggle-drawer').catch(() => {}); await p.waitForTimeout(200);
+  await p.tap('#btn-close-drawer').catch(() => {}); await p.waitForTimeout(200);
   await p.tap('#mode-plan'); await p.waitForTimeout(200);
   ok(await p.isVisible('#task-count-pill') && /tasks/.test(await p.textContent('#task-count-pill')), 'Plan: pill unchanged: ' + await p.textContent('#task-count-pill'));
+  // Filters open as a dialog: tapping outside, ✕ or Esc closes it, and it doesn't reopen on reload
+  await p.tap('#btn-toggle-drawer'); await p.waitForTimeout(200);
+  ok(await p.isVisible('#filter-dialog.open #filter-drawer'), 'filters open as a dialog');
+  await p.screenshot({ path: require('path').resolve(__dirname, '../screenshots/filter-dialog.png') });
+  await p.mouse.click(10, 10); await p.waitForTimeout(200);
+  ok(!(await p.isVisible('#filter-dialog.open')), 'tap outside closes it');
+  await p.tap('#btn-toggle-drawer'); await p.waitForTimeout(200);
+  await p.tap('#btn-x-drawer'); await p.waitForTimeout(150);
+  ok(!(await p.isVisible('#filter-dialog.open')), '✕ closes it');
+  await p.tap('#btn-toggle-drawer'); await p.waitForTimeout(200);
+  await p.keyboard.press('Escape'); await p.waitForTimeout(150);
+  ok(!(await p.isVisible('#filter-dialog.open')), 'Esc closes it');
+  await p.tap('#btn-toggle-drawer'); await p.waitForTimeout(200);
+  await p.reload(); await p.waitForTimeout(300);
+  ok(!(await p.isVisible('#filter-dialog.open')), 'not open again after reload');
   ok(errs.length === 0, 'no page errors ' + errs.join(' | '));
   await b.close();
   console.log(fails ? `✗ ${fails} failed` : 'all passed');

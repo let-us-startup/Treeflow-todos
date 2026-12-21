@@ -20,7 +20,7 @@ const { chromium, devices } = require('playwright');
   console.log('  ✕ clears + closes:', await p.$eval('#search-bar', e => e.hidden), '|', await p.textContent('#task-count-pill'));
   await p.tap('#btn-search-toggle'); await p.keyboard.press('Escape'); await p.waitForTimeout(100);
   console.log('  Esc closes:', await p.$eval('#search-bar', e => e.hidden));
-  await p.tap('#btn-toggle-drawer'); console.log('  Filters opens drawer:', await p.$eval('#filter-drawer', e => e.classList.contains('open'))); await p.tap('#btn-toggle-drawer');
+  await p.tap('#btn-toggle-drawer'); console.log('  Filters opens drawer:', await p.$eval('#filter-drawer', e => e.classList.contains('open'))); await p.tap('#btn-close-drawer');
   // 2. priority group
   await p.tap('#mode-execute'); await p.waitForTimeout(150);
   console.log('2 Priority rows shown:', await p.$$eval('#prio-lane .task-row', r => r.length), '|', await p.textContent('#prio-lane .prio-more'), '| hint:', !!(await p.$('.prio-hint')));

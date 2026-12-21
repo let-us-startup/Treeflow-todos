@@ -36,7 +36,7 @@ const { chromium, devices } = require('playwright');
   console.log('badge jump in Deadlines -> still in:', await p.textContent('#active-view-heading'), '| flashed:', await p.$eval('#prio-lane .reveal-flash .task-title-btn', e => e.textContent).catch(() => 'none'));
   // Filters no longer has the checkbox
   await p.tap('#btn-toggle-drawer'); console.log('Filters options:', await p.$$eval('#filter-drawer .check-label', e => e.map(x => x.textContent.trim()).join(' | ')));
-  await p.tap('#btn-toggle-drawer');
+  await p.tap('#btn-close-drawer');
   await p.evaluate(() => window.scrollTo(0, 0)); await goView('Plan'); await p.waitForTimeout(150);
   await p.screenshot({ path: '' + require('path').resolve(__dirname, '../screenshots/lane-plan.png') + '' });
   console.log('errors:', errs.length ? errs : 'none');
