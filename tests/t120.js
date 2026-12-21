@@ -13,7 +13,9 @@ const { chromium, devices } = require('playwright');
     // "Later" is 30 days out: never this week. "Sunday" is the last day of this week.
     const dow = (new Date().getDay() + 6) % 7; // Mon=0
     s.tasks = [T('a', 'Due today', { dueDate: iso(0) }), T('b', 'Overdue one', { dueDate: iso(-2) }), T('c', 'End of week', { dueDate: iso(6 - dow) }),
-      T('d', 'Later', { dueDate: iso(30) }), T('e', 'Someday', { dueDate: '' }), T('f', 'Done today', { dueDate: iso(0), completed: true })];
+      T('d', 'Later', { dueDate: iso(30) }), T('e', 'Someday', { dueDate: '' }), T('f', 'Done today', { dueDate: iso(0), completed: true }),
+      // Ranges: started already and due later (in progress), started with no due date (ongoing), starts later (not yet)
+      T('g', 'Range task', { startDate: iso(-2), dueDate: iso(3) }), T('h', 'Ongoing', { startDate: iso(-1), dueDate: '' }), T('i', 'Future range', { startDate: iso(40), dueDate: iso(45) })];
     s.showCompleted = false;
     localStorage.setItem('treeflow_state_v1', JSON.stringify(s));
   });
@@ -23,16 +25,16 @@ const { chromium, devices } = require('playwright');
   const pills = await p.$$eval('#drawer-due-pills .due-pill', els => els.map(e => e.textContent).join(','));
   ok(pills === 'Today,This week,No date', 'drawer has Due chips: ' + pills);
   await p.tap('#drawer-due-pills [data-due="today"]'); await p.waitForTimeout(200);
-  ok(await shown() === 'Due today,Overdue one', 'Today: due today + overdue: ' + await shown());
-  ok(/^2 tasks · 2h left/.test((await p.textContent('#task-count-pill')).trim()), 'top pill counts today only: ' + await p.textContent('#task-count-pill'));
+  ok(await shown() === 'Due today,Ongoing,Overdue one,Range task', 'Today: due today + overdue + in progress: ' + await shown());
+  ok(/^4 tasks · 4h left/.test((await p.textContent('#task-count-pill')).trim()), 'top pill counts today only: ' + await p.textContent('#task-count-pill'));
   ok(await p.isVisible('#filter-badge-dot.visible'), 'filter dot on');
   await p.screenshot({ path: require('path').resolve(__dirname, '../screenshots/due-filter.png') });
   await p.tap('#drawer-due-pills [data-due="today"]'); await p.tap('#drawer-due-pills [data-due="week"]'); await p.waitForTimeout(200);
-  ok(await shown() === 'Due today,End of week,Overdue one', 'This week: ' + await shown());
+  ok(await shown() === 'Due today,End of week,Ongoing,Overdue one,Range task', 'This week: ' + await shown());
   await p.tap('#drawer-due-pills [data-due="none"]'); await p.waitForTimeout(200);
-  ok(await shown() === 'Due today,End of week,Overdue one,Someday', 'This week + No date: ' + await shown());
+  ok(await shown() === 'Due today,End of week,Ongoing,Overdue one,Range task,Someday', 'This week + No date: ' + await shown());
   await p.tap('#drawer-due-pills [data-due="week"]'); await p.tap('#drawer-due-pills [data-due="none"]'); await p.waitForTimeout(200);
-  ok(await shown() === 'Due today,End of week,Later,Overdue one,Someday', 'off: everything open again');
+  ok(await shown() === 'Due today,End of week,Future range,Later,Ongoing,Overdue one,Range task,Someday', 'off: everything open again');
 
   // In Execute, save a "Today" view from the drawer; it keeps the filter
   await p.tap('#btn-close-drawer').catch(() => {}); await p.waitForTimeout(200);
@@ -45,7 +47,7 @@ const { chromium, devices } = require('playwright');
   ok(v && JSON.stringify(v.dueFilter) === '["today"]', 'saved view keeps the Due filter');
   ok(!(await p.isVisible('#filter-badge-dot.visible')), 'on the saved view, no "changed" dot');
   await p.reload(); await p.waitForTimeout(300);
-  ok(await shown() === 'Due today,Overdue one', 'reopens on Today after reload: ' + await shown());
+  ok(await shown() === 'Due today,Ongoing,Overdue one,Range task', 'reopens on Today after reload: ' + await shown());
   // Execute: the overall count pill is hidden, unless a Due filter is on (the saved Today view has one)
   ok(await p.isVisible('#task-count-pill'), 'Execute with the Today filter: pill shows');
   await p.tap('#btn-toggle-drawer'); await p.waitForTimeout(200);

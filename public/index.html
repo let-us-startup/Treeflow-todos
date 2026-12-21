@@ -3363,8 +3363,8 @@
 
       // Due filter choices (used by loadState, so defined first)
       const DUE_FILTERS = [
-        { id: "today", name: "Today", tip: "Due today or overdue" },
-        { id: "week", name: "This week", tip: "Due by the end of this week, or overdue" },
+        { id: "today", name: "Today", tip: "Due today, overdue, or in progress today" },
+        { id: "week", name: "This week", tip: "Due or in progress this week, or overdue" },
         { id: "none", name: "No date", tip: "No due date" }
       ];
       let state = loadState();
@@ -5206,7 +5206,17 @@
 
       // Every group a task belongs to. Only Timeline can return more than one.
       function getGroupBuckets(task, groupSpec, tagMap) {
-        if (groupSpec === "timeline") return getTimelineBuckets(task);
+        if (groupSpec === "timeline") {
+          const all = getTimelineBuckets(task);
+          if (!dueFilterOn()) return all;
+          // With a Due filter, a range task shows only in the groups the filter covers (Today: not again under Tomorrow)
+          const B = TIMELINE_BUCKETS, f = state.dueFilter, ok = new Set();
+          if (f.includes("today")) [B.overdue, B.today].forEach(b => ok.add(b));
+          if (f.includes("week")) [B.overdue, B.today, B.tomorrow, B.week].forEach(b => ok.add(b));
+          if (f.includes("none")) ok.add(B.none);
+          const kept = all.filter(b => ok.has(b));
+          return kept.length ? kept : all;
+        }
         return [getGroupBucket(task, groupSpec, tagMap)];
       }
 
@@ -5844,11 +5854,14 @@
       }
       // Due filter: Today (incl. overdue), This week (up to Sunday, incl. overdue), No date. Picks combine (either).
       function dueFilterOn() { return Array.isArray(state.dueFilter) && state.dueFilter.length > 0; }
+      // Today = today's work: due today, overdue, or in progress (started already and due later, or no due date).
+      // This week = anything whose start-to-due range touches this week, plus overdue.
       function dueFilterMatch(task) {
-        const d = task.dueDate, f = state.dueFilter;
-        if (!d) return f.includes("none");
-        if (f.includes("today") && d <= daysFromNowISO(0)) return true;
-        if (f.includes("week") && d < weekStartISO(1)) return true;
+        const d = task.dueDate || "", st = task.startDate || "", f = state.dueFilter;
+        const today = daysFromNowISO(0), wkStart = weekStartISO(0), wkEnd = weekStartISO(1);
+        if (!d && f.includes("none")) return true;
+        if (f.includes("today") && ((d && d <= today) || (st && st <= today && (!d || d > today)))) return true;
+        if (f.includes("week") && ((d && d < wkEnd) || (st && st < wkEnd && (!d || d >= wkStart)))) return true;
         return false;
       }
       function statusFilterOn() {
