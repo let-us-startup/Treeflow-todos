@@ -40,8 +40,8 @@ const { chromium, devices } = require('playwright');
 
   // Filters dialog: note + Save as view "Today"
   await p.tap('#btn-toggle-drawer'); await p.waitForTimeout(200);
-  ok(/Save as view/.test(await p.textContent('#drawer-scope-note')), 'dialog says how to keep changes: ' + await p.textContent('#drawer-scope-note'));
-  ok(await p.isHidden('#btn-drawer-update-view'), 'no Update on a built-in view');
+  ok(/Save keeps changes in/.test(await p.textContent('#drawer-scope-note')), 'dialog says how to keep changes: ' + await p.textContent('#drawer-scope-note'));
+  ok(await p.isVisible('#btn-drawer-update-view') && (await p.textContent('#btn-drawer-update-view')) === 'Save' && await p.isEnabled('#btn-drawer-update-view'), 'Save offered on a built-in view after a change');
   await p.tap('#btn-drawer-save-view'); await p.waitForTimeout(200);
   await p.fill('#saveview-name', 'Today'); await p.tap('#btn-saveview-confirm'); await p.waitForTimeout(300);
   const v = await p.evaluate(() => window.TreeFlowApp.getState().views.find(x => x.name === 'Today'));
@@ -59,14 +59,26 @@ const { chromium, devices } = require('playwright');
   ok(/Tomorrow/.test(await groups()), 'Show brings Tomorrow back');
   await p.tap('#pick-backdrop .icon-btn').catch(() => {}); await p.waitForTimeout(150);
   await p.tap('#btn-toggle-drawer'); await p.waitForTimeout(200);
-  ok(await p.isVisible('#btn-drawer-update-view') && (await p.textContent('#btn-drawer-update-view')) === 'Update view', 'Update view offered after a change');
+  ok(await p.isEnabled('#btn-drawer-update-view') && (await p.textContent('#btn-drawer-update-view')) === 'Save', 'Save enabled after a change');
   await p.tap('#btn-drawer-update-view'); await p.waitForTimeout(250);
-  ok((await p.evaluate(() => window.TreeFlowApp.getState().views.find(x => x.name === 'Today').hiddenGroups.length)) === 2, 'Update view saved it');
-  ok(await p.isHidden('#btn-drawer-update-view'), 'Update hides once saved');
+  ok((await p.evaluate(() => window.TreeFlowApp.getState().views.find(x => x.name === 'Today').hiddenGroups.length)) === 2, 'Save saved it');
+  ok(await p.isDisabled('#btn-drawer-update-view'), 'Save greys out once saved');
   await p.tap('#btn-close-drawer'); await p.waitForTimeout(150);
   await p.reload(); await p.waitForTimeout(300);
   ok(/Tomorrow/.test(await groups()) && !/Later/.test(await groups()), 'after reload: ' + await groups());
 
+  // Save into a built-in view (Timeline): it keeps the hidden group on this device
+  await p.tap('#views-bar .view-chip:has-text("Timeline")'); await p.waitForTimeout(250);
+  await p.tap('#btn-toggle-drawer'); await p.waitForTimeout(200);
+  ok(await p.isDisabled('#btn-drawer-update-view'), 'nothing changed: Save greyed out');
+  await p.tap('#btn-close-drawer'); await p.waitForTimeout(150);
+  await hide('Later');
+  await p.tap('#btn-toggle-drawer'); await p.waitForTimeout(200);
+  await p.tap('#btn-drawer-update-view'); await p.waitForTimeout(250);
+  await p.tap('#btn-close-drawer'); await p.waitForTimeout(150);
+  await p.tap('#views-bar .view-chip:has-text("Today")'); await p.waitForTimeout(200);
+  await p.tap('#views-bar .view-chip:has-text("Timeline")'); await p.waitForTimeout(250);
+  ok(!/Later/.test(await groups()) && /Tomorrow/.test(await groups()), 'Timeline keeps its saved hidden group: ' + await groups());
   ok(errs.length === 0, 'no page errors ' + errs.join(' | '));
   await b.close();
   console.log(fails ? `✗ ${fails} failed` : 'all passed');
