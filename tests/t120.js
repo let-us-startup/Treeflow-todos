@@ -48,8 +48,8 @@ const { chromium, devices } = require('playwright');
   ok(!(await p.isVisible('#filter-badge-dot.visible')), 'on the saved view, no "changed" dot');
   await p.reload(); await p.waitForTimeout(300);
   ok(await shown() === 'Due today,Ongoing,Overdue one,Range task', 'reopens on Today after reload: ' + await shown());
-  // Execute: the overall count pill is hidden, unless a Due filter is on (the saved Today view has one)
-  ok(await p.isVisible('#task-count-pill'), 'Execute with the Today filter: pill shows');
+  // Execute: the overall count pill is always hidden, even on a filtered view
+  ok(!(await p.isVisible('#task-count-pill')), 'Execute with the Today filter: no pill');
   await p.tap('#btn-toggle-drawer'); await p.waitForTimeout(200);
   await p.tap('#drawer-due-pills [data-due="today"]'); await p.waitForTimeout(200);
   ok(!(await p.isVisible('#task-count-pill')), 'Execute without a Due filter: no overall pill');

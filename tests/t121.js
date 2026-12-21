@@ -35,7 +35,7 @@ const { chromium, devices } = require('playwright');
   for (const g of ['This Week', 'Later', 'No dates']) { if ((await groups()).includes(g)) await hide(g); }
   ok(await groups() === 'Overdue,Today', 'only Overdue and Today left: ' + await groups());
   ok(/hidden groups/.test(await p.textContent('#task-output .hidden-groups-line')), 'line lists hidden groups: ' + (await p.textContent('#task-output .hidden-groups-line')).trim());
-  ok(await p.isVisible('#task-count-pill') && /^3 tasks/.test((await p.textContent('#task-count-pill')).trim()), 'pill counts shown tasks: ' + await p.textContent('#task-count-pill'));
+  ok(!(await p.isVisible('#task-count-pill')), 'Execute view with hidden groups: no count pill');
   await shot('hidden-groups');
 
   // Filters dialog: note + Save as view "Today"

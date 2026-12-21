@@ -8119,9 +8119,8 @@
         const realCount = filteredTasks.filter(t => !t.isFolder).length;
         countPill.textContent = `${realCount} ${realCount === 1 ? "task" : "tasks"}` + (listLeft > 0 ? ` · ${formatMinutes(listLeft)} left` : "");
         // Inside a drilled-down task the card already shows its counts, so only show this at the top level.
-        // In Execute the total mixes in future and undated work, so it's hidden there, unless a Due filter
-        // (e.g. a "Today" view) narrows it to dated work.
-        countPill.hidden = !!state.focusedTaskId || (viewMode(state.activeViewId) === "execute" && !dueFilterOn() && !groupsHiddenOn());
+        // In Execute the overall total is never shown (any view, filtered or not); Plan and Recent keep it.
+        countPill.hidden = !!state.focusedTaskId || viewMode(state.activeViewId) === "execute";
 
         const toggleAllBtn = document.getElementById("btn-expand-collapse-all");
         // Icon only: arrows pointing in = collapse all, pointing out = expand all.
