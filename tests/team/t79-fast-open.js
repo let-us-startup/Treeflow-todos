@@ -3,6 +3,8 @@ const { chromium } = require('playwright');
 const { ok, wait, until, local, gateText, twoPeople, done, URL } = require('./helpers');
 const rows = (p) => p.$$eval('#task-output .task-title-btn', e => e.map(x => x.textContent.trim()));
 
+// The checkbox opens the status sheet: pick Closed to tick, Open to untick.
+const pickToggle = async (pg) => { await pg.waitForTimeout(150); if (!(await pg.isVisible('#pick-backdrop.open'))) return; if (!/^Status/.test(await pg.textContent('#pick-backdrop .modal-title'))) return; const sel = await pg.$('#pick-backdrop .pick-item.sel .pick-name'); const cur = sel ? (await sel.textContent()).trim() : ''; await pg.tap(`#pick-backdrop .pick-item:has(.pick-name:text-is("${cur === 'Closed' ? 'Open' : 'Closed'}"))`); await pg.waitForTimeout(250); };
 (async () => {
   const browser = await chromium.launch();
   const { A, B } = await twoPeople(browser);
@@ -20,6 +22,7 @@ const rows = (p) => p.$$eval('#task-output .task-title-btn', e => e.map(x => x.t
   ok(r0.includes('Write brief') && r0.includes('Call printer'), 'last-seen tasks show right away: ' + r0.join(', '));
   // A change before the team has reconnected is undone, with a note
   await A.locator('#task-output .task-row', { has: A.locator('.task-title-btn', { hasText: 'Write brief' }) }).locator('.task-checkbox').tap();
+  await pickToggle(A);
   await wait(200);
   ok(!(await A.evaluate(() => window.TreeFlowApp.getState().tasks.find(t => t.title === 'Write brief').completed)), 'tick before reconnecting is undone');
   ok(/Still connecting/.test(await A.textContent('#toast')), 'and says why: ' + await A.textContent('#toast'));
@@ -28,6 +31,7 @@ const rows = (p) => p.$$eval('#task-output .task-title-btn', e => e.map(x => x.t
   console.log('   ready ' + (Date.now() - t0) + 'ms after team.js arrived');
   ok(!(await gateText(A)), 'still no loading screen');
   await A.locator('#task-output .task-row', { has: A.locator('.task-title-btn', { hasText: 'Write brief' }) }).locator('.task-checkbox').tap();
+  await pickToggle(A);
   ok(await until(() => B.evaluate(() => window.TreeFlowApp.getState().tasks.find(t => t.title === 'Write brief').completed)), 'after reconnecting, a tick syncs to the other device');
 
   // Signing out forgets it: the next open shows the sign-in screen

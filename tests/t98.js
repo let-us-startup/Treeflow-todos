@@ -1,5 +1,7 @@
 // Priority lane: a small toggle in its header shows or hides the priority tasks that are done.
 const { chromium, devices } = require('playwright');
+// The checkbox opens the status sheet: pick Closed to tick, Open to untick.
+const pickToggle = async (pg) => { await pg.waitForTimeout(150); if (!(await pg.isVisible('#pick-backdrop.open'))) return; if (!/^Status/.test(await pg.textContent('#pick-backdrop .modal-title'))) return; const sel = await pg.$('#pick-backdrop .pick-item.sel .pick-name'); const cur = sel ? (await sel.textContent()).trim() : ''; await pg.tap(`#pick-backdrop .pick-item:has(.pick-name:text-is("${cur === 'Closed' ? 'Open' : 'Closed'}"))`); await pg.waitForTimeout(250); };
 (async () => {
   const b = await chromium.launch();
   const p = await (await b.newContext({ ...devices['iPhone 13'] })).newPage();
@@ -35,6 +37,7 @@ const { chromium, devices } = require('playwright');
   await p.screenshot({ path: require('path').resolve(__dirname, '../screenshots/prio-done.png') });
   // unticking a done one puts it back in the lane at its place
   await p.tap('#prio-lane .prio-done-list .task-node:has-text("Done old") .task-checkbox >> nth=0'); await p.waitForTimeout(300);
+  await pickToggle(p);
   ok((await p.textContent('#prio-lane .count-pill')).trim() === '3', 'unticked one is back in the lane');
   await p.reload(); await p.waitForTimeout(300);
   ok(await p.isVisible('#prio-lane .prio-done-list'), 'setting kept after reload');

@@ -1,5 +1,7 @@
 // The show/hide-completed switch is always in the same place, even when a view has nothing done (dimmed, ✓ 0).
 const { chromium, devices } = require('playwright');
+// The checkbox opens the status sheet: pick Closed to tick, Open to untick.
+const pickToggle = async (pg) => { await pg.waitForTimeout(150); if (!(await pg.isVisible('#pick-backdrop.open'))) return; if (!/^Status/.test(await pg.textContent('#pick-backdrop .modal-title'))) return; const sel = await pg.$('#pick-backdrop .pick-item.sel .pick-name'); const cur = sel ? (await sel.textContent()).trim() : ''; await pg.tap(`#pick-backdrop .pick-item:has(.pick-name:text-is("${cur === 'Closed' ? 'Open' : 'Closed'}"))`); await pg.waitForTimeout(250); };
 (async () => {
   const b = await chromium.launch();
   const p = await (await b.newContext({ ...devices['iPhone 13'] })).newPage();
@@ -30,6 +32,7 @@ const { chromium, devices } = require('playwright');
   // tick the task: the switch counts it and works
   await p.tap('#top-modes [data-mode="plan"]'); await p.waitForTimeout(250);
   await p.tap('.task-node:has-text("Write spec") .task-checkbox >> nth=0'); await p.waitForTimeout(300);
+  await pickToggle(p);
   await p.evaluate(() => { const e = document.getElementById('time-snackbar'); e && e.classList.remove('show'); });
   ok((await p.textContent(btn)).includes('✓ 1') && !(await p.$eval(btn, e => e.classList.contains('empty'))), 'after ticking: ✓ 1, not dimmed');
   // inside a task with no done subtasks: still there on the card

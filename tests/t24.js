@@ -1,4 +1,6 @@
 const { chromium, devices } = require('playwright');
+// The checkbox opens the status sheet: pick Closed to tick, Open to untick.
+const pickToggle = async (pg) => { await pg.waitForTimeout(150); if (!(await pg.isVisible('#pick-backdrop.open'))) return; if (!/^Status/.test(await pg.textContent('#pick-backdrop .modal-title'))) return; const sel = await pg.$('#pick-backdrop .pick-item.sel .pick-name'); const cur = sel ? (await sel.textContent()).trim() : ''; await pg.tap(`#pick-backdrop .pick-item:has(.pick-name:text-is("${cur === 'Closed' ? 'Open' : 'Closed'}"))`); await pg.waitForTimeout(250); };
 (async () => {
   const b = await chromium.launch();
   const p = await (await b.newContext({ ...devices['iPhone 13'] })).newPage();
@@ -56,6 +58,7 @@ const { chromium, devices } = require('playwright');
   console.log('  restored and still unticked:', await p.evaluate(() => JSON.parse(localStorage.getItem('treeflow_state_v1')).tasks.find(t => t.title.startsWith('Pick up')).completed === false));
   // 7. plain tap on checkbox still ticks
   await p.tap('.task-row:has-text("Creator & Team") .task-checkbox'); await p.waitForTimeout(200);
+  await pickToggle(p);
   console.log('7 tap still ticks:', await p.evaluate(() => JSON.parse(localStorage.getItem('treeflow_state_v1')).tasks.find(t => t.title.startsWith('Creator')).completed));
   // 8. Focus view: swipe a priority task in the Priority group
   await p.tap('#mode-execute').then(() => p.tap('#views-bar >> text=By Time')); await p.waitForTimeout(150);

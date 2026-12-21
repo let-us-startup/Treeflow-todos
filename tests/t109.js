@@ -1,5 +1,7 @@
 // Plan hides completed tasks at every level by default; each parent card has a 👁 ✓N icon to show its done subtasks.
 const { chromium, devices } = require('playwright');
+// The checkbox opens the status sheet: pick Closed to tick, Open to untick.
+const pickToggle = async (pg) => { await pg.waitForTimeout(150); if (!(await pg.isVisible('#pick-backdrop.open'))) return; if (!/^Status/.test(await pg.textContent('#pick-backdrop .modal-title'))) return; const sel = await pg.$('#pick-backdrop .pick-item.sel .pick-name'); const cur = sel ? (await sel.textContent()).trim() : ''; await pg.tap(`#pick-backdrop .pick-item:has(.pick-name:text-is("${cur === 'Closed' ? 'Open' : 'Closed'}"))`); await pg.waitForTimeout(250); };
 (async () => {
   const b = await chromium.launch();
   const p = await (await b.newContext({ ...devices['iPhone 13'] })).newPage();
@@ -55,6 +57,7 @@ const { chromium, devices } = require('playwright');
   ok(!t.includes('Old release') && !t.includes('Old project') && !t.includes('Set up Stripe keys'), 'top switch hides everything again (incl. Mobile App\'s)');
   // ticking a subtask hides it and bumps the count
   await p.tap('#task-output .task-node:has(> .swipe-wrap .task-title-btn:text-is("Fix checkout bug")) .task-checkbox >> nth=0'); await p.waitForTimeout(400);
+  await pickToggle(p);
   await p.evaluate(() => { const e = document.getElementById('time-snackbar'); e && e.classList.remove('show'); });
   await p.waitForTimeout(1500);
   t = await titles();

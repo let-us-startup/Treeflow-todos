@@ -1,6 +1,8 @@
 // Subtasks first: when subtasks have estimates, their sum is used and the parent's own number is just a guess.
 const { chromium, devices } = require('playwright');
 const path = require('path');
+// The checkbox opens the status sheet: pick Closed to tick, Open to untick.
+const pickToggle = async (pg) => { await pg.waitForTimeout(150); if (!(await pg.isVisible('#pick-backdrop.open'))) return; if (!/^Status/.test(await pg.textContent('#pick-backdrop .modal-title'))) return; const sel = await pg.$('#pick-backdrop .pick-item.sel .pick-name'); const cur = sel ? (await sel.textContent()).trim() : ''; await pg.tap(`#pick-backdrop .pick-item:has(.pick-name:text-is("${cur === 'Closed' ? 'Open' : 'Closed'}"))`); await pg.waitForTimeout(250); };
 (async () => {
   const b = await chromium.launch(); const ctx = await b.newContext({ ...devices['iPhone 13'], deviceScaleFactor: 2 }); const p = await ctx.newPage();
   const errs = []; p.on('pageerror', e => errs.push(e.message));
@@ -22,6 +24,7 @@ const path = require('path');
   ok(/2h/.test(c) && !/guess/.test(c), 'Logo (no estimated subtasks) uses its own 2h: ' + c);
   ok(/6h left/.test(await p.textContent('#task-count-pill')), 'list total 6h (4h + 2h): ' + await p.textContent('#task-count-pill'));
   await p.tap('#task-output .task-row:has(.task-title-btn:text-is("Refunds")) .task-checkbox'); await p.waitForTimeout(200);
+  await pickToggle(p);
   c = await chips('Payments');
   ok(/≈ 1h left of 4h/.test(c), 'after Refunds is done: ' + c);
   ok(/3h left/.test(await p.textContent('#task-count-pill')), 'list total 3h: ' + await p.textContent('#task-count-pill'));

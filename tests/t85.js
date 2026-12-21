@@ -1,5 +1,7 @@
 // Repeating tasks: pick weekdays in the sheet; ticking one off moves it to its next day.
 const { chromium, devices } = require('playwright');
+// The checkbox opens the status sheet: pick Closed to tick, Open to untick.
+const pickToggle = async (pg) => { await pg.waitForTimeout(150); if (!(await pg.isVisible('#pick-backdrop.open'))) return; if (!/^Status/.test(await pg.textContent('#pick-backdrop .modal-title'))) return; const sel = await pg.$('#pick-backdrop .pick-item.sel .pick-name'); const cur = sel ? (await sel.textContent()).trim() : ''; await pg.tap(`#pick-backdrop .pick-item:has(.pick-name:text-is("${cur === 'Closed' ? 'Open' : 'Closed'}"))`); await pg.waitForTimeout(250); };
 (async () => {
   const b = await chromium.launch();
   const p = await (await b.newContext({ ...devices['iPhone 13'] })).newPage();
@@ -25,6 +27,7 @@ const { chromium, devices } = require('playwright');
   await p.evaluate((id) => { const s = window.TreeFlowApp.getState(); s.tasks.push({ id: 'sub1', title: 'Stretch', parentId: id, completed: true, tagIds: [], createdAt: 1, updatedAt: 1 }); localStorage.setItem('treeflow_state_v1', JSON.stringify(s)); }, t.id);
   await p.reload(); await p.waitForTimeout(300);
   await p.tap('.task-node:has-text("Gym") .task-checkbox >> nth=0'); await p.waitForTimeout(300);
+  await pickToggle(p);
   t = await get('Gym');
   ok(!(await get('Stretch')).completed, 'its subtasks open again');
   ok(!t.completed && t.dueDate === '2026-12-18', 'ticked off: still open, next due Fri ' + t.dueDate);
@@ -33,7 +36,9 @@ const { chromium, devices } = require('playwright');
   t = await get('Gym');
   ok(t.dueDate === '2026-12-16' && !t.repeatCount && (await get('Stretch')).completed, 'Undo puts it back');
   await p.tap('.task-node:has-text("Gym") \.task-checkbox >> nth=0'); await p.waitForTimeout(300);
+  await pickToggle(p);
   await p.tap('.task-node:has-text("Gym") \.task-checkbox >> nth=0'); await p.waitForTimeout(300);
+  await p.tap('#pick-backdrop .pick-item:has(.pick-name:text-is("Closed"))'); await p.waitForTimeout(300);
   t = await get('Gym');
   ok(t.dueDate === '2026-12-21' && t.repeatCount === 2, 'twice: Fri then Mon ' + t.dueDate);
   // Done today chip: tap, then confirm -> not done, due goes back
@@ -61,7 +66,9 @@ const { chromium, devices } = require('playwright');
   ok((await get('Gym')).dueDate === '2026-12-16', 'saving keeps the restored due date');
   await p.evaluate(() => window.TreeFlowApp && document.getElementById('btn-focus-back').click()); await p.waitForTimeout(200);
   await p.tap('.task-node:has-text("Gym") .task-checkbox >> nth=0'); await p.waitForTimeout(300);
+  await pickToggle(p);
   await p.tap('.task-node:has-text("Gym") .task-checkbox >> nth=0'); await p.waitForTimeout(300);
+  await p.tap('#pick-backdrop .pick-item:has(.pick-name:text-is("Closed"))'); await p.waitForTimeout(300);
   // Edit: Weekends preset, then stop repeating
   const edit = async () => { await p.tap('.task-node:has-text("Gym") [title="Edit task"]'); await p.waitForTimeout(300); };
   await edit();
@@ -74,6 +81,7 @@ const { chromium, devices } = require('playwright');
   t = await get('Gym');
   ok(!t.repeatDays, 'stop repeating');
   await p.tap('.task-node:has-text("Gym") \.task-checkbox >> nth=0'); await p.waitForTimeout(300);
+  await pickToggle(p);
   ok((await get('Gym')).completed, 'then ticking it off just completes it');
   ok(!errs.length, 'no errors ' + errs.join(';'));
   await b.close(); process.exit(fails ? 1 : 0);

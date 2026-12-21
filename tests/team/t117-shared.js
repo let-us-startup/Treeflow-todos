@@ -3,6 +3,8 @@ const { chromium } = require('playwright');
 const { ok, wait, until, local, uidOf, shot, twoPeople, done } = require('./helpers');
 const row = (title) => `#task-output .task-row:has(.task-title-btn:text-is("${title}"))`;
 const task = (p, id) => p.evaluate((id) => window.TreeFlowApp.getState().tasks.find(x => x.id === id), id);
+// The checkbox opens the status sheet: pick Closed to tick, Open to untick.
+const pickToggle = async (pg) => { await pg.waitForTimeout(150); if (!(await pg.isVisible('#pick-backdrop.open'))) return; if (!/^Status/.test(await pg.textContent('#pick-backdrop .modal-title'))) return; const sel = await pg.$('#pick-backdrop .pick-item.sel .pick-name'); const cur = sel ? (await sel.textContent()).trim() : ''; await pg.tap(`#pick-backdrop .pick-item:has(.pick-name:text-is("${cur === 'Closed' ? 'Open' : 'Closed'}"))`); await pg.waitForTimeout(250); };
 (async () => {
   const browser = await chromium.launch();
   const { A, B } = await twoPeople(browser);
@@ -32,6 +34,7 @@ const task = (p, id) => p.evaluate((id) => window.TreeFlowApp.getState().tasks.f
 
   // 2. Dev ticks it: done for Dev only
   await B.tap(`${row('Submit timesheet')} .task-checkbox`); await wait(300);
+  await pickToggle(B);
   t = await task(B, 'T');
   ok(t.doneBy && t.doneBy[ub] && !t.completed, 'dev: done for dev, task still open overall');
   ok(!(await B.isVisible(row('Submit timesheet'))), "dev: it leaves the dev's list");
@@ -50,21 +53,25 @@ const task = (p, id) => p.evaluate((id) => window.TreeFlowApp.getState().tasks.f
 
   // 4. Owner ticks it too: now done for everyone
   await A.tap(`${row('Submit timesheet')} .task-checkbox`); await wait(300);
+  await pickToggle(A);
   t = await task(A, 'T');
   ok(t.completed && t.doneBy[ua] && t.doneBy[ub], 'both ticked → completed');
 
   // 5. Subtasks follow the parent's people; ticking the parent ticks your part of them
   await B.tap(`${row('Training')} .task-checkbox`); await wait(300);
+  await pickToggle(B);
   const p1 = await task(B, 'P1');
   ok(p1.doneBy && p1.doneBy[ub] && !p1.completed, "dev ticks Training: dev's part of Watch video done, owner's not");
 
   // 6. Repeating: each person does each round; it moves on when both have
   await B.tap(`${row('Stand-up notes')} .task-checkbox`); await wait(300);
+  await pickToggle(B);
   let r = await task(B, 'R');
   ok(r.dueDate === today && r.doneLog.length === 1 && r.doneLog[0].by === ub, 'dev did today: logged for dev, still due today');
   await until(async () => ((await task(A, 'R')).doneLog || []).length === 1);
   ok(await A.isVisible(row('Stand-up notes')), 'owner still sees it today');
   await A.tap(`${row('Stand-up notes')} .task-checkbox`); await wait(300);
+  await pickToggle(A);
   r = await task(A, 'R');
   ok(r.dueDate > today && r.doneLog.length === 2 && !r.doneBy, 'owner did it too: next round');
 

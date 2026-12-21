@@ -7,6 +7,8 @@ const rowSel = (title) => `#task-output .task-row:has(.task-title-btn:text-is("$
 const visible = (p) => p.$$eval('#task-output .task-title-btn', els => els.map(e => e.textContent.trim()));
 const menu = async (p, item) => { await p.click('#btn-more'); await wait(150); await p.click(`#team-menu-items [data-team="${item}"]`); await wait(250); };
 
+// The checkbox opens the status sheet: pick Closed to tick, Open to untick.
+const pickToggle = async (pg) => { await pg.waitForTimeout(150); if (!(await pg.isVisible('#pick-backdrop.open'))) return; if (!/^Status/.test(await pg.textContent('#pick-backdrop .modal-title'))) return; const sel = await pg.$('#pick-backdrop .pick-item.sel .pick-name'); const cur = sel ? (await sel.textContent()).trim() : ''; await pg.tap(`#pick-backdrop .pick-item:has(.pick-name:text-is("${cur === 'Closed' ? 'Open' : 'Closed'}"))`); await pg.waitForTimeout(250); };
 (async () => {
   const browser = await chromium.launch();
   const { A, B } = await twoPeople(browser);
@@ -54,13 +56,16 @@ const menu = async (p, item) => { await p.click('#btn-more'); await wait(150); a
   // 2. Finishing a task records who and when
   await local(B, "st.tasks.find(t => t.id === 'S1').spentMs = 90 * 60000;");
   await B.click(rowSel('Stripe keys') + ' .task-checkbox'); await wait(300);
+  await pickToggle(B);
   ok(await until(async () => { const t = await task(A, 'Stripe keys'); return t.completed && t.completedBy === ub && t.completedAt > Date.now() - 120000; }), 'completion stamped with who and when');
   // Plan hides completed tasks now: show them with the top switch, then un-tick
   await B.click('#btn-done-toggle'); await wait(300);
   await B.click(rowSel('Stripe keys') + ' .task-checkbox').catch(() => {}); await wait(300);
+  await pickToggle(B);
   const un = await task(B, 'Stripe keys');
   ok(!un.completed && !un.completedAt && !un.completedBy, 'un-ticking clears the stamp');
   await B.click(rowSel('Stripe keys') + ' .task-checkbox').catch(async () => { await local(B, "const t = st.tasks.find(t => t.id === 'S1'); t.completed = true;"); }); await wait(300);
+  await pickToggle(B);
   await until(async () => (await task(A, 'Stripe keys')).completed);
 
   // 3. Reports

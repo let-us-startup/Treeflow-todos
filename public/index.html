@@ -5785,11 +5785,20 @@
         if (!task || task.isFolder) return;
         const who = uid === undefined ? viewUid() : uid;
         const own = ownStatusFor(task, who);
-        if (statusOf(task, who) === id) return;
+        // Closed again on a repeating task done today: do its next round too (like ticking it again)
+        const again = id === "closed" && !own && repeatDaysOf(task).length && !task.completed;
+        if (statusOf(task, who) === id && !again) return;
         const now = Date.now();
         const stamp = () => { const t = state.tasks.find(x => x.id === task.id) || task; t.statusLast = teamOn() ? { at: now, id, by: myUid() } : { at: now, id }; };
         if (id === "closed") {
-          if (own) { tickPerson(task, who, true); stamp(); saveState(); renderAll(); return; }
+          if (own) {
+            const people = effectivePeople(task), rep = repeatDaysOf(task).length > 0;
+            tickPerson(task, who, true); stamp(); saveState(); renderAll();
+            const t = state.tasks.find(x => x.id === task.id) || task;
+            const n = people.filter(u => isDoneNow(t, u)).length;
+            if (!rep || n < people.length) showToast(`Done for ${who === myUid() ? "you" : firstName(memberOf(who) || {})} · ${n} of ${people.length} done`);
+            return;
+          }
           stamp();
           toggleTaskCompleted(task.id);
           return;
@@ -5839,7 +5848,7 @@
         openPickList({
           title: m ? `${firstName(m)}'s status` : short ? `Status · ${short}` : "Status",
           items: statusList().map(s => ({
-            html: `${statusDot(s)}<span class="pick-main"><span class="pick-name">${escapeHtml(s.name)}</span>${s.id === "closed" ? `<span class="pick-sub">Done</span>` : ""}</span>`,
+            html: `${statusDot(s)}<span class="pick-main"><span class="pick-name">${escapeHtml(s.name)}</span>${s.id === "closed" ? `<span class="pick-sub">${cur === "closed" && !onPick && repeatDaysOf(task).length && !(teamOn() && isShared(task)) ? "Done today · tap to do the next round too" : "Done"}</span>` : ""}</span>`,
             selected: s.id === cur,
             onClick: () => { if (onPick) onPick(s.id); else setStatus(task, s.id, uid); }
           })),
@@ -6359,7 +6368,7 @@
         const fHist = rootContainer.querySelector(".focused-root-history");
         if (fHist) wireRepeatHistory(fHist, focusedTask.id);
         const fCheck = document.getElementById("focused-root-check");
-        if (fCheck) fCheck.addEventListener("click", () => toggleTaskCompleted(focusedTask.id));
+        if (fCheck) fCheck.addEventListener("click", () => openStatusFor(focusedTask));
         document.getElementById("focused-root-edit-btn").addEventListener("click", () => openTaskModal({ editTaskId: focusedTask.id }));
       }
 
@@ -6413,9 +6422,10 @@
           checkbox.className = `task-checkbox ${ticked ? "checked" : ""}`;
           checkbox.setAttribute("aria-label", ticked ? "Mark incomplete" : "Mark complete");
           checkbox.textContent = ticked ? "✓" : "";
+          // The checkbox opens the status sheet (Closed = done)
           checkbox.addEventListener("click", (e) => {
             e.stopPropagation();
-            toggleTaskCompleted(task.id);
+            openStatusFor(task);
           });
         }
 

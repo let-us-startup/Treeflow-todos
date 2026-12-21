@@ -1,4 +1,6 @@
 const { chromium, devices } = require('playwright');
+// The checkbox opens the status sheet: pick Closed to tick, Open to untick.
+const pickToggle = async (pg) => { await pg.waitForTimeout(150); if (!(await pg.isVisible('#pick-backdrop.open'))) return; if (!/^Status/.test(await pg.textContent('#pick-backdrop .modal-title'))) return; const sel = await pg.$('#pick-backdrop .pick-item.sel .pick-name'); const cur = sel ? (await sel.textContent()).trim() : ''; await pg.tap(`#pick-backdrop .pick-item:has(.pick-name:text-is("${cur === 'Closed' ? 'Open' : 'Closed'}"))`); await pg.waitForTimeout(250); };
 (async () => {
   const b = await chromium.launch();
   const p = await (await b.newContext({ ...devices['iPhone 13'] })).newPage();
@@ -41,6 +43,7 @@ const { chromium, devices } = require('playwright');
   console.log('8 removed:', await lane()); await p.click('.toast-undo'); console.log('  undo:', await lane());
   // complete #1 -> next becomes Do now
   await p.click('#prio-lane .task-row >> nth=0 >> .task-checkbox'); await p.waitForTimeout(200);
+  await pickToggle(p);
   console.log('9 after finishing #1:', await lane());
   // badge jump from a time group (expand 2h+ group)
   const gid = await p.evaluate(() => { const secs=[...document.querySelectorAll('#task-output > .group-section')]; return secs.findIndex(sec => sec.querySelector('.prio-badge.mini-badge-link')); });

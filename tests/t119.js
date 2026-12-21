@@ -44,13 +44,17 @@ const { chromium, devices } = require('playwright');
   await p.evaluate(() => { const s = window.TreeFlowApp.getState(); s.showCompleted = true; s.showHiddenParents = true; localStorage.setItem('treeflow_state_v1', JSON.stringify(s)); });
   await p.reload(); await p.waitForTimeout(300);
   console.log('row visible after Closed:', await p.isVisible(`${row('Write spec')} .task-checkbox >> nth=0`));
-  await p.tap(`${row('Write spec')} .task-checkbox >> nth=0`, { timeout: 3000 }).catch(e => console.log('tap failed', e.message.split('\n')[0]));
-  await p.waitForTimeout(250);
+  await p.tap(`${row('Write spec')} .task-checkbox >> nth=0`); await p.waitForTimeout(250);
+  ok(/^Status/.test(await p.textContent('#pick-backdrop .modal-title')) && await p.isVisible('#pick-backdrop .pick-item.sel:has-text("Closed")'), 'checkbox opens the status sheet (Closed ticked)');
+  await shot('status-from-checkbox');
+  await p.tap('#pick-backdrop .pick-item:has-text("In review")'); await p.waitForTimeout(250);
   const a = await task('a');
-  ok(a.completed === false && a.status === 'review', 'unticking goes back to In review');
+  ok(a.completed === false && a.status === 'review', 'picking In review unticks it');
   // Ticking the checkbox counts as Closed
   await p.tap(`${row('Ship login')} .task-checkbox >> nth=0`); await p.waitForTimeout(250);
-  ok(await p.evaluate(() => { const t = window.TreeFlowApp.getState().tasks.find(x => x.id === 'b'); return t.completed; }), 'checkbox ticks (status Closed)');
+  ok(await p.isVisible('#pick-backdrop .pick-item.sel:has-text("Open")'), 'open task: sheet shows Open');
+  await p.tap('#pick-backdrop .pick-item:has-text("Closed")'); await p.waitForTimeout(250);
+  ok(await p.evaluate(() => { const t = window.TreeFlowApp.getState().tasks.find(x => x.id === 'b'); return t.completed; }), 'checkbox → Closed ticks it');
 
   // Subtask has its own status
   await p.evaluate(() => { const s = window.TreeFlowApp.getState(); const a1 = s.tasks.find(t => t.id === 'a1'); a1.status = 'planning'; a1.completed = false; s.tasks.find(t => t.id === 'c').status = 'discuss'; localStorage.setItem('treeflow_state_v1', JSON.stringify(s)); });
