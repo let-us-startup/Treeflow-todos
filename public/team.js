@@ -565,7 +565,7 @@ class Team {
         if (showNow) APP.showViewFields(b);
       });
       st.views = APP.orderViews(builtins.concat(custom.map(v => ({ ...v }))));
-      if (!st.views.some(v => v.id === st.activeViewId)) st.activeViewId = "view-all";
+      if (!st.views.some(v => v.id === st.activeViewId) && !(st.activeViewId === "view-tree" && st.focusedTaskId)) st.activeViewId = "view-all";
       if (!st.views.some(v => v.id === st.lastExecuteViewId)) st.lastExecuteViewId = "view-timeline";
     });
   }

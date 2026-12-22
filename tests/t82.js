@@ -13,7 +13,7 @@ const { chromium, devices } = require('playwright');
     // open a task, then a subtask inside it
     await p.tap('#task-output .task-title-btn >> text=Launch TreeFlow v1 Release'); await p.waitForTimeout(250);
     await p.tap('#task-output .task-title-btn >> text=Verify backup JSON round-trip'); await p.waitForTimeout(250);
-    ok((await S()).focus && (await S()).view === view, `${mode}: two levels into a task`);
+    ok((await S()).focus && (await S()).view === (mode === 'execute' ? 'view-tree' : view), `${mode}: two levels into a task` + (mode === 'execute' ? ' (on Tree)' : ''));
     await p.evaluate(() => window.scrollTo(0, 400));
     await p.tap('#mode-' + mode); await p.waitForTimeout(700);
     const s = await S();

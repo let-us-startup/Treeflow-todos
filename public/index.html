@@ -3315,6 +3315,16 @@
       const PLAN_VIEW_ID = "view-all", RECENT_VIEW_ID = "view-recent", BY_TIME_VIEW_ID = "view-priority-time", EXECUTE_DEFAULT_ID = "view-timeline";
       // In team mode the built-in sub views (Timeline, By Time, Deadlines) are team views: the owner's Save
       // changes them for everyone. Plan and Recent stay on each device.
+      // Inside a task (from Execute) the list starts as a plain subtask tree: the "Tree" chip. It's never
+      // stored with the views; on the way back out, the view you were on before comes back.
+      const TREE_VIEW_ID = "view-tree";
+      function treeViewObj() {
+        return { id: TREE_VIEW_ID, name: "Tree", builtin: true, groupByPrimary: "none", groupBySecondary: "none", sortBy: "manual",
+          showCompleted: state.showCompleted, includeSubtasks: true, flatView: false, selectedTagIds: [], dueFilter: [], hiddenGroups: [], showTotal: false };
+      }
+      function activeViewObj() {
+        return state.activeViewId === TREE_VIEW_ID ? treeViewObj() : state.views.find(v => v.id === state.activeViewId);
+      }
       function isSharedBuiltin(v) { return !!(v && v.builtin && v.id !== PLAN_VIEW_ID && v.id !== RECENT_VIEW_ID); }
       function isTeamView(v) { return !!(teamOn() && v && (v.builtin ? isSharedBuiltin(v) : v.scope === "team")); }
       function orderViews(list) {
@@ -3583,7 +3593,7 @@
             merged.keepDoneParentsV1 = true;
             try { localStorage.setItem(STORAGE_KEY, JSON.stringify(merged)); } catch (_) {}
           }
-          if (!merged.views.some(v => v.id === merged.activeViewId)) {
+          if (!merged.views.some(v => v.id === merged.activeViewId) && !(merged.activeViewId === TREE_VIEW_ID && merged.focusedTaskId)) {
             merged.activeViewId = merged.views[0].id;
           }
           if (merged.focusedTaskId && !merged.tasks.some(t => t.id === merged.focusedTaskId)) {
@@ -5409,8 +5419,15 @@
       }
 
       function applyView(view) {
+        loadViewFields(view);
+        saveState();
+        syncDrawerInputs();
+        renderAll();
+      }
+      // A view's settings onto the screen (no save, no redraw)
+      function loadViewFields(view) {
         state.activeViewId = view.id;
-        if (viewMode(view.id) === "execute") state.lastExecuteViewId = view.id;
+        if (viewMode(view.id) === "execute" && view.id !== TREE_VIEW_ID) state.lastExecuteViewId = view.id;
         state.groupByPrimary = view.groupByPrimary || "none";
         state.groupBySecondary = view.groupBySecondary || "none";
         state.sortBy = view.sortBy || "manual";
@@ -5427,9 +5444,37 @@
         state.showTotal = Boolean(view.showTotal);
         state.groupExpansionInitialized = false;
         state.collapsedGroupKeys = {};
-        saveState();
-        syncDrawerInputs();
-        renderAll();
+      }
+      // Entering a task in Execute: start on Tree, keeping a snapshot of the screen you came from.
+      // Back at the top level: that snapshot comes back exactly (unsaved filter changes included).
+      const OUTER_KEYS = ["activeViewId", "groupByPrimary", "groupBySecondary", "sortBy", "showCompleted", "includeSubtasks", "flatView",
+        "showPriorityLane", "prioShowAll", "showHiddenParents", "selectedTagIds", "statusFilter", "dueFilter", "hiddenGroups", "showTotal",
+        "groupExpansionInitialized", "collapsedGroupKeys"];
+      function syncTaskTreeView() {
+        let changed = false;
+        if (state.focusedTaskId) {
+          if (viewMode(state.activeViewId) === "execute" && state.treeForTaskId !== state.focusedTaskId) {
+            if (!state.outerSnap && state.activeViewId !== TREE_VIEW_ID) {
+              state.outerSnap = JSON.parse(JSON.stringify(Object.fromEntries(OUTER_KEYS.map(k => [k, state[k]]))));
+            }
+            loadViewFields(treeViewObj());
+            state.treeForTaskId = state.focusedTaskId;
+            changed = true;
+          }
+        } else if (state.treeForTaskId || state.outerSnap || state.activeViewId === TREE_VIEW_ID) {
+          const snap = state.outerSnap;
+          if (viewMode(state.activeViewId) === "execute") {
+            if (snap && state.views.some(v => v.id === snap.activeViewId)) Object.assign(state, snap);
+            else if (state.activeViewId === TREE_VIEW_ID) {
+              loadViewFields(state.views.find(v => v.id === state.lastExecuteViewId && viewMode(v.id) === "execute")
+                || state.views.find(v => v.id === EXECUTE_DEFAULT_ID) || state.views[0]);
+            }
+          }
+          state.treeForTaskId = null;
+          delete state.outerSnap;
+          changed = true;
+        }
+        if (changed) saveState();
       }
 
       function renderViewsBar() {
@@ -5446,6 +5491,16 @@
         const bar = document.getElementById("views-bar");
         bar.innerHTML = "";
         const execViews = orderedExecuteViews();
+        if (state.focusedTaskId && mode === "execute") {
+          const tree = document.createElement("button");
+          tree.type = "button";
+          tree.className = `view-chip ${state.activeViewId === TREE_VIEW_ID ? "active" : ""}`;
+          tree.textContent = "Tree";
+          tree.title = "This task's subtasks as a tree";
+          tree.dataset.viewId = TREE_VIEW_ID;
+          tree.addEventListener("click", () => applyView(treeViewObj()));
+          bar.appendChild(tree);
+        }
         execViews.forEach(view => {
           const btn = document.createElement("button");
           btn.type = "button";
@@ -5606,6 +5661,7 @@
         else target = state.views.find(v => v.id === state.lastExecuteViewId && viewMode(v.id) === "execute")
           || state.views.find(v => v.id === EXECUTE_DEFAULT_ID)
           || state.views.find(v => viewMode(v.id) === "execute");
+        if (mode === "execute" && state.activeViewId === TREE_VIEW_ID) target = null;
         if (target && target.id !== state.activeViewId) { applyView(target); return; }
         // Tapping the view you're already on: back to its top level (out of any opened task), and to the top of the list.
         if (state.focusedTaskId) navigateBreadcrumbTo(null);
@@ -5713,6 +5769,7 @@
         upd.textContent = team ? "Save for team" : "Save";
         upd.title = changed ? "" : "Nothing changed yet";
         const name = v ? `“${escapeHtml(v.name)}”` : "this view";
+        if (state.activeViewId === TREE_VIEW_ID) { note.innerHTML = `<b>Tree</b> · this task's subtasks. Changes here last until you leave the task; <b>Save as view</b> makes a new one.`; return; }
         note.innerHTML = team
           ? (canUpd ? `<b>Team view</b> · changes are just for you until you tap <b>Save for team</b>.`
                     : `<b>Team view</b> · changes here are just for you. Only the owner can save it.`)
@@ -5764,7 +5821,7 @@
         document.getElementById("chk-hide-done-parents").checked = Boolean(state.hideDoneParents);
         document.getElementById("chk-prompt-time").checked = Boolean(state.promptTimeTag);
 
-        const activeView = state.views.find(v => v.id === state.activeViewId) || state.views[0];
+        const activeView = activeViewObj() || state.views[0];
         const hasNonDefaultFilter =
           state.selectedTagIds.length > 0 ||
           statusFilterOn() ||
@@ -6528,7 +6585,7 @@
         const allBtn = document.createElement("button");
         allBtn.type = "button";
         allBtn.className = "crumb-btn";
-        const crumbView = state.views.find(v => v.id === state.activeViewId);
+        const crumbView = activeViewObj();
         allBtn.textContent = !crumbView ? "Plan" : viewMode(crumbView.id) === "execute" ? "Execute" : crumbView.name;
         allBtn.title = "Back to the top level";
         allBtn.addEventListener("click", () => navigateBreadcrumbTo(null));
@@ -8116,7 +8173,7 @@
       function renderTaskOutput() {
         estimateCache = null;
         currentPrioPositions = getPriorityPositions();
-        const activeView = state.views.find(v => v.id === state.activeViewId) || state.views[0];
+        const activeView = activeViewObj() || state.views[0];
         const headingEl = document.getElementById("active-view-heading");
         // The switch and sub-view chips already show where you are, so the heading is for screen readers.
         headingEl.textContent = !activeView ? "Plan" : viewMode(activeView.id) === "execute" ? `Execute: ${activeView.name}` : activeView.name;
@@ -9930,7 +9987,7 @@
           drawerOpen: false,
           viewsOrderV2: true
         });
-        if (!next.views.some(v => v.id === next.activeViewId)) next.activeViewId = next.views[0].id;
+        if (!next.views.some(v => v.id === next.activeViewId) && next.activeViewId !== TREE_VIEW_ID) next.activeViewId = next.views[0].id;
         if (next.focusedTaskId && !next.tasks.some(t => t.id === next.focusedTaskId)) { next.focusedTaskId = null; next.focusHistory = []; }
         state = next;
         saveState();
@@ -10433,6 +10490,7 @@
       }
 
       function renderAll() {
+        syncTaskTreeView();
         estimateCache = null;
         assigneeMemo = null;
         renderPersonChip();
