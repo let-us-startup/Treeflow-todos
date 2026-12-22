@@ -52,10 +52,10 @@ const { chromium, devices } = require('playwright');
   await p.tap('#fab-add-task'); await p.waitForTimeout(250);
   ok(await where() === 'Mobile', 'done tasks are skipped: ' + await where());
   await closeSheet();
-  // Execute views keep their own default
+  // Execute works the same as Plan
   await p.tap('#top-modes [data-mode="execute"]'); await p.waitForTimeout(250);
   await p.tap('#fab-add-task'); await p.waitForTimeout(250);
-  ok(await where() === 'Top level', 'Execute: Top level as before');
+  ok(await where() === 'Mobile', 'Execute: same as Plan: ' + await where());
   await closeSheet();
   ok(!errs.length, 'no errors ' + errs.join(';'));
   await b.close(); process.exit(fails ? 1 : 0);

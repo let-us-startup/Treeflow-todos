@@ -8667,8 +8667,8 @@
           saveBtn.textContent = "Save";
         } else {
           let initialParent = defaultParentId !== null ? defaultParentId : state.focusedTaskId;
-          // Plan, top level: start in the task you last opened or added a task into
-          if (!initialParent && defaultParentId === null && !state.focusedTaskId && !preset && viewMode(state.activeViewId) === "plan") {
+          // At the top level (any mode, any "+"): start in the task you last opened or added a task into
+          if (!initialParent && defaultParentId === null && !state.focusedTaskId) {
             const last = recentPlaces()[0];
             if (last && last !== "__root") initialParent = last;
           }
