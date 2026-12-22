@@ -62,8 +62,10 @@ const { chromium, devices } = require('playwright');
   await p.tap('#sub-list .sub-row >> nth=0 >> [data-act="more"]'); await p.waitForTimeout(150);
   await p.keyboard.press('Escape'); await p.waitForTimeout(250);
   ok(await p.evaluate(() => window.TreeFlowApp.getState().tasks.length) === n0, 'closing the sheet creates nothing');
-  // Next new task starts clean (not stuck in subtask mode)
+  // Next new task: the draft comes back on the parent's sheet (not stuck in subtask mode); Discard starts clean
   await p.tap('#fab-add-task'); await p.waitForTimeout(250);
+  ok(await p.isVisible('#draft-note') && await p.isHidden('#sub-draft-bar') && await p.inputValue('#task-title-input') === 'Throwaway', 'draft back on the parent sheet');
+  await p.tap('#btn-draft-discard'); await p.waitForTimeout(300);
   ok(await p.isHidden('#sub-draft-bar') && (await p.textContent('#btn-save-task')).trim() === 'Create Task' && await p.inputValue('#task-title-input') === '', 'next sheet starts clean');
   await p.keyboard.press('Escape'); await p.waitForTimeout(250);
   // Edit sheet: new subtask rows get details too
