@@ -5079,12 +5079,12 @@
             const t = tagMap.get(tid);
             return t && t.name.toLowerCase().includes(q);
           });
-          const sid = task.isFolder ? "open" : statusOf(task);
+          const sid = task.isFolder ? "open" : shownStatus(task);
           const statusMatch = sid !== "open" && statusById(sid).name.toLowerCase().includes(q);
           if (!titleMatch && !descMatch && !tagMatch && !statusMatch) return false;
         }
 
-        if (statusFilterOn() && (task.isFolder || !state.statusFilter.includes(statusOf(task)))) return false;
+        if (statusFilterOn() && (task.isFolder || !state.statusFilter.includes(shownStatus(task)))) return false;
         if (dueFilterOn() && (task.isFolder || !dueFilterMatch(task))) return false;
         if (groupsHiddenOn() && getGroupBuckets(task, state.groupByPrimary, tagMap).every(b => isGroupHidden(b.key))) return false;
 
@@ -5381,7 +5381,7 @@
         }
 
         if (groupSpec === "status") {
-          const l = statusList(), st = statusById(task.isFolder ? (task.completed ? "closed" : "open") : statusOf(task));
+          const l = statusList(), st = statusById(task.isFolder ? (task.completed ? "closed" : "open") : shownStatus(task));
           return { key: "status::" + st.id, label: st.name, color: st.color, order: l.findIndex(x => x.id === st.id) + 1 };
         }
 
@@ -6169,7 +6169,7 @@
       }
       // Finished work that a list must still show: you're looking at that very status (filter or Group by Status)
       function doneStatusAsked(task) {
-        const id = statusOf(task);
+        const id = shownStatus(task);
         if (id === "closed" || !isDoneStatus(id)) return false;
         return (statusFilterOn() && state.statusFilter.includes(id)) || state.groupByPrimary === "status" || state.groupBySecondary === "status";
       }
@@ -6254,16 +6254,18 @@
         if (enters && !wasDone) showToastUndo(`${statusById(id).name} · counts as done`, () => setStatus(t, prev, who));
       }
       function statusDot(s) { return `<span class="status-dot" style="background:${escapeHtml(s.color)}"></span>`; }
+      // The status a card shows, and so the one lists group, filter and search by: yours (or the person's you
+      // filtered to). On a shared task that person isn't on: the furthest-along status anyone has.
+      function shownStatus(task) {
+        const id = statusOf(task);
+        if (id === "closed" || !(teamOn() && isShared(task)) || effectivePeople(task).includes(viewUid())) return id;
+        const order = statusList().map(s => s.id);
+        const ids = effectivePeople(task).map(u => statusOf(task, u)).filter(x => x !== "open" && x !== "closed");
+        return ids.sort((a, b) => order.indexOf(b) - order.indexOf(a))[0] || "open";
+      }
       function statusChipHtml(task) {
         if (task.isFolder) return "";
-        const me = myUid(), shared = teamOn() && isShared(task);
-        // Someone else's view of a shared task: show the furthest-along status anyone has (if any)
-        let id = statusOf(task);
-        if (shared && !effectivePeople(task).includes(viewUid())) {
-          const order = statusList().map(s => s.id);
-          const ids = effectivePeople(task).map(u => statusOf(task, u)).filter(x => x !== "open" && x !== "closed");
-          id = ids.sort((a, b) => order.indexOf(b) - order.indexOf(a))[0] || "open";
-        }
+        const id = shownStatus(task);
         if (id === "open" || id === "closed") return "";
         const s = statusById(id);
         return `<button type="button" class="mini-badge quick-chip status-chip" data-quick="status" style="--sc:${escapeHtml(s.color)}" title="Status · tap to change">${statusDot(s)}${escapeHtml(s.name)}</button>`;
