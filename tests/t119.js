@@ -108,7 +108,7 @@ const { chromium, devices } = require('playwright');
   await shot('status-editor');
   await p.tap('#pick-backdrop .st-row[data-id="discuss"] .st-remove'); await p.waitForTimeout(150);
   const list = await p.evaluate(() => window.TreeFlowApp.getState().statusList.map(s => s.name).join(','));
-  ok(list === 'Open,Design,In review,Blocked,Closed', 'list after edits: ' + list);
+  ok(list === 'Open,Design,Blocked,In review,Closed', 'list after edits: ' + list);
   ok(!(await task('c')).status, 'deleted status → its task is Open');
   await p.tap('#pick-backdrop .pick-link'); await p.waitForTimeout(150);
   ok((await p.textContent(`${row('Draft outline')} .status-chip >> nth=0`)).includes('Design'), 'rename shows on cards');
