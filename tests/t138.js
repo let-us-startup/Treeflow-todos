@@ -1,0 +1,36 @@
+// ✕ beside the task name clears it, with Undo until something is typed.
+const { chromium, devices } = require('playwright');
+const path = require('path');
+(async () => {
+  const b = await chromium.launch();
+  const c = await b.newContext({ ...devices['iPhone 13'] }); const p = await c.newPage();
+  const errs = []; p.on('pageerror', e => errs.push(e.message));
+  let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
+  await c.route('http://localhost:9/**', r => new URL(r.request().url()).pathname === '/' ? r.fulfill({ path: path.resolve(__dirname, '../public/index.html'), contentType: 'text/html' }) : r.fulfill({ status: 404, body: '' }));
+  await p.goto('http://localhost:9/?demo=1');
+  await p.evaluate(() => { const s = window.TreeFlowApp.getState(); s.tasks = [{ id: 'a', title: 'Chat page', parentId: null, completed: false, tagIds: [], createdAt: 1, updatedAt: 1 }]; localStorage.setItem('treeflow_state_v1', JSON.stringify(s)); });
+  await p.reload(); await p.waitForTimeout(300);
+  const X = '#btn-clear-title', name = () => p.inputValue('#task-title-input');
+  await p.tap('#fab-add-task'); await p.waitForTimeout(250);
+  ok(!(await p.isVisible(X)), 'nothing typed: no ✕');
+  await p.fill('#task-title-input', 'Chat page scroll'); await p.fill('#task-desc-input', 'notes'); await p.waitForTimeout(230);
+  ok(await p.isVisible(X) && await p.isVisible('#loc-best'), 'typed: ✕ shows');
+  const bx = async (s) => p.locator(s).boundingBox(); const i = await bx('#task-title-input'), x = await bx(X), cp = await bx('#btn-copy-title');
+  ok(i.x + i.width <= x.x && x.x + x.width <= cp.x && cp.x + cp.width <= 390 && x.width >= 32, 'right after the name, before Copy');
+  await p.screenshot({ path: path.resolve(__dirname, '../screenshots/clear-name.png') });
+  await p.focus('#task-title-input'); await p.tap(X); await p.waitForTimeout(250);
+  ok(await name() === '' && await p.inputValue('#task-desc-input') === 'notes', 'only the name is cleared');
+  ok(await p.evaluate(() => document.activeElement.id) === 'task-title-input' && await p.isDisabled('#btn-save-task') && !(await p.isVisible(X)) && !(await p.isVisible('#loc-best')), 'ready to type again; ✕, suggestion and Create off');
+  ok(await p.textContent('#name-trim-text') === 'Name cleared', 'offers Undo');
+  await p.tap('#name-trim-undo'); await p.waitForTimeout(100);
+  ok(await name() === 'Chat page scroll' && !(await p.isVisible('#name-trim')), 'Undo brings it back');
+  await p.tap(X); await p.keyboard.type('New'); ok(!(await p.isVisible('#name-trim')), 'typing drops the Undo');
+  await p.fill('#task-title-input', 'Chat page mute'); await p.waitForTimeout(230); await p.tap('#loc-best'); await p.waitForTimeout(100);
+  await p.tap(X); await p.tap('#name-trim-undo'); ok(await name() === 'Mute', 'after a picked place: back to the shortened name');
+  await p.tap('#btn-save-task'); await p.waitForTimeout(300);
+  await p.evaluate(() => document.querySelector('#task-output .row-edit-action').click()); await p.waitForTimeout(250);
+  ok(await name() !== '' && await p.isVisible(X), 'also when editing a task');
+  ok(!errs.length, 'no page errors ' + errs.join(' | '));
+  await b.close();
+  process.exit(fails ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });
