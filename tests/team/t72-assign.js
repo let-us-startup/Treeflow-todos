@@ -49,11 +49,11 @@ const row = (title) => `#task-output .task-row:has(.task-title-btn:text-is("${ti
   const cardText = (uid) => A.innerText(`#team-page .wl-card[data-person="${uid}"]`).catch(() => '');
   await A.click('#team-page [data-range="today"]'); await wait(200);
   let dv = await cardText(ub);
-  ok(/0 of 1 done/.test(dv) && /1 left · 1h total · 1h left/.test(dv), 'today: developer has Stripe keys, 1h ' + JSON.stringify(dv));
+  ok(/Ready to start/.test(dv) && !/done/.test(dv) && /1 to go · 1h/.test(dv), 'today: developer has Stripe keys, 1h ' + JSON.stringify(dv));
   ok(!(await A.$(`#team-page .wl-card[data-person="__none"]`)), 'nobody card hidden when nothing is due today');
   await A.click('#team-page [data-range="tomorrow"]'); await wait(200);
   const nb = await cardText('__none');
-  ok(/1 task not assigned/.test(nb) && /1h 30m total/.test(nb), 'tomorrow: Release unassigned, 1h 30m ' + JSON.stringify(nb));
+  ok(/1 task not assigned/.test(nb) && /1h 30m of work/.test(nb), 'tomorrow: Release unassigned, 1h 30m ' + JSON.stringify(nb));
   await shot(A, 'team-workload');
   await A.click('#team-page [data-range="today"]'); await wait(200);
   await A.click('#mode-plan'); await wait(150);
@@ -61,7 +61,7 @@ const row = (title) => `#task-output .task-row:has(.task-title-btn:text-is("${ti
   await local(A, `st.tasks.find(t => t.id === 'P').estimateMin = 30; st.tasks.find(t => t.id === 'S2').assigneeUid = a;`, ua);
   await A.click('#mode-team'); await wait(250);
   dv = await cardText(ub); const ow = await cardText(ua);
-  ok(/1h total · 1h left/.test(dv) && /Nothing due/.test(ow), 'parent guess ignored today; Refunds (later) not in today ' + JSON.stringify([dv, ow]));
+  ok(/1 to go · 1h/.test(dv) && /Nothing due/.test(ow), 'parent guess ignored today; Refunds (later) not in today ' + JSON.stringify([dv, ow]));
   // Tapping a card shows that person's tasks in Execute
   await A.click(`#team-page .wl-card[data-person="${ub}"]`); await wait(300);
   ok(await A.evaluate(() => window.TreeFlowApp.getState().personFilter) === ub && /active|on/.test(await A.getAttribute('#mode-execute', 'class')), 'tap card → Execute filtered to the developer');

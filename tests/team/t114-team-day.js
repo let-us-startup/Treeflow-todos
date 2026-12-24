@@ -29,20 +29,22 @@ const { ok, wait, until, local, uidOf, shot, twoPeople, done } = require('./help
   ok(/active/.test(await B.getAttribute('#mode-team', 'class')) && !(await B.isVisible('#task-output')) && !(await B.isVisible('#fab-add-task')), 'Team tab: page in the main area, task list and + hidden');
   await range(B, 'today');
   let c = await card(B, ub);
-  ok(/1 of 4 done/.test(c) && /3 left · 2h 15m total · 1h 45m left/.test(c), 'today: 4 tasks, 1 done, hours ' + JSON.stringify(c));
+  ok(/1\s+task done/.test(c) && /30m\s+of work done/.test(c) && /3 to go · 1h 45m/.test(c), 'today: 4 tasks, 1 done, hours ' + JSON.stringify(c));
   ok(/1 overdue/.test(c) && /1 not estimated/.test(c), 'today: overdue and not estimated flagged');
   ok(!/Someday/.test(c), 'undated open task left out');
-  ok(/Team · 4 tasks · 1 done · 3 left/.test(await B.innerText('#team-page .wl-team')), 'team totals');
+const team = async () => (await B.innerText('#team-page .team-card')).replace(/\s+/g, ' ');
+  ok(/Team .*1 task done 30m of work done 3 to go · 1h 45m/.test(await team()) && /1 overdue/.test(await team()), 'Team card adds everyone up: ' + await team());
+  ok(await B.$$eval('#team-page .wl-card', e => e[0].classList.contains('team-card') && e[0].querySelectorAll('.pav').length === 2), 'first on the page, with the faces');
   await shot(B, 'team-workload-today');
   await range(B, 'yesterday');
   c = await card(B, ub);
-  ok(/1 of 2 done/.test(c) && /1 left · 1h 5m total · 45m left/.test(c), 'yesterday: Late thing left, Old done done ' + JSON.stringify(c));
+  ok(/1\s+task done/.test(c) && /20m\s+of work done/.test(c) && /1 to go · 45m/.test(c), 'yesterday: Late thing left, Old done done ' + JSON.stringify(c));
   await range(B, 'tomorrow');
   ok(/Nothing due/.test(await card(B, ub)), 'tomorrow: nothing');
   await range(B, 'week');
   c = await card(B, ub);
-  const exp = d.yInWeek ? '2 of 6 done' : '1 of 5 done';
-  ok(c.includes(exp) && /4 left · .* total · 3h 45m left/.test(c), `week: planned task joins (${exp}) ` + JSON.stringify(c));
+  const exp = d.yInWeek ? '2 tasks done' : '1 task done';
+  ok(c.replace(/\s+/g, ' ').includes(exp) && /4 to go · 3h 45m/.test(c), `week: planned task joins (${exp}) ` + JSON.stringify(c));
   // range remembered
   await B.reload(); await wait(1500);
   ok(await B.isVisible('#team-page .wl-card'), 'still on the Team tab after reload');
@@ -50,7 +52,11 @@ const { ok, wait, until, local, uidOf, shot, twoPeople, done } = require('./help
   // finishing a task updates the numbers live
   await B.click('#team-page [data-range="today"]'); await wait(200);
   await local(A, `const t = st.tasks.find(t => t.id === 't1'); t.completed = true; t.completedAt = Date.now(); t.completedBy = a;`, ub);
-  ok(await until(async () => /2 of 4 done/.test(await card(B, ub))), 'live update after a teammate ticks one off');
+  ok(await until(async () => /2\s+tasks done/.test(await card(B, ub))), 'live update after a teammate ticks one off');
+  await local(A, `st.tasks.push({ id: 'n1', title: 'For anyone', parentId: null, completed: false, tagIds: [], createdAt: 1, dueDate: a, estimateMin: 15 })`, d.today);
+  ok(await until(async () => /3 to go · 1h/.test(await team())), 'tasks with nobody count for the team: ' + await team());
+  await B.click('#team-page .team-card'); await wait(300);
+  ok(await B.evaluate(() => { const s = window.TreeFlowApp.getState(); return s.personFilter === null; }) && await B.isVisible('#task-output') && /active/.test(await B.getAttribute('#mode-execute', 'class')), "Team card opens everyone's tasks in Execute");
   await B.click('#mode-plan'); await wait(250);
   ok(!(await B.isVisible('#team-page .wl-card')) && await B.isVisible('#task-output') && /active/.test(await B.getAttribute('#mode-plan', 'class')), 'Plan takes you back to the tasks');
   await browser.close();

@@ -47,8 +47,8 @@ const pickToggle = async (pg) => { await pg.waitForTimeout(150); if (!(await pg.
   const card = (uid) => A.innerText(`#team-page .wl-card[data-person="${uid}"]`);
   const ca = await card(ua), cb = await card(ub);
   console.log('owner card:', JSON.stringify(ca), '| dev card:', JSON.stringify(cb));
-  ok(/1h 45m total/.test(ca) && /0 of 3 done/.test(ca), 'owner: timesheet 1h + video 30m + stand-up 15m, none done');
-  ok(/1 of 3 done/.test(cb) && /1h 45m total · 45m left/.test(cb), 'dev: timesheet done, 1h each');
+  ok(/3 to go · 1h 45m/.test(ca) && /Ready to start/.test(ca), 'owner: timesheet 1h + video 30m + stand-up 15m, none done');
+  ok(/1\s+task done\s+1h\s+of work done/.test(cb) && /2 to go · 45m/.test(cb), 'dev: timesheet done, 1h each');
   await A.click('#mode-plan'); await wait(250);
 
   // 4. Owner ticks it too: now done for everyone
