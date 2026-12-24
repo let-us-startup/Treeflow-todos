@@ -1,4 +1,4 @@
-// Suggested places: the earliest typed word decides, even for a nested task; same word → parent first, then the closest.
+// One search for the suggestions and the location box: the feature is typed first, so the start of the text decides.
 const { chromium, devices } = require('playwright');
 const path = require('path');
 (async () => {
@@ -12,7 +12,8 @@ const path = require('path');
     const s = window.TreeFlowApp.getState();
     const T = (id, title, x) => Object.assign({ id, title, parentId: null, completed: false, tagIds: [], createdAt: 1, updatedAt: 1 }, x);
     s.tasks = [T('a', 'App dev planning'), T('r', 'Random', { parentId: 'a' }), T('s', 'Shorebird upgrade on every old Android phone', { parentId: 'r' }), T('l', 'Login page', { updatedAt: 9 }),
-      T('v', 'Vipul challenge'), T('v2', 'Vipul meditation challenge', { parentId: 'v', updatedAt: 9 }), T('m', 'Marketing ideas'), T('m2', 'Marketing budget')];
+      T('v', 'Vipul challenge'), T('v2', 'Vipul meditation challenge', { parentId: 'v', updatedAt: 9 }), T('m', 'Marketing ideas'), T('m2', 'Marketing budget'),
+      T('c', 'Chat feature'), T('cp', 'Chat page', { parentId: 'c' }), T('cb', 'Chat page send button stuck', { parentId: 'cp', updatedAt: 9 }), T('cg', 'Group chat', { parentId: 'c' }), T('cd', 'DM chat', { parentId: 'c' }), T('cn', 'Notification on chat', { parentId: 'c' }), T('sn', 'Send notification'), T('sx', 'Email', { parentId: 'sn' }), T('tp', 'Tasks page', { parentId: 'r' }), T('tq', 'The Recent view should include the task')];
     localStorage.setItem('treeflow_state_v1', JSON.stringify(s));
   });
   await p.reload(); await p.waitForTimeout(300);
@@ -27,11 +28,22 @@ const path = require('path');
     ['Log in shorebird', '→Login page', '"log in" counts as the first word'],
     ['Fix the shorebird login', SB, 'common words are skipped'],
     ['Dentist login shorebird', '→Login page', 'first word matches nothing: the next one decides'],
-    ['Vipul meditation challenge', '→Vipul challenge', 'same word in both: the parent'],
+    ['Vipul reel', '→Vipul challenge', 'same word in both: the parent'],
+    ['Vipul meditation challenge', '→Vipul meditation challenge', 'its whole name typed'],
     ['Marketing budget', '→Marketing budget', 'same word, same level: the closest'],
+    ['Chat', '→Chat feature', 'the feature'],
+    ['Chat page send button not visible', '→Chat page', 'the feature stays ahead of a small task with more of the words'],
+    ['chat pages: header', '→Chat page', 'capitals and plurals don\'t matter'],
+    ['Fix chat page header', '→Chat page', 'common words at the start are skipped'],
+    ['Chat notification sound', '→Notification on chat', 'any order in the name'],
+    ['Group chat mute button', '→Group chat', 'two words'],
+    ['DM bug', '→DM chat', 'short names'],
+    ['Notification not coming in group chat', '→Notification on chat', 'the first word decides; starts with it, though nested'],
+    ['Task page scroll', '→Tasks page', 'one letter off in the plural'],
   ]) { const g = await best(t); ok(g === want, `"${t}" ${g} (${why})`); }
-  await best('Shorebird login');
-  ok((await p.textContent('#loc-more')).trim() === '+1 more', 'the other match is one tap away');
+  const listed = async (n) => { await best(n); if (!(await p.isVisible('#loc-more'))) return 'only ' + await p.textContent('#loc-best'); await p.tap('#loc-more'); await p.waitForTimeout(150); const r = await p.$$eval('#loc-dd-list .loc-opt:has(mark) .loc-opt-name', e => e.map(x => x.textContent).join()); await p.keyboard.press('Escape'); return r; };
+  let l = await listed('Tasks page scroll'); ok(l === 'only →Tasks page', 'not everything with "task" in it: ' + l);
+  l = await listed('Chat page send button not visible'); ok(l === 'Chat page,Chat page send button stuck', 'the similar task is listed under its feature: ' + l);
   ok(!errs.length, 'no page errors ' + errs.join(' | '));
   await b.close();
   process.exit(fails ? 1 : 0);

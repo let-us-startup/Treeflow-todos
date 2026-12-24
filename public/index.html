@@ -8849,61 +8849,98 @@
         ta.style.height = Math.min(ta.scrollHeight, 160) + "px";
       }
 
-      // ---- Suggested places: while you type a new task, tasks and folders it could go into ----
+      // ---- Finding a place by its name: one search for the location sheet and for the suggestions while you type a task ----
       const SIM_STOP = new Set("the and for with from into onto that this then than are was were has have had not but you your our out off all any can get got set put its via per new add make do does did on in at to of a an or by up is it be as we my me fix update change check create show please need needs should when while also".split(" "));
-      function simWords(text) {
-        const raw = String(text || "").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-        const words = new Set(raw.filter(w => w.length >= 3 && !SIM_STOP.has(w)));
-        for (let i = 0; i + 1 < raw.length; i++) if (raw[i].length + raw[i + 1].length >= 4) words.add(raw[i] + raw[i + 1]); // "log in" ~ "login"
-        return words;
+      // Capitals and plurals don't matter: "Tasks" ~ "task", "Boxes" ~ "box", "Stories" ~ "story"
+      const WORD_SPLIT = /([\p{L}\p{N}\p{M}]+)/u;
+      function plainWord(w) {
+        w = w.toLowerCase();
+        if (w.length > 4 && w.endsWith("ies")) return w.slice(0, -3) + "y";
+        if (w.length > 4 && /(x|ch|sh|ss)es$/.test(w)) return w.slice(0, -2);
+        return w.length > 3 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w;
       }
-      function nearWord(a, b) {
-        if (a === b) return true;
-        if (a.length >= 4 && b.length >= 4 && (a.startsWith(b) || b.startsWith(a))) return true;
-        if (Math.min(a.length, b.length) < 5 || Math.abs(a.length - b.length) > 1) return false;
-        // one typo: a single insert, delete or swap of a letter
-        let i = 0, j = 0, edits = 0;
-        while (i < a.length && j < b.length) {
-          if (a[i] === b[j]) { i++; j++; continue; }
-          if (++edits > 1) return false;
-          if (a.length > b.length) i++; else if (b.length > a.length) j++; else { i++; j++; }
-        }
-        return edits + (a.length - i) + (b.length - j) <= 1;
-      }
-      // A place matches when it shares most of its own important words, or most of the typed ones (small typos,
-      // longer forms like "logins", and "log in" ~ "login" count), or has your first important word.
-      // The earliest typed word that matches decides the order, even for a nested task; for the same word
-      // parents come before their subtasks, then the closest match.
-      const LOC_MATCH_MAX = 20;
-      const plainWords = (text) => [...new Set(String(text || "").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w => w.length >= 3 && !SIM_STOP.has(w) && !/^\d+$/.test(w)))];
-      function findPlaces(title) {
-        const words = plainWords(title);
-        if (!words.length) return [];
-        const typed = [...simWords(title)], excluded = locExcludedIds(), out = [];
-        const raw = title.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean), firstWord = raw.findIndex(w => words.includes(w));
-        state.tasks.forEach(t => {
-          const own = plainWords(t.title);
-          if (!own.length || excluded.has(t.id)) return;
-          const all = [...simWords(t.title)];
-          const typedHit = words.filter(w => all.some(x => nearWord(w, x))).length / words.length;
-          const ownHit = own.filter(w => typed.some(x => nearWord(w, x))).length / own.length;
-          const at = raw.findIndex((w, i) => (words.includes(w) && all.some(x => nearWord(w, x))) || (i + 1 < raw.length && own.includes(w + raw[i + 1])));
-          if (at >= 0 && (at <= firstWord || typedHit >= 0.6 || ownHit >= 0.5)) out.push({ t, at, score: typedHit + ownHit });
+      // The words that count, in order: not "fix", "the", "in" … and not bare numbers. { w, from, to } (from/to: where in the text)
+      function searchWords(text) {
+        const out = [];
+        let pos = 0;
+        String(text || "").split(WORD_SPLIT).forEach((part, i) => {
+          if (i % 2 && part.length >= 2 && !SIM_STOP.has(part.toLowerCase()) && !/^\d+$/.test(part)) out.push({ w: plainWord(part), from: pos, to: pos + part.length });
+          pos += part.length;
         });
-        out.forEach(x => { x.depth = getAncestorChain(x.t.id).length; });
-        return out.sort((x, y) => (x.at - y.at) || (x.depth - y.depth) || (y.score - x.score) || ((y.t.updatedAt || 0) - (x.t.updatedAt || 0))).slice(0, LOC_MATCH_MAX);
+        return out;
+      }
+      const sameWord = (typed, w) => w === typed || (typed.length >= 3 && w.startsWith(typed)); // "note" finds "Notebook"
+      const nameWordsMemo = new Map();
+      function nameWords(title) {
+        let r = nameWordsMemo.get(title);
+        if (!r) {
+          const raw = String(title || "").split(WORD_SPLIT).filter((_, i) => i % 2).map(plainWord);
+          const pairs = raw.slice(1).map((w, i) => raw[i] + w); // "Log in" is found by "login" too
+          const own = searchWords(title), first = own.length ? own[0].w : raw[0] || "";
+          r = { raw, pairs, first, firstPair: pairs[Math.max(0, raw.indexOf(first))] || "" };
+          if (nameWordsMemo.size > 5000) nameWordsMemo.clear();
+          nameWordsMemo.set(title, r);
+        }
+        return r;
+      }
+      const nameHas = (n, typed) => n.raw.some(w => sameWord(typed, w)) || n.pairs.includes(typed);
+      // People type the feature first ("Chat page send button stuck"), so the start of the text decides: how many words
+      // in a row, from the first one, are in a task's name (in any order there). If nothing has the first word, the next
+      // one counts. Features come first: tasks that hold subtasks, or whose whole name was typed. So "Chat page" stays
+      // ahead of a small "Chat page send button bug". Among those: most words, then names that start with the first word,
+      // tasks that hold subtasks, parents before subtasks, and the closest name.
+      // Only the best features and the best small tasks are listed, not everything that shares a word.
+      // Returns { list, phrase }: phrase is the part of the text that was found.
+      function findPlaces(text) {
+        const words = searchWords(text), excluded = locExcludedIds();
+        const pool = state.tasks.filter(t => t.title && !excluded.has(t.id));
+        const parents = new Set(pool.map(t => t.parentId).filter(Boolean));
+        for (let s = 0; s < words.length; s++) {
+          const hits = [];
+          pool.forEach(t => {
+            const n = nameWords(t.title);
+            let run = 0;
+            while (s + run < words.length && nameHas(n, words[s + run].w)) run++;
+            if (run) hits.push({ t, n, run });
+          });
+          if (!hits.length) continue;
+          const most = Math.max(...hits.map(h => h.run)), used = words.slice(s, s + most), first = words[s].w;
+          hits.forEach(h => {
+            h.whole = searchWords(h.t.title).every(o => used.some(u => sameWord(u.w, o.w)));
+            h.holds = Boolean(h.t.isFolder) || parents.has(h.t.id);
+            h.feature = h.whole || h.holds;
+            h.starts = sameWord(first, h.n.first) || h.n.firstPair === first;
+            h.depth = getAncestorChain(h.t.id).length;
+          });
+          // "Notification on chat" beats "Send notification" for "Notification …", even without subtasks of its own
+          const startRun = Math.max(0, ...hits.filter(h => h.starts).map(h => h.run));
+          hits.forEach(h => { if (!h.whole && !h.starts && startRun >= h.run) h.feature = false; });
+          const mostFeature = Math.max(0, ...hits.filter(h => h.feature).map(h => h.run));
+          const list = hits.filter(h => h.run === most || h.whole || (h.feature && h.run === mostFeature))
+            .sort((x, y) => (y.feature - x.feature) || (y.run - x.run) || (y.starts - x.starts) || (y.holds - x.holds) || (x.depth - y.depth)
+              || (x.n.raw.length - y.n.raw.length) || ((y.t.updatedAt || 0) - (x.t.updatedAt || 0)));
+          return { list, phrase: text.slice(words[s].from, words[s + most - 1].to) };
+        }
+        return { list: [], phrase: "" };
+      }
+      function highlightWords(text, typed) {
+        const words = searchWords(typed).map(x => x.w);
+        return String(text || "").split(WORD_SPLIT).map((part, i) => {
+          const w = plainWord(part);
+          return i % 2 && words.some(x => sameWord(x, w)) ? `<mark>${escapeHtml(part)}</mark>` : escapeHtml(part);
+        }).join("").replace(/<\/mark>(\s+)<mark>/g, "$1");
       }
       // The typed name without the words that found the place, when they stand at its start or end:
       // "Shorebird crash" or "Crash in Shorebird", put in Shorebird, is "Crash". In the middle they're part of the sentence.
       // null when there's nothing to take out, or when nothing would be left.
       function nameWithoutPlace(title, placeTitle) {
-        const place = [...simWords(placeTitle)], own = plainWords(placeTitle);
-        const parts = String(title || "").split(/([\p{L}\p{N}]+)/u); // odd parts are words
+        const place = nameWords(placeTitle);
+        const parts = String(title || "").split(WORD_SPLIT); // odd parts are words
         const word = (i) => (parts[i] || "").toLowerCase(), cut = new Set(), last = parts.length - 2;
         for (let i = 1; i <= last; i += 2) {
           const w = word(i);
-          if (w.length >= 3 && !SIM_STOP.has(w) && place.some(x => nearWord(w, x))) cut.add(i);
-          if (i + 2 <= last && /^[\s-]*$/.test(parts[i + 1]) && own.includes(w + word(i + 2))) { cut.add(i); cut.add(i + 2); } // "log in" ~ "login"
+          if (searchWords(w).length && nameHas(place, plainWord(w))) cut.add(i);
+          if (i + 2 <= last && /^[\s-]*$/.test(parts[i + 1]) && place.raw.includes(plainWord(w + word(i + 2)))) { cut.add(i); cut.add(i + 2); } // "log in" ~ "login"
         }
         const lead = "(?:in|on|at|to|of|for|from|into|with|by|and)", art = "(?:the|a|an)";
         let from = 0, to = parts.length;
@@ -8969,7 +9006,7 @@
         suggestTimer = setTimeout(() => {
           const title = document.getElementById("task-title-input").value.trim();
           const on = isTaskSheetOpen() && modalState && modalState.mode === "create" && !modalState.draft && title.length >= 3;
-          const list = on ? findPlaces(title) : [];
+          const list = on ? findPlaces(title).list : [];
           const here = modalState && modalState.selectedParentId;
           const others = list.filter(x => x.t.id !== here);
           // Right after you pick a place (or when you're in the best one already), only the list is offered; a changed name gets a new suggestion
@@ -8985,29 +9022,21 @@
           document.getElementById("loc-suggest").hidden = !others.length;
         }, 150);
       }
-      // The location sheet with the matches already found, in the tree
+      // The rest of the matches: the location sheet, searched for the part of the name that was found
       function openLocMatches() {
-        const title = document.getElementById("task-title-input").value.trim(), list = findPlaces(title);
-        if (!list.length) return;
+        const { phrase } = findPlaces(document.getElementById("task-title-input").value.trim());
+        if (!phrase) return;
         setLocDropdown(true);
-        modalState.locMatches = new Set(list.map(x => x.t.id));
-        document.getElementById("loc-dd-search").value = title;
-        renderLocDropdown();
-        modalState.locKbIndex = Math.max(0, modalState.locRows.findIndex(r => r.id === list[0].t.id));
-        renderLocDropdown();
+        modalState.locFromName = true;
+        document.getElementById("loc-dd-search").value = phrase;
+        renderLocSearch();
       }
-      function highlightWords(text, typed) {
-        const words = [...simWords(typed)];
-        return String(text || "").split(/([\p{L}\p{N}]+)/u).map((part, i) => {
-          const w = part.toLowerCase();
-          return i % 2 && w.length >= 3 && !SIM_STOP.has(w) && words.some(x => nearWord(w, x)) ? `<mark>${escapeHtml(part)}</mark>` : escapeHtml(part);
-        }).join("");
-      }
-      // ↗ on a match: look at that task. What you typed waits as a draft in Add Task.
-      function openMatchedTask(id) {
-        closeTaskModal();
-        openTaskModal({ editTaskId: id });
-        showToast("Your new task is kept: tap Add Task to go on");
+      // The search text changed: the best match is the one Enter picks
+      function renderLocSearch() {
+        modalState.locKbIndex = 0;
+        renderLocDropdown();
+        const at = modalState.locBestId ? modalState.locRows.findIndex(r => r.id === modalState.locBestId) : -1;
+        if (at > 0) { modalState.locKbIndex = at; renderLocDropdown(); }
       }
 
       function updateSaveEnabled() {
@@ -9517,18 +9546,14 @@
           byParent.forEach(list => list.sort(compareTasks));
         } finally { state.sortBy = savedSort; }
         const q = query.trim().toLowerCase();
-        const found = q ? modalState.locMatches : null; // opened from the suggestions: those tasks instead of a text search
-        let visibleIds = null;
-        if (found) {
-          visibleIds = new Set();
-          found.forEach(id => { if (!excluded.has(id)) getAncestorChain(id).forEach(a => visibleIds.add(a.id)); });
-        } else if (q) {
-          visibleIds = new Set();
-          state.tasks.forEach(t => {
-            if (excluded.has(t.id) || !(t.title || "").toLowerCase().includes(q)) return;
-            getAncestorChain(t.id).forEach(a => visibleIds.add(a.id));
-          });
-        }
+        // The same search as the suggestions while you type a task; nothing found by words: any name holding the text
+        const best = q ? findPlaces(query.trim()).list : [];
+        const found = new Set(best.map(x => x.t.id));
+        if (q && !best.length) state.tasks.forEach(t => { if (!excluded.has(t.id) && (t.title || "").toLowerCase().includes(q)) found.add(t.id); });
+        modalState.locBestId = best.length ? best[0].t.id : found.size ? [...found][0] : null;
+        modalState.locByWords = best.length > 0;
+        const visibleIds = q ? new Set() : null;
+        found.forEach(id => getAncestorChain(id).forEach(a => visibleIds.add(a.id)));
         const out = [];
         // Recently used places first (not while searching)
         if (!q) {
@@ -9536,7 +9561,7 @@
             out.push({ id, title: getTaskPathLabel(id), depth: 0, hasKids: false, expanded: false, completed: false, match: false, recent: true });
           });
         }
-        if (!q || !found && ("top level".includes(q) || "root".includes(q))) {
+        if (!q || "top level".includes(q) || "root".includes(q)) {
           out.push({ id: null, title: "Top level", depth: 0, hasKids: false, expanded: false, completed: false, match: false });
         }
         const walk = (pid, depth) => {
@@ -9547,7 +9572,7 @@
             out.push({
               id: t.id, title: t.title, depth, hasKids: kids.length > 0, expanded,
               completed: Boolean(t.completed),
-              match: found ? found.has(t.id) : Boolean(q) && (t.title || "").toLowerCase().includes(q)
+              match: found.has(t.id)
             });
             if (kids.length && expanded) {
               // Adding right here: + beside an opened task adds at the top, "+ Add here" after its subtasks at the bottom
@@ -9563,7 +9588,7 @@
           const name = query.trim();
           return [{ id: null, create: true, title: name ? `Create “${name}” in ${getTaskPathLabel(modalState.selectedParentId)}` : "Type a name, then tap + or Enter", name, depth: 0, hasKids: false, expanded: false, completed: false, match: false }];
         }
-        if (q && !found && !state.tasks.some(t => !excluded.has(t.id) && (t.title || "").trim().toLowerCase() === q)) {
+        if (q && !state.tasks.some(t => !excluded.has(t.id) && (t.title || "").trim().toLowerCase() === q)) {
           out.push({ id: null, create: true, title: `Create “${query.trim()}” in ${getTaskPathLabel(modalState.selectedParentId)}`, name: query.trim(), depth: 0, hasKids: false, expanded: false, completed: false, match: false });
         }
         return out;
@@ -9737,8 +9762,8 @@
             label.innerHTML = (path.length ? `<span class="row-path loc-recent-path">${path.map(a => `<span class="row-path-btn">${escapeHtml(a.title)}</span>`).join(`<span class="row-path-sep">›</span>`)}</span>` : "")
               + `<span class="loc-recent-title">${escapeHtml(name)}</span>`;
             label.title = o.title;
-          } else label.innerHTML = o.match ? (modalState.locMatches ? highlightWords(o.title, q) : highlightMatch(o.title, q)) : escapeHtml(o.title);
-          label.addEventListener("click", () => (o.match && modalState.locMatches ? chooseMatchedPlace : chooseLocation)(o.id));
+          } else label.innerHTML = o.match ? (modalState.locByWords ? highlightWords(o.title, q) : highlightMatch(o.title, q)) : escapeHtml(o.title);
+          label.addEventListener("click", () => (o.match && modalState.locFromName ? chooseMatchedPlace : chooseLocation)(o.id));
 
           row.appendChild(tw);
           row.appendChild(label);
@@ -9752,17 +9777,6 @@
             plus.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>';
             plus.addEventListener("click", (e) => { e.stopPropagation(); startLocAdd(o.id, "top"); });
             row.appendChild(plus);
-          }
-          if (o.match && modalState.locMatches) {
-            const go = document.createElement("button");
-            go.type = "button";
-            go.className = "loc-row-add loc-row-open";
-            go.tabIndex = -1;
-            go.title = `Open ${o.title}`;
-            go.setAttribute("aria-label", go.title);
-            go.textContent = "↗";
-            go.addEventListener("click", (e) => { e.stopPropagation(); openMatchedTask(o.id); });
-            row.appendChild(go);
           }
           if (isCurrent) {
             const ck = document.createElement("span");
@@ -9796,7 +9810,7 @@
 
       function setLocDropdown(open) {
         modalState.locOpen = open;
-        modalState.locMatches = null;
+        modalState.locFromName = false; // opened from the suggestions beside In
         modalState.locCreate = false;
         modalState.locAdd = null;
         modalState.locAddDraft = "";
@@ -11480,7 +11494,7 @@
           setLocDropdown(!modalState.locOpen);
         });
         const locSearch = document.getElementById("loc-dd-search");
-        locSearch.addEventListener("input", () => { modalState.locMatches = null; modalState.locKbIndex = 0; renderLocDropdown(); });
+        locSearch.addEventListener("input", () => { modalState.locFromName = false; renderLocSearch(); });
         document.getElementById("loc-dd-add").addEventListener("click", (e) => {
           e.stopPropagation();
           if (modalState.locCreate && locSearch.value.trim()) { createPlaceFromPicker(locSearch.value); return; }

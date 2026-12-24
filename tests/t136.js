@@ -27,9 +27,9 @@ const path = require('path');
   for (const [typed, want, place] of [
     ['Shorebird crash on launch', 'Crash on launch', S], ['Fix crash in Shorebird', 'Fix crash', S], ['Fix crash in the shorebird upgrade', 'Fix crash', S],
     ["Shorebird's logo is blurry", 'Logo is blurry', S], ['Shorebird: iOS crash', 'iOS crash', S], ['shorebird - test on Pixel', 'Test on Pixel', S], ['The shorebird crash', 'Crash', S],
-    ['Crash on Android (Shorebird)', 'Crash on Android', S], ['Did we test shorebird?', 'Did we test?', S], ['Shorbird crash', 'Crash', S], ['Shorebird crash after upgrade', 'Crash after', S],
+    ['Crash on Android (Shorebird)', 'Crash on Android', S], ['Did we test shorebird?', 'Did we test?', S], ['SHOREBIRDS crash', 'Crash', S], ['Shorebird crash after upgrade', 'Crash after', S],
     // in the middle: part of the sentence, left alone
-    ['Fix shorebird patch crash', 'Fix shorebird patch crash', S], ['Test login on Safari', 'Test login on Safari', L], ['Crash (Shorebird) on Android', 'Crash (Shorebird) on Android', S],
+    ['Fix shorebird patch crash', 'Fix shorebird patch crash', 'Shorebird patch'], ['Test login on Safari', 'Test login on Safari', L], ['Crash (Shorebird) on Android', 'Crash (Shorebird) on Android', S],
     ['Shorebird crash when shorebird restarts', 'Crash when shorebird restarts', S],
     ['Shorebird upgrade', 'Shorebird upgrade', S], ['Log in slow on Safari', 'Slow on Safari', L], ['Shorebird के लिए टेस्ट', 'के लिए टेस्ट', S], ['Login (new design) for C++', '(new design) for C++', L]]) {
     await open(typed); await p.tap('#loc-best'); await p.waitForTimeout(60);
@@ -44,9 +44,9 @@ const path = require('path');
   await p.tap('#name-trim-undo'); await p.waitForTimeout(200);
   ok(await name() === 'Shorebird crash on launch today' && await loc() === S && await note() === '-', 'Undo: text back with what was typed since, place kept');
   // From the list: highlighted rows take words out, others don't
-  await open('Fix crash in shorebird patch'); await p.tap('#loc-more'); await p.waitForTimeout(150);
+  await open('Fix crash in shorebird'); await p.tap('#loc-more'); await p.waitForTimeout(150);
   await p.tap('#loc-dd-list .loc-opt:has-text("Shorebird patch") .loc-opt-name'); await p.waitForTimeout(200);
-  ok(await name() === 'Fix crash' && await loc() === 'Shorebird patch' && await note() === 'Removed “shorebird patch”', 'a match from +N more: ' + await name() + ' / ' + await note());
+  ok(await name() === 'Fix crash' && await loc() === 'Shorebird patch' && await note() === 'Removed “shorebird”', 'a match from +N more: ' + await name() + ' / ' + await note());
   await p.fill('#task-title-input', 'Other'); ok(await note() === '-', 'a rewritten name drops the note');
   await p.fill('#task-title-input', 'Shorebird crash'); await p.tap('#loc-trigger'); await p.waitForTimeout(150);
   await p.fill('#loc-dd-search', 'upgrade'); await p.waitForTimeout(100);
