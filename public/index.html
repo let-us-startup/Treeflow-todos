@@ -8869,24 +8869,27 @@
         return edits + (a.length - i) + (b.length - j) <= 1;
       }
       // A place matches when it shares most of its own important words, or most of the typed ones (small typos,
-      // longer forms like "logins", and "log in" ~ "login" count). Parents always come before their subtasks:
-      // the level in the tree decides first, then how close the match is.
+      // longer forms like "logins", and "log in" ~ "login" count), or has your first important word.
+      // The earliest typed word that matches decides the order, even for a nested task; for the same word
+      // parents come before their subtasks, then the closest match.
       const LOC_MATCH_MAX = 20;
       const plainWords = (text) => [...new Set(String(text || "").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(w => w.length >= 3 && !SIM_STOP.has(w) && !/^\d+$/.test(w)))];
       function findPlaces(title) {
         const words = plainWords(title);
         if (!words.length) return [];
         const typed = [...simWords(title)], excluded = locExcludedIds(), out = [];
+        const raw = title.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean), firstWord = raw.findIndex(w => words.includes(w));
         state.tasks.forEach(t => {
           const own = plainWords(t.title);
           if (!own.length || excluded.has(t.id)) return;
           const all = [...simWords(t.title)];
           const typedHit = words.filter(w => all.some(x => nearWord(w, x))).length / words.length;
           const ownHit = own.filter(w => typed.some(x => nearWord(w, x))).length / own.length;
-          if (typedHit >= 0.6 || ownHit >= 0.5) out.push({ t, score: typedHit + ownHit });
+          const at = raw.findIndex((w, i) => (words.includes(w) && all.some(x => nearWord(w, x))) || (i + 1 < raw.length && own.includes(w + raw[i + 1])));
+          if (at >= 0 && (at <= firstWord || typedHit >= 0.6 || ownHit >= 0.5)) out.push({ t, at, score: typedHit + ownHit });
         });
         out.forEach(x => { x.depth = getAncestorChain(x.t.id).length; });
-        return out.sort((x, y) => (x.depth - y.depth) || (y.score - x.score) || ((y.t.updatedAt || 0) - (x.t.updatedAt || 0))).slice(0, LOC_MATCH_MAX);
+        return out.sort((x, y) => (x.at - y.at) || (x.depth - y.depth) || (y.score - x.score) || ((y.t.updatedAt || 0) - (x.t.updatedAt || 0))).slice(0, LOC_MATCH_MAX);
       }
       // The typed name without the words that found the place, when they stand at its start or end:
       // "Shorebird crash" or "Crash in Shorebird", put in Shorebird, is "Crash". In the middle they're part of the sentence.
