@@ -58,20 +58,20 @@ const path = require('path');
   await p.keyboard.press('Escape'); await p.tap('#loc-more'); await p.waitForTimeout(200);
   await p.tap('#loc-dd-list .loc-opt:has-text("old iOS") .loc-opt-name'); await p.waitForTimeout(260);
   ok(/old iOS/.test(await loc()), 'a row in the tree sets the place');
-  await p.tap('#btn-save-task'); await p.waitForTimeout(300);
+  await p.tap('#btn-save-task'); await p.waitForTimeout(300); if (await p.isVisible('.tbx-close')) { await p.tap('.tbx-close'); await p.waitForTimeout(150); }
   ok(await p.evaluate(() => window.TreeFlowApp.getState().tasks.find(t => t.title === 'Slow').parentId) === 'sk', 'saved there');
   await p.tap('#fab-add-task'); await p.waitForTimeout(250); await type('milk');
   ok(await vis('#loc-best') === '→Buy milk <b>now</b>', 'names shown as text');
   ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'fits the phone');
   // Several tasks in a row, and a place picked by hand before typing
-  await p.tap('#loc-best'); await p.fill('#task-title-input', 'one'); await p.tap('#btn-save-task'); await p.waitForTimeout(300);
+  await p.tap('#loc-best'); await p.fill('#task-title-input', 'one'); await p.tap('#btn-save-task'); await p.waitForTimeout(300); if (await p.isVisible('.tbx-close')) { await p.tap('.tbx-close'); await p.waitForTimeout(150); }
   for (const n of ['first', 'second', 'third']) {
     await p.tap('#fab-add-task'); await p.waitForTimeout(250); await type('login ' + n);
     ok(await vis('#loc-best') === '→Login page' || await loc() === 'Login page', n + ' task in a row: ' + await sug() + ' in ' + await loc());
     await p.tap('#loc-trigger'); await p.waitForTimeout(100); await p.fill('#loc-dd-search', 'planning'); await p.waitForTimeout(80);
     await p.tap('#loc-dd-list .loc-opt:has-text("App dev") .loc-opt-name'); await p.waitForTimeout(260);
     ok(await vis('#loc-best') === '-', 'just picked by hand: not second-guessed');
-    await p.tap('#btn-save-task'); await p.waitForTimeout(300);
+    await p.tap('#btn-save-task'); await p.waitForTimeout(300); if (await p.isVisible('.tbx-close')) { await p.tap('.tbx-close'); await p.waitForTimeout(150); }
   }
   await p.tap('#fab-add-task'); await p.waitForTimeout(250); await p.tap('#loc-trigger'); await p.waitForTimeout(100); await p.fill('#loc-dd-search', 'planning'); await p.waitForTimeout(80);
   await p.tap('#loc-dd-list .loc-opt:has-text("App dev") .loc-opt-name'); await p.waitForTimeout(200); await type('milk');

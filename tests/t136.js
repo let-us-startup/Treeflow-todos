@@ -52,7 +52,7 @@ const path = require('path');
   await p.fill('#loc-dd-search', 'upgrade'); await p.waitForTimeout(100);
   await p.tap('#loc-dd-list .loc-opt:has-text("Shorebird upgrade") .loc-opt-name'); await p.waitForTimeout(200);
   ok(await name() === 'Shorebird crash' && await loc() === S, 'the normal location picker leaves the name alone');
-  await open('Shorebird crash'); await p.tap('#loc-best'); await p.tap('#btn-save-task'); await p.waitForTimeout(300);
+  await open('Shorebird crash'); await p.tap('#loc-best'); await p.tap('#btn-save-task'); await p.waitForTimeout(300); if (await p.isVisible('.tbx-close')) { await p.tap('.tbx-close'); await p.waitForTimeout(150); }
   ok(await p.evaluate(() => { const t = window.TreeFlowApp.getState().tasks.find(t => t.title === 'Crash'); return t && t.parentId; }) === 'sp', 'saved with the short name');
   await p.tap('#fab-add-task'); await p.waitForTimeout(250); ok(await note() === '-', 'next task starts clean');
   ok(!errs.length, 'no page errors ' + errs.join(' | '));

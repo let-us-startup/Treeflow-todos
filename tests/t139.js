@@ -32,7 +32,7 @@ const path = require('path');
   // once more: the main task becomes a subtask too
   await p.tap(M); await p.waitForTimeout(100); ok(await rows() === '0:Chat page | 1:Scroll bug | 2:Reproduce | 2:Fix', 'works again, one level deeper: ' + await rows());
   await p.tap('#name-trim-undo'); await p.waitForTimeout(100);
-  await p.tap('#btn-save-task'); await p.waitForTimeout(300);
+  await p.tap('#btn-save-task'); await p.waitForTimeout(300); if (await p.isVisible('.tbx-close')) { await p.tap('.tbx-close'); await p.waitForTimeout(150); }
   const t = await p.evaluate(() => { const T = window.TreeFlowApp.getState().tasks, f = n => T.find(t => t.title === n), up = n => (T.find(t => t.id === f(n).parentId) || {}).title; return { chain: ['Reproduce', 'Fix', 'Scroll bug', 'Chat page'].map(up).join(), desc: f('Scroll bug').description, sub: f('Scroll bug').prioRank, main: f('Chat page').prioRank || null, n: T.length }; });
   ok(t.chain === 'Scroll bug,Scroll bug,Chat page,App' && t.desc === 'on old phones' && t.sub && !t.main && t.n === 5, 'saved: ' + JSON.stringify(t));
   // working on the subtasks drops the Undo; a closed sheet keeps the move as a draft

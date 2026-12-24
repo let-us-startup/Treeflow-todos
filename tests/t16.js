@@ -11,7 +11,7 @@ const { chromium, devices } = require('playwright');
   // 1. empty Priority -> Add priority task
   await p.click('.prio-empty-add'); await p.waitForTimeout(250);
   console.log('1 sheet chips:', await chips());
-  await p.fill('#task-title-input', 'Call the bank'); await p.click('#btn-save-task'); await p.waitForTimeout(250); await p.click('#ts-dismiss').catch(()=>{});
+  await p.fill('#task-title-input', 'Call the bank'); await p.click('#btn-save-task'); await p.waitForTimeout(250); if (await p.isVisible('.tbx-close')) { await p.tap('.tbx-close'); await p.waitForTimeout(150); } await p.click('#ts-dismiss').catch(()=>{});
   console.log('  lane:', await p.$$eval('#prio-lane .task-row .task-title-btn', e => e.map(x => x.textContent).join(' / ')));
   // 2. Priority header +
   await p.click('#prio-lane .prio-add-btn'); await p.waitForTimeout(250);
@@ -20,7 +20,7 @@ const { chromium, devices } = require('playwright');
   await p.click('.group-head-row:has-text("30m") .group-add-btn'); await p.waitForTimeout(250);
   console.log('3 30m + chips:', await chips());
   await p.screenshot({ path: '' + require('path').resolve(__dirname, '../screenshots/qa-2.png') + '' });
-  await p.fill('#task-title-input', 'Reply to Sam'); await p.click('#btn-save-task'); await p.waitForTimeout(300);
+  await p.fill('#task-title-input', 'Reply to Sam'); await p.click('#btn-save-task'); await p.waitForTimeout(300); if (await p.isVisible('.tbx-close')) { await p.tap('.tbx-close'); await p.waitForTimeout(150); }
   console.log('  time suggestion shown?', await p.evaluate(() => document.getElementById('time-snackbar').classList.contains('show')));
   const sec = p.locator('#task-output > .group-section:has(.group-header:has-text("30m"))');
   if (await sec.locator('.group-body.collapsed').count()) await sec.locator('.group-header').click();

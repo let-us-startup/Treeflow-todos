@@ -34,7 +34,7 @@ const { chromium, devices } = require('playwright');
   ok(billing && billing.parentId === 'f', 'Billing made inside Treeflow features');
   ok(await where() === 'Billing' && !(await p.isVisible('#loc-dropdown')), 'it becomes the place, picker closes: ' + await where());
   ok(await p.inputValue('#task-title-input') === 'Add invoice PDF' && await p.inputValue('#task-desc-input') === 'From the billing page', 'title and description kept');
-  await p.tap('#btn-save-task'); await p.waitForTimeout(300);
+  await p.tap('#btn-save-task'); await p.waitForTimeout(300); if (await p.isVisible('.tbx-close')) { await p.tap('.tbx-close'); await p.waitForTimeout(150); }
   ok((await get('Add invoice PDF')).parentId === billing.id, 'task saved inside Billing');
   await p.evaluate(() => { const e = document.getElementById('time-snackbar'); e && e.classList.remove('show'); });
   // shortcut: search finds nothing → Create row

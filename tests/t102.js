@@ -34,7 +34,7 @@ const { chromium, devices } = require('playwright');
   await open('Mobile'); await back();
   await p.tap('#fab-add-task'); await p.waitForTimeout(250);
   ok(await where() === 'Mobile', 'follows the latest opened: ' + await where());
-  await p.fill('#task-title-input', 'Release'); await p.tap('#btn-save-task'); await p.waitForTimeout(300);
+  await p.fill('#task-title-input', 'Release'); await p.tap('#btn-save-task'); await p.waitForTimeout(300); if (await p.isVisible('.tbx-close')) { await p.tap('.tbx-close'); await p.waitForTimeout(150); }
   ok(await p.evaluate(() => window.TreeFlowApp.getState().tasks.find(t => t.title === 'Release').parentId) === 'm', 'saved inside Mobile');
   await p.evaluate(() => { const e = document.getElementById('time-snackbar'); e && e.classList.remove('show'); });
   // adding into a task (without opening it) also counts
@@ -42,7 +42,7 @@ const { chromium, devices } = require('playwright');
   await p.tap('#loc-trigger'); await p.waitForTimeout(150);
   await p.locator('#loc-dd-list .loc-opt:not(.recent) .loc-opt-name', { hasText: 'Website' }).first().tap(); await p.waitForTimeout(150);
   ok(await where() === 'Website', 'picked Website');
-  await p.fill('#task-title-input', 'Logo'); await p.tap('#btn-save-task'); await p.waitForTimeout(300);
+  await p.fill('#task-title-input', 'Logo'); await p.tap('#btn-save-task'); await p.waitForTimeout(300); if (await p.isVisible('.tbx-close')) { await p.tap('.tbx-close'); await p.waitForTimeout(150); }
   await p.evaluate(() => { const e = document.getElementById('time-snackbar'); e && e.classList.remove('show'); });
   await p.tap('#fab-add-task'); await p.waitForTimeout(250);
   ok(await where() === 'Website', 'last added to wins: ' + await where());

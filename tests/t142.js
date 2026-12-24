@@ -22,7 +22,7 @@ const path = require('path');
   await p.screenshot({ path: path.resolve(__dirname, '../screenshots/loc-quiet.png') });
   await p.tap('#btn-clear-title'); await type('Tasks page scroll'); ok(await quiet() && await loc() === 'Local notification', 'name cleared: still quiet, place kept');
   await pick('#loc-dd-list .loc-opt:has(mark) .loc-opt-name', 'Tasks'); ok(await loc() === 'Tasks page', 'the button still searches');
-  await p.tap('#btn-save-task'); await p.waitForTimeout(300);
+  await p.tap('#btn-save-task'); await p.waitForTimeout(300); if (await p.isVisible('.tbx-close')) { await p.tap('.tbx-close'); await p.waitForTimeout(150); }
   ok(await p.evaluate(() => window.TreeFlowApp.getState().tasks.some(t => t.title === 'Tasks page scroll' && t.parentId === 't')), 'created in the chosen place');
   await open(); await type('Chat page bug'); ok(await p.isVisible('#loc-best'), 'next task: suggests again');
   await pick('#loc-dd-list .loc-opt .loc-opt-name:text-is("Top level")'); ok(await loc() === 'Top level', 'Top level picked');
