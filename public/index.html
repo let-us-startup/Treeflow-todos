@@ -9269,7 +9269,6 @@
         if (!r) return;
         const from = inp.value.trim();
         inp.value = r.name;
-        modalState.locPicked = r.name;
         updateSaveEnabled();
         setNameTrim({ from, to: r.name, removed: r.removed });
         inp.setSelectionRange(r.name.length, r.name.length);
@@ -9321,7 +9320,6 @@
         if (nameTrim && nameTrim.restore) { restoreMovedName(nameTrim.restore); return; }
         if (nameTrim && nameTrim.cleared) inp.value = nameTrim.from;
         else if (nameTrim && inp.value.startsWith(nameTrim.to)) inp.value = nameTrim.from + inp.value.slice(nameTrim.to.length); // keeps what was typed since
-        modalState.locPicked = inp.value.trim();
         setNameTrim(null);
         updateSaveEnabled();
         inp.focus();
@@ -9331,12 +9329,12 @@
         clearTimeout(suggestTimer);
         suggestTimer = setTimeout(() => {
           const title = document.getElementById("task-title-input").value.trim();
-          const on = isTaskSheetOpen() && modalState && modalState.mode === "create" && !modalState.draft && title.length >= 3;
+          const on = isTaskSheetOpen() && modalState && modalState.mode === "create" && !modalState.draft && !modalState.locPicked && title.length >= 3;
           const list = on ? findPlaces(title).list : [];
           const here = modalState && modalState.selectedParentId;
           const others = list.filter(x => x.t.id !== here);
-          // Right after you pick a place (or when you're in the best one already), only the list is offered; a changed name gets a new suggestion
-          const best = others.length && modalState.locPicked !== title && list[0].t.id !== here ? others[0].t : null;
+          // Once you've changed the location, nothing is suggested until the next task. Already in the best one: only the list is offered
+          const best = others.length && list[0].t.id !== here ? others[0].t : null;
           const bestBtn = document.getElementById("loc-best"), moreBtn = document.getElementById("loc-more");
           const n = others.length - (best ? 1 : 0);
           bestBtn.hidden = !best;
@@ -9625,14 +9623,14 @@
       function sheetSnapshot() {
         if (subSheet) closeSubDetails(true);
         const ms = JSON.parse(JSON.stringify(modalState || {}));
-        ["openGroupId", "locOpen", "locKbIndex", "locPicked", "tagQuery", "calMonth", "dateField"].forEach(k => delete ms[k]);
+        ["openGroupId", "locOpen", "locKbIndex", "tagQuery", "calMonth", "dateField"].forEach(k => delete ms[k]);
         return {
           kind: ms.mode === "edit" ? "edit" : "create", taskId: ms.editingTaskId || null, ms,
           title: document.getElementById("task-title-input").value, desc: document.getElementById("task-desc-input").value,
           rows: subRows().map(r => ({ text: r.querySelector(".sub-input").value, level: subLevel(r), draft: r._draft || null })).filter(r => r.text.trim() || r.draft)
         };
       }
-      const sheetKey = (sn) => JSON.stringify([sn.ms, sn.title.trim(), sn.desc.trim(), sn.rows]);
+      const sheetKey = (sn) => JSON.stringify([{ ...sn.ms, locPicked: undefined }, sn.title.trim(), sn.desc.trim(), sn.rows]);
       function readSheetDraft(kind) { try { return JSON.parse(localStorage.getItem(SHEET_DRAFT_KEYS[kind]) || "null"); } catch (_) { return null; } }
       function clearSheetDraft(kind, taskId) {
         const d = readSheetDraft(kind);
@@ -9649,7 +9647,7 @@
       }
       function applySheetDraft(d) {
         modalState = { ...modalState, ...d.ms, openGroupId: null, locOpen: false, locKbIndex: -1 };
-        if (modalState.selectedParentId && !state.tasks.some(t => t.id === modalState.selectedParentId)) modalState.selectedParentId = null;
+        if (modalState.selectedParentId && !state.tasks.some(t => t.id === modalState.selectedParentId)) { modalState.selectedParentId = null; modalState.locPicked = false; }
         document.getElementById("task-title-input").value = d.title || "";
         document.getElementById("task-desc-input").value = d.desc || "";
         (d.rows || []).forEach(r => {
@@ -10143,7 +10141,7 @@
 
       function chooseLocation(id) {
         modalState.selectedParentId = id || null;
-        modalState.locPicked = document.getElementById("task-title-input").value.trim(); // the name it was picked for
+        modalState.locPicked = true; // decided: no more suggestions for this task
         updateLocSuggest();
         renderLocTrigger();
         renderTaskModalTags(); // the person chip can follow the new parent
