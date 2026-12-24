@@ -47,7 +47,8 @@ const { chromium, devices } = require('playwright');
   await p.tap('#fab-add-task'); await p.waitForTimeout(250);
   ok(await where() === 'Website', 'last added to wins: ' + await where());
   await closeSheet();
-  // a done one is skipped
+  // a done one is skipped (with nothing chosen in the sheet before; t147 covers that)
+  await p.evaluate(() => localStorage.removeItem('treeflow_last_picks'));
   await p.evaluate(() => localStorage.setItem('treeflow_recent_places', JSON.stringify(['old', 'm'])));
   await p.tap('#fab-add-task'); await p.waitForTimeout(250);
   ok(await where() === 'Mobile', 'done tasks are skipped: ' + await where());

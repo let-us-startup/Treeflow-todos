@@ -9857,7 +9857,7 @@
           rows: subRows().map(r => ({ text: r.querySelector(".sub-input").value, level: subLevel(r), draft: r._draft || null })).filter(r => r.text.trim() || r.draft)
         };
       }
-      const sheetKey = (sn) => JSON.stringify([{ ...sn.ms, locPicked: undefined }, sn.title.trim(), sn.desc.trim(), sn.rows]);
+      const sheetKey = (sn) => JSON.stringify([{ ...sn.ms, locPicked: undefined, peoplePicked: undefined }, sn.title.trim(), sn.desc.trim(), sn.rows]);
       function readSheetDraft(kind) { try { return JSON.parse(localStorage.getItem(SHEET_DRAFT_KEYS[kind]) || "null"); } catch (_) { return null; } }
       function clearSheetDraft(kind, taskId) {
         const d = readSheetDraft(kind);
@@ -9910,11 +9910,32 @@
       window.addEventListener("pagehide", () => storeSheetDraft());
       document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") storeSheetDraft(); });
 
-      // In a person's list, a new task is theirs (when you may assign it to them). Otherwise it's yours,
+      // What was chosen by hand in the sheet for the last new task, on this device only:
+      // { place: id | "__root", people: [uid] }. A new task starts with it, before the filter and the last opened task.
+      const LAST_PICKS_KEY = (TEAM_MODE ? "treeflow_team_" : "treeflow_") + "last_picks";
+      function lastPicks() {
+        let v = null;
+        try { v = JSON.parse(localStorage.getItem(LAST_PICKS_KEY) || "null"); } catch (_) {}
+        v = v && typeof v === "object" ? v : {};
+        const people = teamOn() && Array.isArray(v.people) && v.people.every(u => memberOf(u)) && canSetPeople({ assigneeUid: null }, v.people) ? v.people : null;
+        return { place: typeof v.place === "string" && placeUsable(v.place) ? v.place : null, people };
+      }
+      function rememberPicks(ms) {
+        if (!ms.locPicked && !ms.peoplePicked) return;
+        let v = null;
+        try { v = JSON.parse(localStorage.getItem(LAST_PICKS_KEY) || "null"); } catch (_) {}
+        v = v && typeof v === "object" ? v : {};
+        if (ms.locPicked) v.place = ms.selectedParentId || "__root";
+        if (ms.peoplePicked) v.people = [...(ms.people || [])];
+        try { localStorage.setItem(LAST_PICKS_KEY, JSON.stringify(v)); } catch (_) {}
+      }
+      // The person last chosen in the sheet comes first. Otherwise, in a person's list, a new task is theirs (when you may assign it to them). Otherwise it's yours,
       // unless it goes under a task that already has a person (then it follows that one).
       function defaultPeople() {
+        const last = lastPicks().people;
+        if (last) return { people: [...last], assignAuto: false, peoplePicked: false };
         const one = teamOn() ? onlyPicked() : null, theirs = one && canAssignTo({ assigneeUid: null }, one);
-        return { people: theirs ? [one] : [], assignAuto: !theirs };
+        return { people: theirs ? [one] : [], assignAuto: !theirs, peoplePicked: false };
       }
       function openTaskModal({ editTaskId = null, defaultParentId = null, preset = null } = {}) {
         if (subSheet) closeSubDetails(false);
@@ -9947,9 +9968,9 @@
           saveBtn.textContent = "Save";
         } else {
           let initialParent = defaultParentId !== null ? defaultParentId : state.focusedTaskId;
-          // At the top level (any mode, any "+"): start in the task you last opened or added a task into
+          // At the top level (any mode, any "+"): start where you last chose in this sheet, else in the task you last opened or added a task into
           if (!initialParent && defaultParentId === null && !state.focusedTaskId) {
-            const last = recentPlaces()[0];
+            const last = lastPicks().place || recentPlaces()[0];
             if (last && last !== "__root") initialParent = last;
           }
           modalState = {
@@ -10498,11 +10519,11 @@
             if (e.target.dataset.clear) {
               e.stopPropagation();
               if (!canSetPeople(base, [])) { showToast("Only the team owner can unassign others"); return; }
-              modalState.people = []; modalState.assignAuto = false; renderTaskModalTags(); return;
+              modalState.people = []; modalState.assignAuto = false; modalState.peoplePicked = true; renderTaskModalTags(); return;
             }
             openAssignPicker(editTask, modalState.people || [], (list) => {
               if (!canSetPeople(base, list)) { showToast("Only the team owner can assign tasks to others"); return; }
-              modalState.people = list; modalState.assignAuto = false; renderTaskModalTags();
+              modalState.people = list; modalState.assignAuto = false; modalState.peoplePicked = true; renderTaskModalTags();
             });
           });
           chips.appendChild(as);
@@ -12196,6 +12217,7 @@
             if (repeatDays.length) createdTask.repeatDays = repeatDays;
             if (teamOn() && (modalState.people || []).length && canSetPeople({ assigneeUid: null }, modalState.people)) setPeople(createdTask, modalState.people);
             state.tasks.push(createdTask);
+            rememberPicks(modalState);
             rememberPlace(createdTask.parentId); // adding into a task counts like opening it
           }
 
