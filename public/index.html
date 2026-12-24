@@ -1804,7 +1804,12 @@
     .loc-suggest[hidden], .loc-suggest [hidden], .loc-dropdown.open ~ .loc-suggest { display: none; }
     .loc-best, .loc-more { display: inline-flex; align-items: center; gap: 5px; height: 30px; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
     .loc-best { min-width: 0; color: var(--accent); background: var(--accent-soft); border: 1px dashed var(--accent); }
+    .loc-best-text { display: flex; flex-direction: column; min-width: 0; text-align: left; }
     .loc-best-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    .loc-best.with-path { height: auto; min-height: 42px; padding: 4px 12px; gap: 8px; border-radius: 12px; }
+    .loc-best-path { margin: 0 0 1px -4px; font-weight: 500; }
+    .loc-best-path .row-path-btn { cursor: inherit; }
+    .loc-suggest:has(.with-path:not([hidden])) { flex-basis: 100%; }
     .loc-more { flex-shrink: 0; color: var(--text-secondary); background: var(--bg-surface-2); border: 1px solid var(--border); }
     .draft-note { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: -4px 0 10px; padding: 6px 6px 6px 12px; border-radius: 10px; font-size: 13px; color: var(--text-secondary); background: var(--accent-soft, rgba(139,92,246,0.12)); }
     .name-trim { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--text-muted); }
@@ -9015,7 +9020,13 @@
           const n = others.length - (best ? 1 : 0);
           bestBtn.hidden = !best;
           bestBtn.dataset.id = best ? best.id : "";
-          bestBtn.innerHTML = best ? `<span aria-hidden="true">→</span><span class="loc-best-name">${escapeHtml(best.title)}</span>` : "";
+          // Where it lives, as a small breadcrumb above its name (long paths keep the first and the nearest two)
+          let path = best ? getAncestorChain(best.id).slice(0, -1).map(a => a.title) : [];
+          if (path.length > 3) path = [path[0], null, ...path.slice(-2)];
+          bestBtn.classList.toggle("with-path", path.length > 0);
+          bestBtn.innerHTML = best ? `<span aria-hidden="true">→</span><span class="loc-best-text">`
+            + (path.length ? `<span class="row-path loc-best-path">${path.map(t => t === null ? `<span class="row-path-sep">…</span>` : `<span class="row-path-btn">${escapeHtml(t)}</span>`).join(`<span class="row-path-sep">›</span>`)}</span>` : "")
+            + `<span class="loc-best-name">${escapeHtml(best.title)}</span></span>` : "";
           bestBtn.title = best ? `Put it in ${getTaskPathLabel(best.id)}` : "";
           moreBtn.hidden = n < 1;
           moreBtn.textContent = best ? `+${n} more` : `${n} match${n === 1 ? "" : "es"}`;

@@ -18,7 +18,7 @@ const path = require('path');
   });
   await p.reload(); await p.waitForTimeout(300);
   await p.tap('#fab-add-task'); await p.waitForTimeout(250);
-  const best = async (t) => { await p.fill('#task-title-input', t); await p.waitForTimeout(230); return (await p.isVisible('#loc-best')) ? (await p.textContent('#loc-best')).trim() : '-'; };
+  const best = async (t) => { await p.fill('#task-title-input', t); await p.waitForTimeout(230); return (await p.isVisible('#loc-best')) ? '→' + (await p.textContent('#loc-best .loc-best-name')).trim() : '-'; };
   const SB = '→Shorebird upgrade on every old Android phone';
   for (const [t, want, why] of [
     ['Shorebird', SB, 'one word finds a nested task with a long name'],
@@ -41,9 +41,18 @@ const path = require('path');
     ['Notification not coming in group chat', '→Notification on chat', 'the first word decides; starts with it, though nested'],
     ['Task page scroll', '→Tasks page', 'one letter off in the plural'],
   ]) { const g = await best(t); ok(g === want, `"${t}" ${g} (${why})`); }
-  const listed = async (n) => { await best(n); if (!(await p.isVisible('#loc-more'))) return 'only ' + await p.textContent('#loc-best'); await p.tap('#loc-more'); await p.waitForTimeout(150); const r = await p.$$eval('#loc-dd-list .loc-opt:has(mark) .loc-opt-name', e => e.map(x => x.textContent).join()); await p.keyboard.press('Escape'); return r; };
+  const listed = async (n) => { await best(n); if (!(await p.isVisible('#loc-more'))) return 'only →' + await p.textContent('#loc-best .loc-best-name'); await p.tap('#loc-more'); await p.waitForTimeout(150); const r = await p.$$eval('#loc-dd-list .loc-opt:has(mark) .loc-opt-name', e => e.map(x => x.textContent).join()); await p.keyboard.press('Escape'); return r; };
   let l = await listed('Tasks page scroll'); ok(l === 'only →Tasks page', 'not everything with "task" in it: ' + l);
   l = await listed('Chat page send button not visible'); ok(l === 'Chat page,Chat page send button stuck', 'the similar task is listed under its feature: ' + l);
+  // Where it lives: a small breadcrumb above the name
+  const path_ = async (n) => { await best(n); return (await p.$('#loc-best .loc-best-path')) ? await p.textContent('#loc-best .loc-best-path') : ''; };
+  ok(await path_('Tasks page scroll') === 'App dev planning›Random', 'nested: shows its path: ' + await path_('Tasks page scroll'));
+  await p.screenshot({ path: path.resolve(__dirname, '../screenshots/loc-best-path.png') });
+  ok(await path_('Login') === '' && (await (await p.$('#loc-best')).boundingBox()).height === 30, 'top level: just the name');
+  await p.evaluate(() => { const s = window.TreeFlowApp.getState(); let up = 'tp'; ['A fairly long name for a level <i>here</i>', 'Another really long level name to squeeze', 'Third long level name in the middle', 'Fourth long level name near the end'].forEach((t, i) => { s.tasks.push({ id: 'z' + i, title: t, parentId: up, completed: false, tagIds: [], createdAt: 1, updatedAt: 1 }); up = 'z' + i; }); s.tasks.push({ id: 'zz', title: 'Zebra with a name that is much too long to fit on one line of the phone', parentId: up, completed: false, tagIds: [], createdAt: 1, updatedAt: 1 }); });
+  ok(await path_('Zebra crash') === 'App dev planning›…›Third long level name in the middle›Fourth long level name near the end', 'deep: first and nearest two: ' + await path_('Zebra crash'));
+  ok(await p.evaluate(() => { const r = document.getElementById('loc-suggest').getBoundingClientRect(), b = document.getElementById('loc-best').getBoundingClientRect(); return document.documentElement.scrollWidth <= innerWidth && b.right <= innerWidth - 10 && r.left >= 0; }), 'fits the phone');
+  await p.screenshot({ path: path.resolve(__dirname, '../screenshots/loc-best-deep.png') });
   ok(!errs.length, 'no page errors ' + errs.join(' | '));
   await b.close();
   process.exit(fails ? 1 : 0);

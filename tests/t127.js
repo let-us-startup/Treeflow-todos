@@ -16,7 +16,7 @@ const path = require('path');
     localStorage.setItem('treeflow_state_v1', JSON.stringify(s));
   });
   await p.reload(); await p.waitForTimeout(300);
-  const vis = async (id) => (await p.isVisible(id)) ? (await p.textContent(id)).trim() : '-';
+  const vis = async (id) => (await p.isVisible(id)) ? (id === '#loc-best' ? '→' : '') + (await p.textContent(id === '#loc-best' ? '#loc-best .loc-best-name' : id)).trim() : '-';
   const sug = async () => await vis('#loc-best') + ' ' + await vis('#loc-more');
   const type = async (t) => { await p.fill('#task-title-input', t); await p.waitForTimeout(260); };
   const loc = async () => (await p.textContent('#loc-trigger-text')).trim();
