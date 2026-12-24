@@ -5650,15 +5650,38 @@
       const OUTER_KEYS = ["activeViewId", "groupByPrimary", "groupBySecondary", "sortBy", "showCompleted", "includeSubtasks", "flatView",
         "showPriorityLane", "prioShowAll", "showHiddenParents", "selectedTagIds", "statusFilter", "dueFilter", "hiddenGroups", "showTotal",
         "groupExpansionInitialized", "collapsedGroupKeys"];
+      const screenSnap = () => JSON.parse(JSON.stringify(Object.fromEntries(OUTER_KEYS.map(k => [k, state[k]]))));
+      // Each task you go through remembers how you left it (view, filters, open groups), for the way back only:
+      // opening a task always starts on Tree. Call before leaving the level.
+      let backToLevel = null;
+      function rememberLevel() {
+        const id = state.focusedTaskId;
+        if (!id || state.treeForTaskId !== id || viewMode(state.activeViewId) !== "execute") return;
+        state.levelSnaps = { ...(state.levelSnaps || {}), [id]: { ...screenSnap(), showHiddenParents: false } };
+      }
+      // Kept only for the levels a "back" can still reach
+      function pruneLevels() {
+        if (!state.levelSnaps) return;
+        const reach = new Set(state.focusedTaskId ? [...getAncestorChain(state.focusedTaskId).slice(0, -1).map(a => a.id), ...(state.focusHistory || [])] : []);
+        Object.keys(state.levelSnaps).forEach(id => { if (!reach.has(id)) delete state.levelSnaps[id]; });
+        if (!Object.keys(state.levelSnaps).length) delete state.levelSnaps;
+      }
       function syncTaskTreeView() {
         let changed = false;
+        const back = backToLevel; backToLevel = null;
         if (state.focusedTaskId) {
           if (viewMode(state.activeViewId) === "execute" && state.treeForTaskId !== state.focusedTaskId) {
             if (!state.outerSnap && state.activeViewId !== TREE_VIEW_ID) {
-              state.outerSnap = JSON.parse(JSON.stringify(Object.fromEntries(OUTER_KEYS.map(k => [k, state[k]]))));
+              state.outerSnap = screenSnap();
             }
-            loadViewFields(treeViewObj());
+            const snap = back === state.focusedTaskId ? (state.levelSnaps || {})[back] : null;
+            if (snap && (snap.activeViewId === TREE_VIEW_ID || state.views.some(v => v.id === snap.activeViewId))) {
+              Object.assign(state, snap);
+              if (snap.activeViewId !== TREE_VIEW_ID) state.lastExecuteViewId = snap.activeViewId;
+              syncDrawerInputs();
+            } else loadViewFields(treeViewObj());
             state.treeForTaskId = state.focusedTaskId;
+            pruneLevels();
             changed = true;
           }
         } else if (state.treeForTaskId || state.outerSnap || state.activeViewId === TREE_VIEW_ID) {
@@ -5672,6 +5695,7 @@
           }
           state.treeForTaskId = null;
           delete state.outerSnap;
+          delete state.levelSnaps;
           changed = true;
         }
         if (changed) saveState();
@@ -6181,11 +6205,13 @@
         rememberScroll();
         // Going up to a task above this one (path or breadcrumb) is "back"; anything else goes deeper.
         const goingUp = state.focusedTaskId && getAncestorChain(state.focusedTaskId).some(a => a.id === taskId);
+        rememberLevel();
         if (state.focusedTaskId) {
           state.focusHistory.push(state.focusedTaskId);
         }
         resetGroupExpansion();
         state.focusedTaskId = taskId;
+        backToLevel = goingUp ? taskId : null;
         saveState();
         renderAll();
         restoreScroll(!goingUp);
@@ -6193,13 +6219,14 @@
 
       function navigateBreadcrumbTo(targetIdOrNull) {
         const changing = (targetIdOrNull || null) !== (state.focusedTaskId || null);
-        if (changing) { rememberScroll(); resetGroupExpansion(); }
+        if (changing) { rememberScroll(); rememberLevel(); resetGroupExpansion(); }
         if (!targetIdOrNull) {
           state.focusedTaskId = null;
           state.focusHistory = [];
         } else {
           state.focusedTaskId = targetIdOrNull;
           state.focusHistory = [];
+          if (changing) backToLevel = targetIdOrNull;
         }
         saveState();
         renderAll();
@@ -6215,6 +6242,7 @@
           const curr = state.tasks.find(t => t.id === state.focusedTaskId);
           state.focusedTaskId = curr && curr.parentId ? curr.parentId : null;
         }
+        backToLevel = state.focusedTaskId;
         saveState();
         renderAll();
         restoreScroll(false);
@@ -12257,6 +12285,7 @@
         state.focusedTaskId = null;
         state.treeForTaskId = null;
         delete state.outerSnap;
+        delete state.levelSnaps;
         state.searchQuery = "";
         searchParents = false;
         closeSearchBox();
