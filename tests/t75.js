@@ -6,7 +6,9 @@ const pickToggle = async (pg) => { await pg.waitForTimeout(150); if (!(await pg.
 (async () => {
   const b = await chromium.launch(); const ctx = await b.newContext({ ...devices['iPhone 13'], deviceScaleFactor: 2 }); const p = await ctx.newPage();
   const errs = []; p.on('pageerror', e => errs.push(e.message));
-  await p.goto('file://' + path.resolve(__dirname, '../public/index.html')); await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForTimeout(200);
+  // Served over http: on file:// pages Chromium sometimes drops localStorage on a reload when the machine is busy
+  await ctx.route('http://localhost:9/**', r => new URL(r.request().url()).pathname === '/' ? r.fulfill({ path: path.resolve(__dirname, '../public/index.html'), contentType: 'text/html' }) : r.fulfill({ status: 404, body: '' }));
+  await p.goto('http://localhost:9/?demo=1'); await p.waitForFunction(() => localStorage.getItem('treeflow_state_v1'));
   await p.addInitScript(() => { const s = JSON.parse(localStorage.getItem('treeflow_state_v1') || 'null'); if (!s || s.__t75) return; const n = Date.now(); s.__t75 = true;
     s.tasks = [
       { id: 'P', title: 'Payments', parentId: null, completed: false, tagIds: [], createdAt: n, dueDate: '', estimateMin: 120 },
@@ -15,7 +17,7 @@ const pickToggle = async (pg) => { await pg.waitForTimeout(150); if (!(await pg.
       { id: 'L', title: 'Logo', parentId: null, completed: false, tagIds: [], createdAt: n + 3, dueDate: '', estimateMin: 120 },
       { id: 'L1', title: 'Sketch', parentId: 'L', completed: false, tagIds: [], createdAt: n + 4, dueDate: '' }];
     localStorage.setItem('treeflow_state_v1', JSON.stringify(s)); });
-  await p.reload(); await p.waitForTimeout(250);
+  await p.reload(); await p.waitForSelector('#task-output .task-title-btn:text-is("Payments")');
   const chips = (t) => p.$$eval(`#task-output .task-row:has(.task-title-btn:text-is("${t}")) .task-meta-line`, els => els[0].innerText.replace(/\s+/g, ' '));
   const ok = (c, m) => console.log((c ? 'PASS ' : 'FAIL ') + m);
   let c = await chips('Payments');
