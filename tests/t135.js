@@ -1,0 +1,61 @@
+// Priority shows every priority task whatever the sub view, and has its own filter (one of your views).
+const { chromium, devices } = require('playwright');
+const path = require('path');
+(async () => {
+  const b = await chromium.launch();
+  const c = await b.newContext({ ...devices['iPhone 13'] }); const p = await c.newPage();
+  const errs = []; p.on('pageerror', e => errs.push(e.message));
+  let fails = 0; const ok = (x, m) => { console.log((x ? 'PASS ' : 'FAIL ') + m); if (!x) fails++; };
+  await c.route('http://localhost:9/**', r => new URL(r.request().url()).pathname === '/' ? r.fulfill({ path: path.resolve(__dirname, '../public/index.html'), contentType: 'text/html' }) : r.fulfill({ status: 404, body: '' }));
+  await p.goto('http://localhost:9/?demo=1');
+  await p.evaluate(() => {
+    const s = window.TreeFlowApp.getState(), n = Date.now(), d = (k) => { const x = new Date(); x.setDate(x.getDate() + k); return x.toLocaleDateString('en-CA'); };
+    const t = (id, x) => ({ id, title: id, parentId: null, completed: false, tagIds: [], createdAt: n, dueDate: '', ...x });
+    s.tasks = [t('Now', { prioRank: 1, dueDate: d(0) }), t('Later', { prioRank: 2, dueDate: d(30) }), t('NoDate', { prioRank: 3 }), t('Kid', { prioRank: 4, parentId: 'NoDate' }),
+      t('Done', { prioRank: 5, completed: true, completedAt: n, dueDate: d(0) }), t('Plain', {})];
+    const v = (id, name, x) => ({ ...s.views.find(v => v.id === 'view-timeline'), id, name, builtin: false, groupByPrimary: 'none', groupBySecondary: 'none', flatView: true, showCompleted: false, dueFilter: [], selectedTagIds: [], hiddenGroups: [], ...x });
+    s.views.push(v('today', 'Today', { dueFilter: ['today'] }), v('flat', 'Just flat', {}), v('none', 'Nothing here', { selectedTagIds: ['no-such-tag'] }),
+      v('hid', 'Not later', { groupByPrimary: 'due', hiddenGroups: [{ spec: 'due', key: 'due::later', label: 'Later' }] }));
+    s.prioShowAll = true;
+    localStorage.setItem('treeflow_state_v1', JSON.stringify(s));
+  });
+  await p.reload(); await p.waitForSelector('#mode-execute');
+  await p.tap('#mode-execute'); await p.waitForTimeout(150);
+  const view = async (id) => { await p.tap(`#views-bar .view-chip[data-view-id="${id}"]`); await p.waitForTimeout(120); if (await p.$('.prio-more') && /more/.test(await p.innerText('.prio-more'))) { await p.tap('.prio-more'); await p.waitForTimeout(100); } };
+  const lane = () => p.$$eval('#prio-lane .task-row .task-title-btn', e => e.map(x => x.textContent.trim()).join());
+  const pick = async (id) => { await p.tap('#prio-filter-btn'); await p.waitForTimeout(150); await p.tap(`[data-prio-filter="${id}"]`); await p.waitForTimeout(150); };
+  await view('today');
+  ok(await lane() === 'Now,Later,NoDate,Kid', 'Today view: still every open priority task: ' + await lane());
+  ok(await p.$$eval('#task-output > .task-list .task-title-btn', e => e.map(x => x.textContent.trim()).join()) === 'Now', 'the view itself is filtered as before');
+  await view('none');
+  ok(await lane() === 'Now,Later,NoDate,Kid', 'a view with no matching tasks keeps Priority');
+  const fits = () => p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && innerWidth === screen.width);
+  ok(await p.isVisible('#prio-sort-btn') && await p.isVisible('#prio-done-toggle') && await fits(), 'all four buttons fit the phone');
+  await p.screenshot({ path: path.resolve(__dirname, '../screenshots/prio-all.png') });
+  await p.tap('#prio-filter-btn'); await p.waitForTimeout(150);
+  const chips = await p.$$eval('.prio-filter-chips .view-chip', e => e.map(x => x.textContent));
+  ok(chips[0] === 'All' && chips.includes('Today') && chips.includes('Not later') && !chips.includes('Just flat'), 'dialog lists All and views that filter: ' + chips.join());
+  await p.screenshot({ path: path.resolve(__dirname, '../screenshots/prio-filter.png') });
+  await p.tap('[data-prio-filter="today"]'); await p.waitForTimeout(150);
+  ok(await lane() === 'Now' && /Today/.test(await p.innerText('#prio-filter-btn')), 'filtered to Today, named on the button');
+  await view('flat');
+  ok(await lane() === 'Now', 'stays when the sub view changes');
+  await p.screenshot({ path: path.resolve(__dirname, '../screenshots/prio-filtered.png') });
+  await p.tap('#prio-done-toggle'); await p.waitForTimeout(150);
+  ok(await lane() === 'Now,Done', 'done ones follow the filter'); await p.tap('#prio-done-toggle');
+  await p.reload(); await p.waitForTimeout(300);
+  ok(await lane() === 'Now', 'kept after a reload');
+  await pick('hid');
+  ok(!/Later/.test(await lane()) && /NoDate/.test(await p.innerText('#prio-lane') + await lane()) || await p.innerText('#prio-lane .count-pill') === '3', 'hidden groups count as a filter');
+  await pick('none');
+  ok(/No open priority tasks in “Nothing here”/.test(await p.innerText('#prio-lane')), 'nothing matches: says so');
+  await p.tap('#prio-filter-clear'); await p.waitForTimeout(150);
+  ok(await p.innerText('#prio-lane .count-pill') === '4', 'Show all clears it');
+  await p.evaluate(() => { const s = window.TreeFlowApp.getState(); s.focusedTaskId = 'NoDate'; window.TreeFlowApp.render(); }); await p.waitForTimeout(150);
+  ok(await lane() === 'Kid', 'inside a task: only its own');
+  await p.evaluate(() => { const s = window.TreeFlowApp.getState(); s.focusedTaskId = 'Plain'; window.TreeFlowApp.render(); }); await p.waitForTimeout(150);
+  ok(!(await p.$('#prio-lane')), 'inside a task with nothing: no Priority box');
+  ok(await fits(), 'fits the phone');
+  ok(!errs.length, 'no page errors ' + errs.join(' | '));
+  await b.close(); process.exit(fails ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

@@ -53,6 +53,8 @@ const { chromium, devices } = require('playwright');
   console.log('hold on checkbox lifted:', await fingerDrag(1, 3, 500, '.task-checkbox'));
   await p.waitForTimeout(250);
   const ticked = (await S()).tasks.filter(t => t.completed).length;
+  // (letting go on the checkbox opened the status picker)
+  if (await p.isVisible('#pick-backdrop.open')) await p.click('#pick-backdrop .icon-btn');
   // Esc cancels
   before = await lane();
   await p.mouse.move(a.x + 20, a.y + 10); await p.mouse.down(); await p.waitForTimeout(500); await p.mouse.move(a.x + 20, c.y + 40, { steps: 6 }); await p.keyboard.press('Escape'); await p.mouse.up(); await p.waitForTimeout(200);

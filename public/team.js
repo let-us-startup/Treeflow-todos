@@ -474,6 +474,11 @@ class Team {
     this.renderHeader();
     APP.closeGate();
     APP.render();
+    this.applyStart();
+  }
+  // Where everyone starts: settings.start = { view, prioFilter, prioSort }, set by the owner
+  applyStart() {
+    if (this.ready && this.viewsLoaded.team && this.viewsLoaded.personal) APP.teamStart(plain(this.settings().start || {}));
   }
 
   // ---------- incoming ----------
@@ -523,6 +528,7 @@ class Team {
     this.applyLocksUi();
     this.renderHeader();
     if (this.ready) { APP.syncDrawerInputs(); APP.render(); }
+    this.applyStart();
     // Keep open team screens current
     if ($("team-modal") && $("team-modal").classList.contains("open")) this.renderTeamModal();
     if ($("team-settings-modal") && $("team-settings-modal").classList.contains("open")) this.renderSettingsModal();
@@ -575,6 +581,7 @@ class Team {
       if (!st.views.some(v => v.id === st.activeViewId) && !(st.activeViewId === "view-tree" && st.focusedTaskId)) st.activeViewId = "view-all";
       if (!st.views.some(v => v.id === st.lastExecuteViewId)) st.lastExecuteViewId = "view-timeline";
     });
+    this.applyStart();
   }
 
   // ---------- collapsed folders (per person, synced across their devices) ----------
@@ -1139,7 +1146,15 @@ class Team {
     const body = $("team-settings-modal").querySelector(".tm-body");
     const s = this.settings();
     const sw = (name, on) => `<span class="switch"><input type="checkbox" data-k="${name}" ${on ? "checked" : ""} /><span></span></span>`;
-    body.innerHTML = `<div class="tset-section">Preferences</div>
+    const start = s.start || {}, ch = APP.startChoices();
+    const pick = (key, label, items, cur) => `<label class="tset-row"><span class="tset-label">${label}</span><select class="select tset-select" data-start="${key}">${items.map(o => `<option value="${esc(o.id)}" ${o.id === cur ? "selected" : ""}>${esc(o.name)}</option>`).join("")}</select></label>`;
+    const has = (list, id, other) => (list.some(o => o.id === id) ? id : other);
+    body.innerHTML = `<div class="tset-section">When someone opens TreeFlow</div>`
+      + pick("view", "Sub view", ch.views, has(ch.views, start.view, ch.fallbackView))
+      + pick("prioFilter", "Priority shows", [{ id: "", name: "All" }, ...ch.filters], has(ch.filters, start.prioFilter, ""))
+      + pick("prioSort", "Priority sort", ch.sorts, has(ch.sorts, start.prioSort, "manual"))
+      + `<p class="data-note" style="margin-top:8px">Everyone starts here on a refresh or after 4 hours away. A refresh within 10 minutes of using the app keeps their place.</p>
+      <div class="tset-section">Preferences</div>
       <p class="data-note">Your choice is everyone's starting point. Lock it to make it the same for the whole team.</p>`
       + PREFS.map(p => `<div class="tset-row"><div class="tset-label">${esc(p.label)}</div>
           <label class="tset-lock"><input type="checkbox" data-lock="${p.key}" ${s.locks && s.locks[p.key] ? "checked" : ""} /> 🔒 Lock</label>
@@ -1148,6 +1163,10 @@ class Team {
       + PERMS.map(p => `<div class="tset-row"><div class="tset-label">${esc(p.label)}${p.sub ? `<small>${esc(p.sub)}</small>` : ""}</div>${sw("perms." + p.key, s.perms && p.key in s.perms ? s.perms[p.key] : p.def)}</div>`).join("")
       + `<p class="data-note" style="margin-top:12px">Changes apply to everyone within a second or two. Firebase also enforces the permissions.</p>`;
     const { updateDoc } = this.fb;
+    body.querySelectorAll("select[data-start]").forEach(sel => sel.addEventListener("change", () => {
+      updateDoc(this.teamRef, { ["settings.start." + sel.dataset.start]: sel.value })
+        .then(() => APP.toast("Saved for the whole team")).catch(e => this.writeError(e));
+    }));
     body.querySelectorAll("input[data-k]").forEach(inp => inp.addEventListener("change", () => {
       updateDoc(this.teamRef, { ["settings." + inp.dataset.k]: inp.checked }).catch(e => this.writeError(e));
     }));

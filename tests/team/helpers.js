@@ -15,6 +15,8 @@ async function person(browser, name) {
     const file = route.request().url().split('/').pop();
     route.fulfill({ status: 200, contentType: 'text/javascript', body: fs.readFileSync(path.join(SDK_DIR, file)) });
   });
+  // As if this person used the app a moment ago, so it keeps their place (t135 tests the team's starting screen)
+  await ctx.addInitScript(() => { try { if (!localStorage.getItem('treeflow_team_seen')) localStorage.setItem('treeflow_team_seen', String(Date.now())); } catch (_) {} });
   const p = await ctx.newPage();
   p.errs = []; p.label = name;
   p.on('pageerror', e => p.errs.push(e.message));
