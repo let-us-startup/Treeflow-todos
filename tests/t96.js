@@ -17,11 +17,12 @@ const { chromium, devices } = require('playwright');
   ok(await p.isVisible('.dp-field.on[data-field="due"]'), 'Due is selected first');
   await p.tap('.dp-day[data-iso="2026-12-18"]'); await p.waitForTimeout(100);
   ok(await chip() === '📅 Tomorrow'.replace('📅 ', '📅Due ') || /Due Tomorrow/.test(await chip()), 'one tap sets due: ' + await chip());
-  await p.tap('.dp-field[data-field="start"]');
+  await p.tap('#sheet-dates-chip'); await p.waitForTimeout(100); await p.tap('.dp-field[data-field="start"]');
   await p.tap('.dp-day[data-iso="2026-12-14"]'); await p.waitForTimeout(100);
   ok(await p.isVisible('.dp-field.on[data-field="due"]'), 'after the start, it switches to Due');
   await p.tap('.dp-day[data-iso="2026-12-22"]'); await p.waitForTimeout(100);
   ok(/Mon 14 → Tue 22/.test(await chip()), 'range chip: ' + await chip());
+  await p.tap('#sheet-dates-chip'); await p.waitForTimeout(100); 
   ok(await p.locator('.dp-day.between').count() === 7, 'days between highlighted');
   await p.screenshot({ path: require('path').resolve(__dirname, '../screenshots/dates-range.png') });
   // a due day before the start becomes the new start
@@ -31,10 +32,12 @@ const { chromium, devices } = require('playwright');
   await p.tap('.dp-field[data-field="start"]'); await p.tap('.dp-day[data-iso="2026-12-28"]'); await p.waitForTimeout(100);
   ok(/Mon 28 → Mon 28/.test(await chip()) || /28/.test(await chip()), 'start after due moves the due: ' + await chip());
   // month nav + quick pick
+  if (!(await p.isVisible('#dates-backdrop.open'))) { await p.tap('#sheet-dates-chip'); await p.waitForTimeout(100); }
   await p.tap('.dp-nav[data-nav="1"]'); await p.waitForTimeout(50);
   ok((await p.textContent('.dp-month')).includes('January'), 'next month');
   await p.tap('.dp-pick:has-text("In a week")'); await p.waitForTimeout(50);
   ok(/24/.test(await chip()), 'quick pick In a week sets due 24th: ' + await chip());
+  await p.tap('#dates-backdrop .icon-btn');
   await p.tap('#btn-save-task'); await p.waitForTimeout(300);
   const t = await get('Range task');
   ok(t.startDate === '2026-12-24' || (t.startDate <= t.dueDate), 'saved with start ≤ due: ' + t.startDate + ' → ' + t.dueDate);
