@@ -5362,6 +5362,8 @@
         return { key: `estimate::${max === Infinity ? "over" : max}`, label, color, order: i + 1 };
       }
 
+      // A tag group can share its name with a built-in grouping ("Status"): then it needs telling apart.
+      function tagGroupClashes(name) { return ["status", "estimate", "due date"].includes(String(name || "").trim().toLowerCase()); }
       function getGroupBucket(task, groupSpec, tagMap) {
         if (!groupSpec || groupSpec === "none") return null;
         if (groupSpec === "estimate") return estimateBucket(task);
@@ -5379,7 +5381,7 @@
             .filter(t => t && t.groupId === groupId);
 
           if (matchingTags.length === 0) {
-            return { key: `${groupSpec}::none`, label: `No ${groupLabel}`, color: null, order: 999 };
+            return { key: `${groupSpec}::none`, label: `No ${groupLabel}${tagGroupClashes(groupLabel) ? " tag" : ""}`, color: null, order: 999 };
           }
           const primaryTag = matchingTags[0];
           const orderIdx = groupObj && Array.isArray(groupObj.tags)
@@ -5915,7 +5917,7 @@
         toggleBtn.setAttribute("aria-expanded", String(Boolean(state.drawerOpen)));
 
         // Group By choices come from the tag groups that exist, plus Due Date and Status.
-        const groupOpts = [["estimate", "Estimate"]].concat(state.tagGroups.map(g => ["tagGroup:" + g.id, g.name])).concat([["due", "Due Date"], ["timeline", "Timeline (start → due)"], ["status", "Status"]]);
+        const groupOpts = [["estimate", "Estimate"]].concat(state.tagGroups.map(g => ["tagGroup:" + g.id, tagGroupClashes(g.name) ? `${g.name} (tags)` : g.name])).concat([["due", "Due Date"], ["timeline", "Timeline (start → due)"], ["status", "Status"]]);
         [["group-by-primary", "None (Hierarchy)", "groupByPrimary"], ["group-by-secondary", "None", "groupBySecondary"]].forEach(([id, noneLabel, key]) => {
           const sel = document.getElementById(id);
           sel.innerHTML = [["none", noneLabel]].concat(groupOpts)
