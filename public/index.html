@@ -4311,7 +4311,7 @@
         });
         const n = load.get("__none") || EMPTY_LOAD;
         items.push({ html: `${avatarHtml(null, "lg")}<span class="pick-main"><span class="pick-name">Nobody's</span><span class="pick-sub">${n.open} open tasks not assigned yet</span></span>`, selected: state.personFilter === "__none", onClick: () => set("__none") });
-        openPickList({ title: "Show tasks for", note: "Priority is numbered for the person you pick.", items, footer: { label: "Open Workload →", onClick: openWorkload } });
+        openPickList({ title: "Show tasks for", note: "Priority is numbered for the person you pick.", items, footer: canSeeTeamPage() ? { label: "Open Workload →", onClick: openWorkload } : null });
       }
 
       // Workload: how much each person has, against their weekly hours.
@@ -4322,7 +4322,9 @@
         teamPageOn = !!on;
         try { localStorage.setItem(TEAM_PAGE_KEY, teamPageOn ? "1" : "0"); } catch (e) {}
       }
-      function teamPageShown() { return teamPageOn && teamOn(); }
+      // The owner can hide the Team tab from everyone else (Team settings)
+      function canSeeTeamPage() { const t = teamApi(); return teamOn() && (!t.canSeeTeamPage || t.canSeeTeamPage()); }
+      function teamPageShown() { return teamPageOn && canSeeTeamPage(); }
       function openWorkload() { openMode("team"); }
       // Workload: per person, the work that belongs to a day or this week — how many tasks, how many
       // done, how many left, and the estimated hours in total and still left.
@@ -5617,9 +5619,10 @@
       }
 
       function renderViewsBar() {
+        if (teamPageOn && teamOn() && !canSeeTeamPage()) setTeamPage(false); // hidden while they were on it
         const team = teamPageShown();
         const mode = team ? "team" : viewMode(state.activeViewId);
-        document.getElementById("mode-team").hidden = !teamOn();
+        document.getElementById("mode-team").hidden = !canSeeTeamPage();
         document.querySelectorAll("#top-modes .mode-btn").forEach(btn => {
           const on = btn.dataset.mode === mode;
           btn.classList.toggle("active", on);
@@ -5804,7 +5807,7 @@
 
       function openMode(mode) {
         if (mode === "team") {
-          if (!teamOn()) return;
+          if (!canSeeTeamPage()) return;
           setTeamPage(true);
           renderAll();
           window.scrollTo({ top: 0 });

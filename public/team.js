@@ -31,6 +31,7 @@ const PREFS = [
   { key: "timerKeepAwake", label: "Keep screen on during timer", def: true }
 ];
 const PERMS = [
+  { key: "devSeeTeam", label: "Members can see the Team tab", sub: "When off, only you see Team and Workload", def: true },
   { key: "devDeleteOwn", label: "Members can delete tasks they created", def: true },
   { key: "devDeleteAny", label: "Members can delete anyone's tasks", def: false },
   { key: "devReorderPrio", label: "Members can change priorities", sub: "Star, Do it now and reordering the Priority lane", def: true },
@@ -200,6 +201,7 @@ class Team {
       canDeleteView: (v) => (v.scope === "team" ? this.isOwner() : true),
       canSaveViews: () => this.isOwner() || this.perm("devSaveViews"),
       canEditTags: () => this.isOwner() || this.perm("devEditTags"),
+      canSeeTeamPage: () => this.canSeeTeamPage(),
       canAssignAny: () => this.perm("devAssign"),
       ready: () => this.ready,
       members: () => (this.teamData && this.teamData.members) || {},
@@ -215,6 +217,8 @@ class Team {
 
   isOwner() { return !!(this.user && this.teamData && this.teamData.ownerUid === this.user.uid); }
   perm(key) { const p = this.teamData && this.teamData.settings && this.teamData.settings.perms; return !!(p && p[key]); }
+  // On unless the owner turned it off (teams from before this setting have no value)
+  canSeeTeamPage() { const p = this.settings().perms; return this.isOwner() || !p || p.devSeeTeam !== false; }
   settings() { return (this.teamData && this.teamData.settings) || DEFAULT_SETTINGS; }
 
   // ---------- sign-in ----------
@@ -1036,7 +1040,7 @@ class Team {
       menu.insertBefore(box, menu.firstChild);
     }
     box.innerHTML = `<div class="more-item" style="cursor:default"><b>${esc(u.displayName || "Signed in")}</b><span class="more-item-note">${esc(u.email)} · ${this.isOwner() ? "Owner" : "Member"}</span></div>`
-      + `<button type="button" class="more-item" role="menuitem" data-team="workload">Workload</button>`
+      + (this.canSeeTeamPage() ? `<button type="button" class="more-item" role="menuitem" data-team="workload">Workload</button>` : "")
       + `<button type="button" class="more-item" role="menuitem" data-team="plan">Week plan</button>`
       + `<button type="button" class="more-item" role="menuitem" data-team="reports">Reports</button>`
       + `<button type="button" class="more-item" role="menuitem" data-team="team">Team</button>`
@@ -1044,7 +1048,8 @@ class Team {
       + (this.isOwner() ? `<button type="button" class="more-item" role="menuitem" data-team="backup">Download team backup</button>` : "")
       + `<button type="button" class="more-item" role="menuitem" data-team="signout">Sign out</button>`;
     box.querySelector('[data-team="team"]').addEventListener("click", () => { closeMore(); this.openTeamModal(); });
-    box.querySelector('[data-team="workload"]').addEventListener("click", () => { closeMore(); APP.openWorkload(); });
+    const wl = box.querySelector('[data-team="workload"]');
+    if (wl) wl.addEventListener("click", () => { closeMore(); APP.openWorkload(); });
     box.querySelector('[data-team="plan"]').addEventListener("click", () => { closeMore(); APP.openPlanner(); });
     box.querySelector('[data-team="reports"]').addEventListener("click", () => { closeMore(); APP.openReports(); });
     const bk = box.querySelector('[data-team="backup"]');
@@ -1161,7 +1166,7 @@ class Team {
           ${sw("prefs." + p.key, s.prefs && p.key in s.prefs ? s.prefs[p.key] : p.def)}</div>`).join("")
       + `<div class="tset-section">Permissions</div>`
       + PERMS.map(p => `<div class="tset-row"><div class="tset-label">${esc(p.label)}${p.sub ? `<small>${esc(p.sub)}</small>` : ""}</div>${sw("perms." + p.key, s.perms && p.key in s.perms ? s.perms[p.key] : p.def)}</div>`).join("")
-      + `<p class="data-note" style="margin-top:12px">Changes apply to everyone within a second or two. Firebase also enforces the permissions.</p>`;
+      + `<p class="data-note" style="margin-top:12px">Changes apply to everyone within a second or two. Firebase also enforces them, except the Team tab, which is only hidden from view.</p>`;
     const { updateDoc } = this.fb;
     body.querySelectorAll("select[data-start]").forEach(sel => sel.addEventListener("change", () => {
       updateDoc(this.teamRef, { ["settings.start." + sel.dataset.start]: sel.value })
