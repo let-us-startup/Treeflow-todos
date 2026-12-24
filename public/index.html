@@ -9169,7 +9169,7 @@
         const pool = state.tasks.filter(t => t.title && !excluded.has(t.id));
         const parents = new Set(pool.map(t => t.parentId).filter(Boolean));
         for (let s = 0; s < words.length; s++) {
-          const hits = [];
+          let hits = [];
           pool.forEach(t => {
             const n = nameWords(t.title);
             let run = 0;
@@ -9177,7 +9177,14 @@
             if (run) hits.push({ t, n, run });
           });
           if (!hits.length) continue;
-          const most = Math.max(...hits.map(h => h.run)), used = words.slice(s, s + most), first = words[s].w;
+          const first = words[s].w;
+          // The word itself beats a longer word that begins with it: "Local" is "Local notification" before "Localisation".
+          // Once more is typed after it, the longer word isn't meant at all.
+          const exact = (h) => h.n.raw.includes(first) || h.n.pairs.includes(first), exactStart = (h) => h.n.first === first || h.n.firstPair === first;
+          if (words[s + 1] && hits.some(exact)) hits = hits.filter(exact);
+          const strict = hits.some(exactStart);
+          hits.forEach(h => { h.close = !strict || exact(h); });
+          const most = Math.max(...hits.filter(h => h.close).map(h => h.run)), used = words.slice(s, s + most);
           hits.forEach(h => {
             h.whole = searchWords(h.t.title).every(o => used.some(u => sameWord(u.w, o.w)));
             h.holds = Boolean(h.t.isFolder) || parents.has(h.t.id);
@@ -9190,7 +9197,7 @@
           hits.forEach(h => { if (!h.whole && !h.starts && startRun >= h.run) h.feature = false; });
           const mostFeature = Math.max(0, ...hits.filter(h => h.feature).map(h => h.run));
           const list = hits.filter(h => h.run === most || h.whole || (h.feature && h.run === mostFeature))
-            .sort((x, y) => (y.feature - x.feature) || (y.run - x.run) || (y.starts - x.starts) || (y.holds - x.holds) || (x.depth - y.depth)
+            .sort((x, y) => (y.close - x.close) || (y.feature - x.feature) || (y.run - x.run) || (y.starts - x.starts) || (y.holds - x.holds) || (x.depth - y.depth)
               || (x.n.raw.length - y.n.raw.length) || ((y.t.updatedAt || 0) - (x.t.updatedAt || 0)));
           return { list, phrase: text.slice(words[s].from, words[s + most - 1].to) };
         }

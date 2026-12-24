@@ -41,8 +41,14 @@ const path = require('path');
     ['Notification not coming in group chat', '→Notification on chat', 'the first word decides; starts with it, though nested'],
     ['Task page scroll', '→Tasks page', 'one letter off in the plural'],
   ]) { const g = await best(t); ok(g === want, `"${t}" ${g} (${why})`); }
+  // "Local" is a word of its own: not the start of "Localisation"
+  await p.evaluate(() => { const s = window.TreeFlowApp.getState(); const T = (id, title, parentId) => ({ id, title, parentId, completed: false, tagIds: [], createdAt: 1, updatedAt: 1 });
+    s.tasks.push(T('lo', 'Localisation', null), T('lo1', 'Hindi texts', 'lo'), T('nf', 'Notifications', 'r'), T('ln', 'Local notification', 'nf')); });
+  for (const [t, want] of [['Local', 'Local notification'], ['Local n', 'Local notification'], ['Local notification', 'Local notification'], ['Local notification sound', 'Local notification'], ['Local cache', 'Local notification'],
+    ['Loca', 'Localisation'], ['Locali', 'Localisation'], ['Localisation', 'Localisation'], ['Localisation of notification', 'Localisation']]) { const g = await best(t); ok(g === '→' + want, `"${t}" ${g}`); }
   const listed = async (n) => { await best(n); if (!(await p.isVisible('#loc-more'))) return 'only →' + await p.textContent('#loc-best .loc-best-name'); await p.tap('#loc-more'); await p.waitForTimeout(150); const r = await p.$$eval('#loc-dd-list .loc-opt:has(mark) .loc-opt-name', e => e.map(x => x.textContent).join()); await p.keyboard.press('Escape'); return r; };
-  let l = await listed('Tasks page scroll'); ok(l === 'only →Tasks page', 'not everything with "task" in it: ' + l);
+  let l = await listed('Local'); ok(l === 'Local notification,Localisation', 'both are listed while "Local" may still grow: ' + l);
+  l = await listed('Tasks page scroll'); ok(l === 'only →Tasks page', 'not everything with "task" in it: ' + l);
   l = await listed('Chat page send button not visible'); ok(l === 'Chat page,Chat page send button stuck', 'the similar task is listed under its feature: ' + l);
   // Where it lives: a small breadcrumb above the name
   const path_ = async (n) => { await best(n); return (await p.$('#loc-best .loc-best-path')) ? await p.textContent('#loc-best .loc-best-path') : ''; };
