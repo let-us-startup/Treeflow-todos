@@ -2832,7 +2832,7 @@
     <div data-src-line="2832" class="context-toolbar">
       <div data-src-line="2833" class="context-title-group">
         <h2 data-src-line="2834" id="active-view-heading" class="active-view-heading">Plan</h2>
-        <span data-src-line="2835" id="task-count-pill" class="count-pill">0 tasks</span>
+        <span data-src-line="2835" id="task-count-pill" class="count-pill" hidden>0 tasks</span>
         <button data-src-line="2836" id="person-filter-chip" type="button" class="person-chip" hidden aria-label="Show tasks for"></button>
         <button data-src-line="2837" id="week-filter-chip" type="button" class="person-chip on" hidden title="Showing only tasks planned for this week. Tap to show all.">📅 This week ✕</button>
       </div>
@@ -8525,10 +8525,9 @@
         const countPill = document.getElementById("task-count-pill");
         const realCount = filteredTasks.filter(t => !t.isFolder).length;
         countPill.textContent = `${realCount} ${realCount === 1 ? "task" : "tasks"}` + (listLeft > 0 ? ` · ${formatMinutes(listLeft)} left` : "");
-        // Inside a drilled-down task the card already shows its counts, so only show this at the top level.
-        // In Execute the overall total is never shown (any view, filtered or not); Plan and Recent keep it.
-        // A view can turn it on ("Show total at the top"); it then counts only the groups on screen.
-        countPill.hidden = !!state.focusedTaskId || (viewMode(state.activeViewId) === "execute" && !state.showTotal);
+        // Off everywhere, except an Execute view that turned on "Show total at the top" (it counts only the groups on
+        // screen). Never inside a drilled-down task: its card already shows the counts.
+        countPill.hidden = !!state.focusedTaskId || viewMode(state.activeViewId) !== "execute" || !state.showTotal;
 
         const toggleAllBtn = document.getElementById("btn-expand-collapse-all");
         // Icon only: arrows pointing in = collapse all, pointing out = expand all.

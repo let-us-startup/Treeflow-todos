@@ -46,9 +46,13 @@ const { chromium, devices } = require('playwright');
   await p.tap('#views-bar .view-chip:has-text("Timeline")'); await p.waitForTimeout(250);
   ok(/^2 tasks · 2h left/.test(await pill()), 'saved with Timeline: ' + await pill());
   await p.screenshot({ path: require('path').resolve(__dirname, '../screenshots/show-total.png') });
-  // Plan: always shows the total, no switch
+  // Plan and Recent: no total, no switch
   await p.tap('#mode-plan'); await p.waitForTimeout(200);
-  ok(/tasks/.test(await pill()), 'Plan keeps its total: ' + await pill());
+  ok(await pill() === '(hidden)', 'Plan: no total');
+  await p.screenshot({ path: require('path').resolve(__dirname, '../screenshots/no-total-plan.png'), clip: { x: 0, y: 0, width: 390, height: 420 } });
+  await p.tap('#mode-recent'); await p.waitForTimeout(200);
+  ok(await pill() === '(hidden)', 'Recent: no total');
+  await p.tap('#mode-plan'); await p.waitForTimeout(200);
   await p.tap('#btn-toggle-drawer'); await p.waitForTimeout(200);
   ok(!(await p.isVisible('#chk-show-total')), 'no switch in Plan');
   ok(!errs.length, 'no page errors ' + errs.join(' | '));

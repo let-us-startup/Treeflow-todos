@@ -55,7 +55,7 @@ const { chromium, devices } = require('playwright');
   ok(!(await p.isVisible('#task-count-pill')), 'Execute without a Due filter: no overall pill');
   await p.tap('#btn-close-drawer').catch(() => {}); await p.waitForTimeout(200);
   await p.tap('#mode-plan'); await p.waitForTimeout(200);
-  ok(await p.isVisible('#task-count-pill') && /tasks/.test(await p.textContent('#task-count-pill')), 'Plan: pill unchanged: ' + await p.textContent('#task-count-pill'));
+  ok(!(await p.isVisible('#task-count-pill')), 'Plan: no pill');
   // Filters open as a dialog: tapping outside, ✕ or Esc closes it, and it doesn't reopen on reload
   await p.tap('#btn-toggle-drawer'); await p.waitForTimeout(200);
   ok(await p.isVisible('#filter-dialog.open #filter-drawer'), 'filters open as a dialog');
