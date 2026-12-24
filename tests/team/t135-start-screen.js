@@ -1,7 +1,7 @@
 // The owner sets where everyone starts: sub view, Priority filter and sort. Used on a refresh by hand, when the page
 // comes back by itself after 30 minutes, and after 4 hours away.
 const { chromium } = require('playwright');
-const { ok, wait, until, local, shot, twoPeople, done } = require('./helpers');
+const { ok, wait, until, local, uidOf, shot, twoPeople, done } = require('./helpers');
 (async () => {
   const browser = await chromium.launch();
   const { A, B } = await twoPeople(browser);
@@ -18,9 +18,9 @@ const { ok, wait, until, local, shot, twoPeople, done } = require('./helpers');
   await shot(A, 'team-start');
   await A.selectOption('[data-start="view"]', 'today'); await A.selectOption('[data-start="prioFilter"]', 'today'); await A.selectOption('[data-start="prioSort"]', 'due');
   ok(await until(() => B.evaluate(() => { const s = JSON.parse(localStorage.getItem('treeflow_team_start') || '{}'); return s.view === 'today' && s.prioFilter === 'today' && s.prioSort === 'due'; })), 'the choice reaches the member');
-  const where = (p) => p.evaluate(() => { const s = window.TreeFlowApp.getState(); return { view: s.activeViewId, task: s.focusedTaskId || null, q: s.searchQuery, filter: localStorage.getItem('treeflow_prio_filter'), sort: localStorage.getItem('treeflow_prio_sort'), lane: (document.querySelector('#prio-filter-btn') || {}).innerText }; });
+  const where = (p) => p.evaluate(() => { const s = window.TreeFlowApp.getState(); return { view: s.activeViewId, task: s.focusedTaskId || null, q: s.searchQuery, person: s.personFilter || null, chip: document.getElementById('person-filter-chip').innerText.replace(/\s+/g, ' ').trim(), filter: localStorage.getItem('treeflow_prio_filter'), sort: localStorage.getItem('treeflow_prio_sort'), lane: (document.querySelector('#prio-filter-btn') || {}).innerText }; });
   const is = async (p, view) => { try { const w = await where(p); return w.view === view && w; } catch (_) { return false; } };
-  const wander = (p) => p.evaluate(() => { const s = window.TreeFlowApp.getState(); s.activeViewId = 'view-all'; s.focusedTaskId = 'One'; s.searchQuery = ''; localStorage.removeItem('treeflow_prio_filter'); localStorage.setItem('treeflow_prio_sort', 'manual'); window.TreeFlowApp.render(); window.TreeFlowApp.applyRemote(() => {}); });
+  const wander = (p) => p.evaluate(() => { const s = window.TreeFlowApp.getState(); s.activeViewId = 'view-all'; s.focusedTaskId = 'One'; s.searchQuery = ''; s.personFilter = null; localStorage.removeItem('treeflow_prio_filter'); localStorage.setItem('treeflow_prio_sort', 'manual'); window.TreeFlowApp.render(); window.TreeFlowApp.applyRemote(() => {}); });
   // Reload as if the app was last on screen this long ago (written after the page's own "seen" on its way out)
   const reload = async (p, minutesAgo) => {
     await p.evaluate((m) => window.addEventListener('pagehide', () => localStorage.setItem('treeflow_team_seen', String(Date.now() - m * 60000))), minutesAgo);
@@ -33,10 +33,12 @@ const { ok, wait, until, local, shot, twoPeople, done } = require('./helpers');
   await reload(B, 31);
   w = await until(() => is(B, 'today'));
   ok(w && !w.task && w.filter === 'today' && w.sort === 'due' && /Today/.test(w.lane), 'after 30 minutes: the team start ' + JSON.stringify(w));
+  const ub = await uidOf(B), ua = await uidOf(A);
+  ok(w.person === ub && /Mine/.test(w.chip), 'and on their own tasks: ' + w.chip);
   // by hand: always, even a moment later; not when the phone had closed the page, nor for the update button
   await wander(B); await B.evaluate(() => localStorage.setItem('test_by_hand', '1')); await reload(B, 0);
   w = await until(() => is(B, 'today'));
-  ok(w && !w.task && w.filter === 'today', 'refreshed by hand right away: the team start ' + JSON.stringify(w));
+  ok(w && !w.task && w.person === ub && w.filter === 'today', 'refreshed by hand right away: the team start ' + JSON.stringify(w));
   await B.context().addInitScript(() => { if (localStorage.getItem('test_discarded')) Object.defineProperty(document, 'wasDiscarded', { get: () => true }); });
   await wander(B); await B.evaluate(() => localStorage.setItem('test_discarded', '1')); await reload(B, 5);
   ok((await where(B)).task === 'One', 'a page the phone had closed keeps the place');
@@ -50,11 +52,12 @@ const { ok, wait, until, local, shot, twoPeople, done } = require('./helpers');
   };
   await wander(B); await away(B, 3);
   ok((await where(B)).task === 'One', '3 hours away keeps the place');
-  await B.evaluate(() => { window.TreeFlowApp.getState().searchQuery = 'zzz'; });
+  ok((await where(B)).person === null, 'Everyone, once picked, stays until then');
+  await B.evaluate((u) => { const s = window.TreeFlowApp.getState(); s.searchQuery = 'zzz'; s.personFilter = u; }, ua);
   await B.tap('.fab-add'); await wait(300); await B.fill('#task-title-input', 'Half written');
   await away(B, 4.1);
   w = await where(B);
-  ok(w.view === 'today' && !w.task && w.q === '' && w.filter === 'today', '4 hours away: back to the start');
+  ok(w.view === 'today' && !w.task && w.q === '' && w.person === ub && w.filter === 'today', '4 hours away: back to the start');
   ok(await B.inputValue('#task-title-input') === 'Half written', 'a half-written task is still there');
   // the default view goes away
   await local(A, `st.views = st.views.filter(v => v.id !== 'today');`);

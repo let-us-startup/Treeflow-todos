@@ -11740,7 +11740,8 @@
       }, 700);
 
       // ---------- Where everyone starts (team mode) ----------
-      // The owner picks a sub view, and the Priority filter and sort, in Team settings. Each person goes back
+      // The owner picks a sub view, and the Priority filter and sort, in Team settings; the person filter starts
+      // on whoever is signed in. Each person goes back
       // there when they refresh the page, when it's opened or reloaded by the phone after 30 minutes, and after
       // 4 hours without the app on screen. In between, their own choices stay.
       const SEEN_KEY = "treeflow_team_seen", START_KEY = "treeflow_team_start";
@@ -11763,6 +11764,11 @@
         closeSearchBox();
         state.drawerOpen = false;
         state.prioShowDone = false;
+        // Your own tasks. Opened from the cache, team.js isn't here yet: it left your id behind.
+        let me = myUid();
+        if (!me) { try { me = localStorage.getItem("treeflow_team_last"); } catch (_) {} }
+        state.personFilter = me || null;
+        assigneeMemo = null;
         loadViewFields(view);
         setPrioFilter(views.some(v => v.id === s.prioFilter) ? s.prioFilter : "");
         try { localStorage.setItem(PRIO_SORT_KEY, PRIO_SORTS.some(o => o.id === s.prioSort) ? s.prioSort : "manual"); } catch (_) {}
