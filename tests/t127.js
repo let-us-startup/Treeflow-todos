@@ -32,7 +32,7 @@ const path = require('path');
   ok(await p.evaluate(() => document.activeElement.id) === 'task-title-input', 'still typing in the name');
   ok(await sug() === '- 1 match', 'then only the list is offered: ' + await sug());
   await type('the log in page is slow');
-  ok(await vis('#loc-best') === '-' , 'a picked place is not second-guessed');
+  ok(await vis('#loc-best') === '→Login page', 'a different name gets a new suggestion: ' + await sug());
   await p.tap('#btn-draft-discard').catch(() => {});
   await p.keyboard.press('Escape'); await p.waitForTimeout(200);
   await p.evaluate(() => localStorage.removeItem('treeflow_draft_create')); await p.reload(); await p.waitForTimeout(300);
@@ -64,6 +64,19 @@ const path = require('path');
   await p.tap('#fab-add-task'); await p.waitForTimeout(250); await type('milk');
   ok(await vis('#loc-best') === '→Buy milk <b>now</b>', 'names shown as text');
   ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'fits the phone');
+  // Several tasks in a row, and a place picked by hand before typing
+  await p.tap('#loc-best'); await p.fill('#task-title-input', 'one'); await p.tap('#btn-save-task'); await p.waitForTimeout(300);
+  for (const n of ['first', 'second', 'third']) {
+    await p.tap('#fab-add-task'); await p.waitForTimeout(250); await type('login ' + n);
+    ok(await vis('#loc-best') === '→Login page' || await loc() === 'Login page', n + ' task in a row: ' + await sug() + ' in ' + await loc());
+    await p.tap('#loc-trigger'); await p.waitForTimeout(100); await p.fill('#loc-dd-search', 'planning'); await p.waitForTimeout(80);
+    await p.tap('#loc-dd-list .loc-opt:has-text("App dev") .loc-opt-name'); await p.waitForTimeout(260);
+    ok(await vis('#loc-best') === '-', 'just picked by hand: not second-guessed');
+    await p.tap('#btn-save-task'); await p.waitForTimeout(300);
+  }
+  await p.tap('#fab-add-task'); await p.waitForTimeout(250); await p.tap('#loc-trigger'); await p.waitForTimeout(100); await p.fill('#loc-dd-search', 'planning'); await p.waitForTimeout(80);
+  await p.tap('#loc-dd-list .loc-opt:has-text("App dev") .loc-opt-name'); await p.waitForTimeout(200); await type('milk');
+  ok(/^→Buy milk/.test(await vis('#loc-best')), 'place picked before typing: still suggests ' + await sug());
   ok(!errs.length, 'no page errors ' + errs.join(' | '));
   await b.close();
   process.exit(fails ? 1 : 0);

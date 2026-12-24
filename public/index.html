@@ -8888,30 +8888,44 @@
         out.forEach(x => { x.depth = getAncestorChain(x.t.id).length; });
         return out.sort((x, y) => (x.depth - y.depth) || (y.score - x.score) || ((y.t.updatedAt || 0) - (x.t.updatedAt || 0))).slice(0, LOC_MATCH_MAX);
       }
-      // The typed name without the words that found the place: "Fix crash in Shorebird" put in Shorebird is "Fix crash".
-      // null when nothing matched, or when nothing would be left.
+      // The typed name without the words that found the place, when they stand at its start or end:
+      // "Shorebird crash" or "Crash in Shorebird", put in Shorebird, is "Crash". In the middle they're part of the sentence.
+      // null when there's nothing to take out, or when nothing would be left.
       function nameWithoutPlace(title, placeTitle) {
-        const place = simWords(placeTitle), own = plainWords(placeTitle);
+        const place = [...simWords(placeTitle)], own = plainWords(placeTitle);
         const parts = String(title || "").split(/([\p{L}\p{N}]+)/u); // odd parts are words
-        const word = (i) => (parts[i] || "").toLowerCase(), cut = new Set();
-        for (let i = 1; i < parts.length; i += 2) {
+        const word = (i) => (parts[i] || "").toLowerCase(), cut = new Set(), last = parts.length - 2;
+        for (let i = 1; i <= last; i += 2) {
           const w = word(i);
-          if (w.length >= 3 && !SIM_STOP.has(w) && [...place].some(x => nearWord(w, x))) cut.add(i);
-          if (i + 2 < parts.length && /^[\s-]*$/.test(parts[i + 1]) && own.includes(w + word(i + 2))) { cut.add(i); cut.add(i + 2); } // "log in" ~ "login"
+          if (w.length >= 3 && !SIM_STOP.has(w) && place.some(x => nearWord(w, x))) cut.add(i);
+          if (i + 2 <= last && /^[\s-]*$/.test(parts[i + 1]) && own.includes(w + word(i + 2))) { cut.add(i); cut.add(i + 2); } // "log in" ~ "login"
         }
-        if (!cut.size) return null;
-        const GAP = "\u0000", removed = [];
-        parts.forEach((x, i) => { if (cut.has(i)) { if (cut.has(i - 2)) removed[removed.length - 1] += parts[i - 1] + x; else removed.push(x); } });
-        const small = "(?:in|on|at|to|of|for|from|into|with|by|the|a|an|and)";
-        let left = parts.map((x, i) => cut.has(i) ? GAP : x).join("")
-          .replace(/\u0000['’]s(?![\p{L}\p{N}])/gu, GAP)                       // Shorebird's
-          .replace(/[(\[{"“]\s*\u0000(?:\s*\u0000)*\s*[)\]}"”]/g, GAP)            // (Shorebird)
-          .replace(/-?\u0000(?:[\s\-–—:,\/|&]*\u0000)*-?/g, GAP);
-        // Small words that only led to the removed ones
-        left = left.replace(new RegExp(`(^|[^\\p{L}\\p{N}])(?:${small}\\s+)+\\u0000(?=\\s*(?:$|[.,;:!?)]|${small}(?![\\p{L}\\p{N}])))`, "giu"), "$1" + GAP)
-          .replace(new RegExp(`^\\s*\\u0000[\\s\\-–—:,;.\\/|]*(?:${small}\\s+)*`, "iu"), "")
-          .replace(/[\s\-–—:,;\/|]*\u0000\s*$/, "")
-          .replace(/\u0000/g, "").replace(/\s+([.,;:!?)])/g, "$1").replace(/\s+/g, " ").trim();
+        const lead = "(?:in|on|at|to|of|for|from|into|with|by|and)", art = "(?:the|a|an)";
+        let from = 0, to = parts.length;
+        const removed = [];
+        // Start: "Shorebird …", "The Shorebird …", "In the Shorebird …"
+        let a = 1;
+        while (a <= last && !cut.has(a) && new RegExp(`^(?:${lead}|${art})$`).test(word(a))) a += 2;
+        if (cut.has(a)) {
+          let b = a;
+          while (cut.has(b + 2)) b += 2;
+          from = b + 1;
+          removed.push(parts.slice(a, b + 1).join(""));
+        }
+        if (from > last) return null;
+        // End: "… in Shorebird"
+        if (cut.has(last)) {
+          let b = last;
+          while (cut.has(b - 2)) b -= 2;
+          to = b;
+          removed.push(parts.slice(b, last + 1).join(""));
+        }
+        if (!removed.length) return null;
+        let left = parts.slice(from, to).join("");
+        const small = `(?:${lead}\\s+)?(?:${art}\\s+)?`; // small words that only led to the removed ones
+        if (from) left = left.replace(/^['’]s(?![\p{L}\p{N}])/u, "").replace(/^[\s\-–—:,;.\/|&)\]}"”]+/, "").replace(new RegExp("^" + small, "i"), "");
+        if (to < parts.length) left = left.replace(/[\s\-–—:,;\/|&([{"“]+$/, " ").replace(new RegExp(`(^|\\s)${small}$`, "i"), "") + (/^\s*[?!]+\s*$/.test(parts[last + 1]) ? parts[last + 1].trim() : "");
+        left = left.replace(/[\s\-–—:,;\/|]+$/, "").trim();
         if (!/[\p{L}\p{N}]/u.test(left)) return null;
         const first = left.match(/^\S+/)[0];
         if (first === first.toLowerCase()) left = left[0].toUpperCase() + left.slice(1); // "iOS" stays "iOS"
@@ -8931,6 +8945,7 @@
         if (!r) return;
         const from = inp.value.trim();
         inp.value = r.name;
+        modalState.locPicked = r.name;
         updateSaveEnabled();
         setNameTrim({ from, to: r.name, removed: r.removed });
         inp.setSelectionRange(r.name.length, r.name.length);
@@ -8938,6 +8953,7 @@
       function undoNameTrim() {
         const inp = document.getElementById("task-title-input");
         if (nameTrim && inp.value.startsWith(nameTrim.to)) inp.value = nameTrim.from + inp.value.slice(nameTrim.to.length); // keeps what was typed since
+        modalState.locPicked = inp.value.trim();
         setNameTrim(null);
         updateSaveEnabled();
         inp.focus();
@@ -8951,8 +8967,8 @@
           const list = on ? findPlaces(title) : [];
           const here = modalState && modalState.selectedParentId;
           const others = list.filter(x => x.t.id !== here);
-          // Once you've picked a place (or you're in the best one already), only the list is offered
-          const best = others.length && !modalState.locPicked && list[0].t.id !== here ? others[0].t : null;
+          // Right after you pick a place (or when you're in the best one already), only the list is offered; a changed name gets a new suggestion
+          const best = others.length && modalState.locPicked !== title && list[0].t.id !== here ? others[0].t : null;
           const bestBtn = document.getElementById("loc-best"), moreBtn = document.getElementById("loc-more");
           const n = others.length - (best ? 1 : 0);
           bestBtn.hidden = !best;
@@ -9235,7 +9251,7 @@
       function sheetSnapshot() {
         if (subSheet) closeSubDetails(true);
         const ms = JSON.parse(JSON.stringify(modalState || {}));
-        ["openGroupId", "locOpen", "locKbIndex", "tagQuery", "calMonth", "dateField"].forEach(k => delete ms[k]);
+        ["openGroupId", "locOpen", "locKbIndex", "locPicked", "tagQuery", "calMonth", "dateField"].forEach(k => delete ms[k]);
         return {
           kind: ms.mode === "edit" ? "edit" : "create", taskId: ms.editingTaskId || null, ms,
           title: document.getElementById("task-title-input").value, desc: document.getElementById("task-desc-input").value,
@@ -9765,7 +9781,7 @@
 
       function chooseLocation(id) {
         modalState.selectedParentId = id || null;
-        modalState.locPicked = true;
+        modalState.locPicked = document.getElementById("task-title-input").value.trim(); // the name it was picked for
         updateLocSuggest();
         renderLocTrigger();
         renderTaskModalTags(); // the person chip can follow the new parent
