@@ -95,6 +95,22 @@ service cloud.firestore {
         }
       }
 
+      // Activity log: what each person changed. Members add their own entries; nobody edits them.
+      match /activity/{entryId} {
+        allow read: if isMember(t);
+        allow create: if isMember(t)
+          && request.resource.data.keys().hasOnly(['at', 'by', 'byName', 'type', 'taskId', 'title', 'text'])
+          && request.resource.data.by == request.auth.uid
+          && request.resource.data.at is number
+          && request.resource.data.type in ['completed', 'reopened', 'changed', 'deleted', 'comment']
+          && request.resource.data.taskId is string && request.resource.data.taskId.size() <= 200
+          && request.resource.data.title is string && request.resource.data.title.size() <= 500
+          && request.resource.data.text is string && request.resource.data.text.size() <= 500;
+        allow update: if false;
+        // Goes with its comment when that is deleted
+        allow delete: if isMember(t) && (isOwner(t) || (resource.data.by == request.auth.uid && resource.data.type == 'comment'));
+      }
+
       // Views the owner shares with everyone.
       match /views/{viewId} {
         allow read: if isMember(t);

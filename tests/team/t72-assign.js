@@ -36,7 +36,7 @@ const row = (title) => `#task-output .task-row:has(.task-title-btn:text-is("${ti
   await A.tap('#pick-backdrop .pick-link'); await wait(200); // Done
   ok((await task(A, 'Payments')).assigneeUid === ub, 'parent assigned to developer');
   ok(await until(async () => (await task(B, 'Payments')).assigneeUid === ub), 'developer receives the assignment');
-  ok(/Me/.test(await B.innerText(`${row('Payments')} .assign-chip`)), 'developer\'s row says "Me"');
+  ok(await until(async () => /Me/.test(await B.innerText(`${row('Payments')} .assign-chip`))), 'developer\'s row says "Me"');
   ok(await B.evaluate(() => [...document.querySelectorAll('#task-output .task-row')].filter(r => /Stripe keys|Refunds/.test(r.textContent)).every(r => r.querySelector('.assign-chip.inherited'))), 'subtasks follow the parent (dashed chip)');
   ok(/Dev/.test(await A.innerText(`${row('Payments')} .assign-chip`)), 'owner\'s row shows the developer\'s initials and name');
   await shot(A, 'team-assign-rows');

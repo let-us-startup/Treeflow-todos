@@ -55,7 +55,7 @@ const { chromium, devices } = require('playwright');
     ok(r.groups === 0 && r.ids.includes('f') && new Set(r.ids).size === r.ids.length && r.ids.every(i => 'dfmt'.includes(i)), `Execute "${c}": one flat list, each match once: ${r.ids}`);
   }
   await p.tap('#mode-recent'); await p.waitForTimeout(250);
-  ok(!/[awok]/.test((await shown()).replace('fk', 'k')) && /f/.test(await shown()), 'Recent: only the matches: ' + await shown());
+  const acts = await p.$$eval('.act-row', e => e.map(x => x.dataset.actTask)); ok(acts.every(i => 'dfmt'.includes(i)), 'Activity: only the matches: ' + acts);
   // Inside a task: only what's in it
   await p.tap('#mode-plan'); await p.waitForTimeout(200);
   await p.tap('[data-task-id="f"] .row-path-btn >> nth=0'); await p.waitForTimeout(300);

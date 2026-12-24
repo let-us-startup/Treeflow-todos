@@ -204,6 +204,9 @@ class Team {
       canSeeTeamPage: () => this.canSeeTeamPage(),
       canAssignAny: () => this.perm("devAssign"),
       ready: () => this.ready,
+      activity: (from) => this.activityFeed(from),
+      activityStop: () => this.stopActivity(),
+      openComments: (id) => { if (this.remoteTasks.has(id)) this.openCommentsPage(id); },
       members: () => (this.teamData && this.teamData.members) || {},
       user: () => this.user
     };
@@ -414,6 +417,7 @@ class Team {
     clearTimeout(this.foldTimer);
     this.stopComments();
     this.stopCard();
+    this.stopActivity();
     this.closeCommentsPage();
     this.commentDrafts.clear();
     this.viewsLoaded = { team: false, personal: false };
@@ -706,6 +710,35 @@ class Team {
     box.querySelector(".st-new .btn").addEventListener("click", send);
   }
 
+  // ---------- activity log: teams/{t}/activity ----------
+  // One entry per change: { at, by, byName, type, taskId, title, text }. Written beside the change, never with it,
+  // so a team whose rules don't have the log yet keeps working.
+  writeActivity(entries) {
+    const { writeBatch, doc, collection } = this.fb, col = collection(this.teamRef, "activity");
+    const who = { at: Date.now(), by: this.user.uid, byName: String(this.user.displayName || this.user.email || "").slice(0, 200) };
+    for (let i = 0; i < entries.length; i += 400) {
+      const b = writeBatch(this.db);
+      entries.slice(i, i + 400).forEach(({ id, ...e }) => b.set(id ? doc(col, id) : doc(col), { ...who, ...e }));
+      b.commit().catch(err => console.warn("Activity not recorded:", err.code || err));
+    }
+  }
+  // The log since `from`, live while the Activity view is open
+  activityFeed(from) {
+    if (this.act && this.act.from === from) return this.act;
+    const old = this.act ? this.act.list : [];
+    this.stopActivity();
+    const { onSnapshot, collection, query, orderBy, where, limitToLast } = this.fb;
+    const act = this.act = { from, list: old, loaded: false, off: false };
+    const redraw = () => { if (this.act === act && APP.activityShown()) APP.render(); };
+    act.unsub = onSnapshot(query(collection(this.teamRef, "activity"), where("at", ">=", from), orderBy("at", "asc"), limitToLast(1500)), (snap) => {
+      act.list = snap.docs.map(d => ({ ...d.data(), id: d.id }));
+      act.loaded = true;
+      setTimeout(redraw, 0);
+    }, (err) => { console.warn("Activity:", err.code || err); act.loaded = true; act.off = err.code === "permission-denied"; setTimeout(redraw, 0); });
+    return act;
+  }
+  stopActivity() { if (this.act) { const a = this.act; this.act = null; if (a.unsub) a.unsub(); } }
+
   // ---------- comments on the open task's card, and their own page ----------
   // Live comments of a task, oldest first; `last` limits it to the newest few.
   commentFeed(taskId, last, onChange) {
@@ -745,7 +778,7 @@ class Team {
       pg.setAttribute("role", "dialog");
       pg.setAttribute("aria-modal", "true");
       pg.setAttribute("aria-label", "Comments");
-      pg.innerHTML = `<div class="cp-head"><button type="button" class="btn" aria-label="Back">←</button><div class="cp-titles"><h3>Comments</h3><div class="cp-task"></div></div></div>
+      pg.innerHTML = `<div class="cp-head"><button type="button" class="btn" aria-label="Back">←</button><div class="cp-titles"><h3>Comments &amp; activity</h3><div class="cp-task"></div></div></div>
         <div class="st-list"></div>
         <div class="st-new"><textarea class="input" rows="1" maxlength="2000" placeholder="Write a comment" aria-label="Write a comment"></textarea><button type="button" class="btn btn-primary">Send</button></div>`;
       pg.querySelector(".cp-head .btn").addEventListener("click", () => this.closeCommentsPage());
@@ -761,7 +794,15 @@ class Team {
     ta.value = this.commentDrafts.get(taskId) || "";
     pg.classList.add("open");
     ta.dispatchEvent(new Event("input"));
-    this.page = this.commentFeed(taskId, 0, () => this.renderCommentsPage());
+    const page = this.page = this.commentFeed(taskId, 0, () => this.renderCommentsPage());
+    // What happened to this task shows between the comments
+    const { onSnapshot, collection, query, where } = this.fb, stopComments = page.unsub;
+    page.events = [];
+    const stopEvents = onSnapshot(query(collection(this.teamRef, "activity"), where("taskId", "==", taskId)), (snap) => {
+      page.events = snap.docs.map(d => d.data()).filter(e => e.type !== "comment");
+      if (this.page === page) this.renderCommentsPage();
+    }, (err) => console.warn("Activity:", err.code || err));
+    page.unsub = () => { stopComments(); stopEvents(); };
   }
   renderCommentsPage() {
     const pg = $("comments-page"), f = this.page;
@@ -769,9 +810,32 @@ class Team {
     const list = pg.querySelector(".st-list");
     // Start at the newest, and stay there unless you scrolled up to read
     const atEnd = !f.shown || list.scrollHeight - list.scrollTop - list.clientHeight < 60;
-    this.renderCommentList(list, f.comments, f.taskId);
+    this.renderChat(list, f);
     f.shown = true;
     if (atEnd) list.scrollTop = list.scrollHeight;
+  }
+  // Comments as a chat, with what happened to the task as small lines in between
+  renderChat(list, f) {
+    const me = this.user.uid, owner = this.isOwner(), t = this.remoteTasks.get(f.taskId);
+    const items = f.comments.map(c => ({ at: c.at, c })).concat((f.events || []).map(e => ({ at: e.at, e })));
+    if (t && t.createdAt) items.push({ at: t.createdAt, e: { type: "created", by: t.createdBy } });
+    items.sort((a, b) => a.at - b.at);
+    const time = (ms) => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    const dayOf = (ms) => {
+      const d = new Date(ms), n = new Date(), ago = Math.round((new Date(n.getFullYear(), n.getMonth(), n.getDate()) - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 86400000);
+      return ago <= 0 ? "Today" : ago === 1 ? "Yesterday" : d.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric", ...(d.getFullYear() === n.getFullYear() ? {} : { year: "numeric" }) });
+    };
+    const words = (e) => e.type === "created" ? "created this task" : e.type === "completed" ? "completed it" + (e.text ? ` · ${e.text}` : "")
+      : e.type === "reopened" ? "reopened it" + (e.text ? ` · ${e.text}` : "") : e.type === "deleted" ? "deleted it" : "· " + e.text;
+    let day = "";
+    list.innerHTML = items.map(({ at, c, e }) => {
+      const d = dayOf(at), head = d === day ? "" : `<div class="ch-day">${esc(d)}</div>`;
+      day = d;
+      if (e) return head + `<div class="ch-event">${esc(this.nameOf(e.by, e.byName).split(" ")[0])} ${esc(words(e))} · ${esc(time(at))}</div>`;
+      const mine = c.by === me;
+      return head + `<div class="st-comment${mine ? " mine" : ""}" data-id="${esc(c.id)}">${this.avatarOf(c)}<div class="st-body"><div class="st-who">${mine ? "" : `<b>${esc(this.nameOf(c.by, c.byName))}</b> · `}${esc(time(at))}${mine || owner ? ` <button type="button" class="st-del" aria-label="Delete comment" title="Delete">✕</button>` : ""}</div><div class="st-text">${esc(c.text)}</div></div></div>`;
+    }).join("") + (f.comments.length ? "" : `<div class="st-empty">No comments yet.</div>`);
+    list.querySelectorAll(".st-del").forEach(b => b.addEventListener("click", () => this.deleteComment(b.closest(".st-comment").dataset.id, f.taskId)));
   }
   closeCommentsPage() {
     if (!this.page) return;
@@ -793,6 +857,7 @@ class Team {
     b.set(ref, { text: text.slice(0, 2000), by: this.user.uid, byName: this.user.displayName || this.user.email, at: Date.now() });
     b.update(doc(this.teamRef, "tasks", taskId), { commentCount: increment(1) });
     ta.value = ""; ta.style.height = "auto";
+    this.writeActivity([{ id: ref.id, type: "comment", taskId, title: String(this.remoteTasks.get(taskId).title || "").slice(0, 500), text: text.slice(0, 500) }]);
     try { await b.commit(); } catch (err) { ta.value = text; this.writeError(err); }
   }
   async deleteComment(id, taskId) {
@@ -801,6 +866,7 @@ class Team {
     const b = writeBatch(this.db);
     b.delete(doc(this.teamRef, "tasks", taskId, "comments", id));
     if (this.remoteTasks.has(taskId)) b.update(doc(this.teamRef, "tasks", taskId), { commentCount: increment(-1) });
+    this.fb.deleteDoc(doc(this.teamRef, "activity", id)).catch(() => {});
     try { await b.commit(); } catch (err) { this.writeError(err); }
   }
 
@@ -818,13 +884,15 @@ class Team {
         const cs = await getDocs(collection(this.teamRef, "tasks", t.id, "comments"));
         if (!cs.empty) comments[t.id] = cs.docs.map(d => ({ id: d.id, ...d.data() }));
       }
+      let activity = [];
+      try { activity = (await getDocs(collection(this.teamRef, "activity"))).docs.map(d => ({ id: d.id, ...d.data() })); } catch (_) {}
       const team = plain({ ...this.teamData, createdAt: undefined });
       const st = APP.getState();
       // Top-level tasks / views / tagGroups keep it importable by TreeFlow's own Import too.
       const backup = {
         format: "treeflow-team-backup", version: 1, exportedAt: new Date().toISOString(),
         tasks, views: st.views.filter(v => v.builtin).concat(views), tagGroups: plain(this.teamData.tagGroups || []),
-        team, comments
+        team, comments, activity
       };
       const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
       const a = document.createElement("a");
@@ -895,7 +963,7 @@ class Team {
     });
     this.queueFolds();
 
-    const ops = [];
+    const ops = [], changes = [];
     const tasksCol = collection(this.teamRef, "tasks");
     st.tasks.forEach(t => {
       const prev = this.synced.get(t.id);
@@ -903,6 +971,7 @@ class Team {
       const c = canon(t, TASK_SKIP);
       if (c === prev) return;
       t.updatedBy = uid;
+      if (prev) changes.push({ prev: { ...JSON.parse(prev), id: t.id }, next: t });
       const data = plain(t);
       delete data.id;
       if (prev) {
@@ -913,7 +982,7 @@ class Team {
       toDoc(data);
       ops.push(b => b.set(doc(tasksCol, t.id), data));
     });
-    deleted.forEach(id => { this.synced.delete(id); ops.push(b => b.delete(doc(tasksCol, id))); });
+    deleted.forEach(id => { changes.push({ prev: { ...JSON.parse(this.synced.get(id)), id }, next: null }); this.synced.delete(id); ops.push(b => b.delete(doc(tasksCol, id))); });
 
     // 3) Tags
     const tagsJson = canon(st.tagGroups || []);
@@ -956,7 +1025,7 @@ class Team {
       }
     }
 
-    // 4) Views. Built-in sub views: the owner's settings are the team's (Plan and Recent stay on each device).
+    // 4) Views. Built-in sub views: the owner's settings are the team's (Plan and Activity stay on each device).
     if (owner && this.viewsLoaded.team && this.viewsLoaded.personal) {
       st.views.filter(v => APP.isSharedBuiltin(v)).forEach(v => {
         const fields = builtinFields(v);
@@ -989,6 +1058,9 @@ class Team {
       ops.push(b => b.delete(ref));
     });
 
+    if (changes.length) {
+      try { const log = APP.activityEntries(changes); if (log.length) this.writeActivity(log); } catch (err) { console.error("Activity:", err); }
+    }
     if (!ops.length) return;
     for (let i = 0; i < ops.length; i += 400) {
       const b = writeBatch(this.db);

@@ -115,13 +115,13 @@ const { chromium, devices } = require('playwright');
   await p.reload(); await p.waitForTimeout(300);
   ok(await p.evaluate(() => window.TreeFlowApp.getState().statusList.length) === 5, 'list kept after reload');
 
-  // Recent: "Blocked · just now"
+  // Activity: "Status → Blocked"
   await p.tap(`${row('Write spec')} .status-chip >> nth=0`); await p.waitForTimeout(150);
   await p.tap('#pick-backdrop .pick-item:has-text("Blocked")'); await p.waitForTimeout(250);
   await p.tap('#mode-recent'); await p.waitForTimeout(300);
-  const act = await p.$$eval('#task-output .row-activity', els => els.map(e => e.textContent));
-  console.log('recent:', act.slice(0, 4));
-  ok(act.some(x => /^Blocked · /.test(x)), 'Recent shows the status change');
+  const act = await p.$$eval('#task-output .act-text', els => els.map(e => e.textContent));
+  console.log('activity:', act.slice(0, 4));
+  ok(act.some(x => /^Status → Blocked$/.test(x)), 'Activity shows the status change');
 
   ok(errs.length === 0, 'no page errors ' + errs.join(' | '));
   await b.close();

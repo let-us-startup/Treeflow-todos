@@ -1,4 +1,4 @@
-// The show/hide-completed switch is always in the same place, even when a view has nothing done (dimmed, ✓ 0).
+// The show/hide-completed switch is always in the same place (except Activity, where finished tasks always show), even when a view has nothing done (dimmed, ✓ 0).
 const { chromium, devices } = require('playwright');
 // The checkbox opens the status sheet: pick Closed to tick, Open to untick.
 const pickToggle = async (pg) => { await pg.waitForTimeout(150); if (!(await pg.isVisible('#pick-backdrop.open'))) return; if (!/^Status/.test(await pg.textContent('#pick-backdrop .modal-title'))) return; const sel = await pg.$('#pick-backdrop .pick-item.sel .pick-name'); const cur = sel ? (await sel.textContent()).trim() : ''; await pg.tap(`#pick-backdrop .pick-item:has(.pick-name:text-is("${cur === 'Closed' ? 'Open' : 'Closed'}"))`); await pg.waitForTimeout(250); };
@@ -15,7 +15,7 @@ const pickToggle = async (pg) => { await pg.waitForTimeout(150); if (!(await pg.
   });
   await p.reload(); await p.waitForTimeout(300);
   const btn = '#btn-done-toggle';
-  for (const mode of ['plan', 'execute', 'recent']) {
+  for (const mode of ['execute', 'plan']) {
     await p.tap(`#top-modes [data-mode="${mode}"]`); await p.waitForTimeout(250);
     if (mode === 'execute') {
       const n = await p.locator('#views-bar .view-chip').count();
