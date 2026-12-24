@@ -1,0 +1,31 @@
+// Groups added to a team view: the owner adds them, everyone sees them, only the owner can change them.
+const { chromium } = require('playwright');
+const { ok, wait, until, local, uidOf, twoPeople, done } = require('./helpers');
+(async () => {
+  const browser = await chromium.launch();
+  const { A, B } = await twoPeople(browser);
+  const ub = await uidOf(B);
+  await local(A, `st.tagGroups = [{ id: 'g1', name: 'Goals', tags: [{ id: 'goal', name: 'goals', color: '#22c55e' }] }];
+    const t = (id, title, x) => Object.assign({ id, title, parentId: null, completed: false, tagIds: [], createdAt: 1, updatedAt: Date.now() }, x);
+    st.tasks.push(t('a', 'Launch app', { tagIds: ['goal'], assigneeUid: a }), t('b', 'Small job', { assigneeUid: a }), t('c', 'Owner goal', { tagIds: ['goal'] }));`, ub);
+  await until(() => B.evaluate(() => window.TreeFlowApp.getState().tasks.length === 3));
+  const show = (p, view, who = null) => p.evaluate(([view, who]) => { const s = window.TreeFlowApp.getState(); s.personFilter = who; s.focusedTaskId = null; window.TreeFlowApp.render(); document.getElementById('mode-execute').click(); document.querySelector(`#views-bar .view-chip[data-view-id="${view}"]`)?.click(); }, [view, who]);
+  const names = (p) => p.$$eval('.extra-group > .group-header .group-header-left', e => e.map(x => x.textContent.trim()).join(','));
+  const rows = (p) => p.$$eval('.extra-group .task-title-btn', e => e.map(x => x.textContent.trim()).sort().join(','));
+  const active = (p) => p.evaluate(() => window.TreeFlowApp.getState().activeViewId);
+  await show(A, 'view-timeline'); await show(B, 'view-timeline'); await wait(300);
+  ok(await active(A) === 'view-timeline' && await active(B) === 'view-timeline', 'both on Timeline');
+  ok(await A.isVisible('#btn-add-view-group') && !(await B.isVisible('#btn-add-view-group')), 'only the owner has Add group');
+  await A.click('#btn-add-view-group'); await wait(200);
+  ok(/Everyone in the team/.test(await A.textContent('#group-dialog .drawer-scope-note')), 'says everyone will see it');
+  await A.fill('#xg-name', 'Goals'); await A.click('#group-dialog .tag-pill:has-text("goals")'); await A.click('#group-dialog .btn-primary');
+  ok(await until(async () => (await names(B)) === 'Goals'), 'the teammate sees it live');
+  ok(await rows(B) === 'Launch app,Owner goal', 'with its tasks: ' + await rows(B));
+  ok(await B.locator('.extra-group .group-menu-btn').count() === 0 && await A.locator('.extra-group > .group-header .group-menu-btn').count() === 1, 'only the owner has the ⋯ menu');
+  await show(B, 'view-timeline', ub); await wait(200); ok(await rows(B) === 'Launch app', 'the person filter still counts: ' + await rows(B));
+  await B.reload(); ok(await until(async () => (await names(B)) === 'Goals' || (await show(B, 'view-timeline'), false)), 'still there after a reload');
+  await A.click('.extra-group > .group-header .group-menu-btn'); await wait(200); await A.click('#pick-backdrop .pick-item:has-text("Remove")');
+  ok(await until(async () => (await names(B)) === ''), 'removed for everyone');
+  ok(await B.evaluate(() => window.TreeFlowApp.getState().tasks.length) === 3, 'tasks stay');
+  done(A, B);
+})().catch(e => { console.error(e); process.exit(1); });
