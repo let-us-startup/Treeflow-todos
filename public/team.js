@@ -171,6 +171,9 @@ class Team {
     this.sheetTaskId = null;          // task open in the edit sheet (for comments)
     this.commentUnsub = null;
     this.comments = [];
+    this.card = null;                 // newest comments on the open task's card: { taskId, comments, loaded, unsub }
+    this.page = null;                 // the comments page, same shape
+    this.commentDrafts = new Map();   // task id -> a comment typed on the page but not sent
   }
 
   init() {
@@ -205,6 +208,7 @@ class Team {
     getRedirectResult(this.auth).catch(err => this.authError(err));
     onAuthStateChanged(this.auth, (user) => this.onUser(user));
     window.addEventListener("treeflow:sheet", (e) => this.onSheet(e.detail || {}));
+    window.addEventListener("treeflow:card", (e) => this.onCard((e.detail || {}).taskId || null));
     window.addEventListener("online", () => this.renderHeader());
     window.addEventListener("offline", () => this.renderHeader());
   }
@@ -405,6 +409,9 @@ class Team {
     this.syncedFolds = null;
     clearTimeout(this.foldTimer);
     this.stopComments();
+    this.stopCard();
+    this.closeCommentsPage();
+    this.commentDrafts.clear();
     this.viewsLoaded = { team: false, personal: false };
     const box = document.getElementById("team-menu-items");
     if (box) box.remove();
@@ -622,14 +629,7 @@ class Team {
     box.hidden = false;
     box.innerHTML = `<div class="st-meta"></div><div class="st-head">Comments</div><div class="st-list"><div class="st-empty">Loading…</div></div>
       <div class="st-new"><textarea class="input" rows="1" maxlength="2000" placeholder="Write a comment" aria-label="Write a comment"></textarea><button type="button" class="btn btn-primary">Send</button></div>`;
-    const ta = box.querySelector("textarea"), send = box.querySelector(".st-new .btn");
-    const grow = () => { ta.style.height = "auto"; ta.style.height = Math.min(140, ta.scrollHeight) + "px"; };
-    ta.addEventListener("input", grow);
-    ta.addEventListener("keydown", (e) => {
-      // Enter sends the comment (Shift+Enter: new line) instead of saving the task
-      if (e.key === "Enter") { e.stopPropagation(); if (!e.shiftKey) { e.preventDefault(); this.addComment(ta); } }
-    });
-    send.addEventListener("click", () => this.addComment(ta));
+    this.wireComposer(box, () => this.sheetTaskId);
     const { onSnapshot, collection, query, orderBy } = this.fb;
     this.commentUnsub = onSnapshot(query(collection(this.teamRef, "tasks", taskId, "comments"), orderBy("at", "asc")), (snap) => {
       this.comments = snap.docs.map(d => ({ id: d.id, ...d.data() }));
@@ -671,18 +671,110 @@ class Team {
     } else meta.innerHTML = "";
     const list = box.querySelector(".st-list");
     if (!this.commentsLoaded) return;
-    const owner = this.isOwner(), me = this.user.uid;
-    list.innerHTML = this.comments.length ? this.comments.map(c => {
-      const m = this.teamData.members[c.by] || { name: c.byName };
-      const av = m.photo ? `<img src="${esc(m.photo)}" alt="" referrerpolicy="no-referrer" />` : esc(initials(m.name || c.byName, m.email));
-      return `<div class="st-comment" data-id="${esc(c.id)}"><span class="team-avatar">${av}</span><div class="st-body"><div class="st-who"><b>${esc(this.nameOf(c.by, c.byName))}</b> · ${esc(this.ago(c.at))}${(c.by === me || owner) ? ` <button type="button" class="st-del" aria-label="Delete comment">Delete</button>` : ""}</div><div class="st-text">${esc(c.text)}</div></div></div>`;
-    }).join("") : `<div class="st-empty">No comments yet.</div>`;
-    list.querySelectorAll(".st-del").forEach(b => b.addEventListener("click", () => this.deleteComment(b.closest(".st-comment").dataset.id)));
+    this.renderCommentList(list, this.comments, this.sheetTaskId);
   }
-  async addComment(ta) {
+  avatarOf(c) {
+    const m = this.teamData.members[c.by] || { name: c.byName };
+    return `<span class="team-avatar">${m.photo ? `<img src="${esc(m.photo)}" alt="" referrerpolicy="no-referrer" />` : esc(initials(m.name || c.byName, m.email))}</span>`;
+  }
+  renderCommentList(list, comments, taskId) {
+    const owner = this.isOwner(), me = this.user.uid;
+    list.innerHTML = comments.length ? comments.map(c => {
+      return `<div class="st-comment" data-id="${esc(c.id)}">${this.avatarOf(c)}<div class="st-body"><div class="st-who"><b>${esc(this.nameOf(c.by, c.byName))}</b> · ${esc(this.ago(c.at))}${(c.by === me || owner) ? ` <button type="button" class="st-del" aria-label="Delete comment">Delete</button>` : ""}</div><div class="st-text">${esc(c.text)}</div></div></div>`;
+    }).join("") : `<div class="st-empty">No comments yet.</div>`;
+    list.querySelectorAll(".st-del").forEach(b => b.addEventListener("click", () => this.deleteComment(b.closest(".st-comment").dataset.id, taskId)));
+  }
+  // The comment box in the task sheet and on the comments page
+  wireComposer(box, taskIdOf) {
+    const ta = box.querySelector("textarea"), send = () => this.addComment(ta, taskIdOf());
+    ta.addEventListener("input", () => { ta.style.height = "auto"; ta.style.height = Math.min(140, ta.scrollHeight) + "px"; });
+    ta.addEventListener("keydown", (e) => {
+      // Enter sends the comment (Shift+Enter: new line) instead of saving the task
+      if (e.key === "Enter") { e.stopPropagation(); if (!e.shiftKey) { e.preventDefault(); send(); } }
+    });
+    box.querySelector(".st-new .btn").addEventListener("click", send);
+  }
+
+  // ---------- comments on the open task's card, and their own page ----------
+  // Live comments of a task, oldest first; `last` limits it to the newest few.
+  commentFeed(taskId, last, onChange) {
+    const { onSnapshot, collection, query, orderBy, limitToLast } = this.fb;
+    const feed = { taskId, comments: [], loaded: false };
+    feed.unsub = onSnapshot(query(collection(this.teamRef, "tasks", taskId, "comments"), orderBy("at", "asc"), ...(last ? [limitToLast(last)] : [])), (snap) => {
+      feed.comments = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      feed.loaded = true;
+      onChange();
+    }, (err) => { console.warn("Comments:", err.code || err); feed.loaded = true; onChange(); });
+    return feed;
+  }
+  stopCard() { if (this.card) { this.card.unsub(); this.card = null; } }
+  onCard(taskId) {
+    if (!this.ready || !taskId || !this.remoteTasks.has(taskId)) { this.stopCard(); return; }
+    if (!this.card || this.card.taskId !== taskId) {
+      this.stopCard();
+      this.card = this.commentFeed(taskId, 2, () => this.renderCard());
+    }
+    this.renderCard();
+  }
+  renderCard() {
+    const el = $("focused-root-comments"), f = this.card;
+    if (!el || !f || !f.loaded) return;
+    const n = Math.max(f.comments.length, (this.remoteTasks.get(f.taskId) || {}).commentCount || 0);
+    el.innerHTML = `<span class="cc-head"><span>💬 ${f.comments.length ? `${n} comment${n === 1 ? "" : "s"}` : "Add a comment"}</span><i aria-hidden="true">›</i></span>`
+      + f.comments.map(c => `<span class="cc-row">${this.avatarOf(c)}<span class="cc-text"><b>${esc(this.nameOf(c.by, c.byName).split(" ")[0])}</b> ${esc(c.text)}</span><span class="cc-when">${esc(this.ago(c.at))}</span></span>`).join("");
+    el.hidden = false;
+    el.onclick = () => this.openCommentsPage(f.taskId);
+  }
+  openCommentsPage(taskId) {
+    let pg = $("comments-page");
+    if (!pg) {
+      pg = document.createElement("div");
+      pg.id = "comments-page";
+      pg.className = "comments-page";
+      pg.setAttribute("role", "dialog");
+      pg.setAttribute("aria-modal", "true");
+      pg.setAttribute("aria-label", "Comments");
+      pg.innerHTML = `<div class="cp-head"><button type="button" class="btn" aria-label="Back">←</button><div class="cp-titles"><h3>Comments</h3><div class="cp-task"></div></div></div>
+        <div class="st-list"></div>
+        <div class="st-new"><textarea class="input" rows="1" maxlength="2000" placeholder="Write a comment" aria-label="Write a comment"></textarea><button type="button" class="btn btn-primary">Send</button></div>`;
+      pg.querySelector(".cp-head .btn").addEventListener("click", () => this.closeCommentsPage());
+      document.addEventListener("keydown", (e) => { if (e.key === "Escape" && this.page) { e.stopPropagation(); this.closeCommentsPage(); } }, true);
+      this.wireComposer(pg, () => this.page && this.page.taskId);
+      document.body.appendChild(pg);
+    }
+    this.closeCommentsPage();
+    const t = this.remoteTasks.get(taskId) || {};
+    pg.querySelector(".cp-task").textContent = t.title || "";
+    pg.querySelector(".st-list").innerHTML = `<div class="st-empty">Loading…</div>`;
+    const ta = pg.querySelector("textarea");
+    ta.value = this.commentDrafts.get(taskId) || "";
+    pg.classList.add("open");
+    ta.dispatchEvent(new Event("input"));
+    this.page = this.commentFeed(taskId, 0, () => this.renderCommentsPage());
+  }
+  renderCommentsPage() {
+    const pg = $("comments-page"), f = this.page;
+    if (!pg || !f || !f.loaded) return;
+    const list = pg.querySelector(".st-list");
+    // Start at the newest, and stay there unless you scrolled up to read
+    const atEnd = !f.shown || list.scrollHeight - list.scrollTop - list.clientHeight < 60;
+    this.renderCommentList(list, f.comments, f.taskId);
+    f.shown = true;
+    if (atEnd) list.scrollTop = list.scrollHeight;
+  }
+  closeCommentsPage() {
+    if (!this.page) return;
+    const pg = $("comments-page"), text = pg.querySelector("textarea").value;
+    if (text.trim()) this.commentDrafts.set(this.page.taskId, text); else this.commentDrafts.delete(this.page.taskId);
+    this.page.unsub();
+    this.page = null;
+    pg.classList.remove("open");
+    const el = $("focused-root-comments");
+    if (el) el.focus({ preventScroll: true });
+  }
+  async addComment(ta, taskId) {
     const text = ta.value.trim();
-    if (!text || !this.sheetTaskId) return;
-    const taskId = this.sheetTaskId;
+    if (!text || !taskId) return;
     if (!this.remoteTasks.has(taskId)) { APP.toast("Save the task first, then comment"); return; }
     const { writeBatch, doc, collection, increment } = this.fb;
     const b = writeBatch(this.db);
@@ -692,8 +784,7 @@ class Team {
     ta.value = ""; ta.style.height = "auto";
     try { await b.commit(); } catch (err) { ta.value = text; this.writeError(err); }
   }
-  async deleteComment(id) {
-    const taskId = this.sheetTaskId;
+  async deleteComment(id, taskId) {
     if (!taskId || !confirm("Delete this comment?")) return;
     const { writeBatch, doc, increment } = this.fb;
     const b = writeBatch(this.db);
