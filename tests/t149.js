@@ -35,16 +35,21 @@ const path = require('path');
   await today();
   ok(await goals() === 'Launch app v1', 'Goals area, though it has no due date: ' + await goals());
   ok(await p.evaluate((G) => document.querySelector(G).previousElementSibling.id === 'prio-lane', G) && await p.locator(G + ' .group-menu-btn').count() === 0, 'right under Priority, no menu');
-  ok(await lines('x') === '🎯 Launch app v1 | Tasks page › Animations', 'three levels down: the goal, then the path below it: ' + await lines('x'));
-  ok(await lines('st') === '🎯 Launch app v1', 'directly under it: just the goal: ' + await lines('st'));
+  ok(await lines('x') === 'Work | 🎯 Launch app v1 | Tasks page › Animations', 'three levels down: where the goal lives, the goal, then the path below it: ' + await lines('x'));
+  ok(await lines('st') === 'Work | 🎯 Launch app v1', 'directly under it: nothing below the goal: ' + await lines('st'));
   ok(await lines('o') === '', 'a task with no goal: nothing');
-  ok(/^🎯 Launch app v1/.test(await lines('x', '#prio-lane')), 'in Priority too');
+  ok(/^Work \| 🎯 Launch app v1/.test(await lines('x', '#prio-lane')), 'in Priority too');
   await p.evaluate(() => window.scrollTo(0, 0)); await p.screenshot({ path: path.resolve(__dirname, '../screenshots/goals.png') });
   // A goal inside a goal
   await p.evaluate(() => { window.TreeFlowApp.getState().tasks.find(t => t.id === 'pg').isGoal = true; window.TreeFlowApp.render(); }); await p.waitForTimeout(150);
-  ok(await lines('x') === '🎯 Tasks page | Animations' && await lines('st') === '🎯 Launch app v1', 'nearest goal wins: ' + await lines('x'));
-  ok(await goals() === 'Launch app v1,Tasks page' && await lines('pg', G) === '🎯 Launch app v1', 'the smaller goal shows the bigger one: ' + await lines('pg', G));
+  ok(await lines('x') === 'Work › Launch app v1 | 🎯 Tasks page | Animations' && await lines('st') === 'Work | 🎯 Launch app v1', 'nearest goal wins: ' + await lines('x'));
+  ok(await goals() === 'Launch app v1,Tasks page' && await lines('pg', G) === 'Work | 🎯 Launch app v1', 'the smaller goal shows the bigger one: ' + await lines('pg', G));
   await p.evaluate(() => { window.TreeFlowApp.getState().tasks.find(t => t.id === 'pg').isGoal = false; window.TreeFlowApp.render(); });
+  // Tap a part above the goal; a goal at the top level has nothing above it
+  await row('x').locator('.row-path:not(.row-goal) button', { hasText: 'Work' }).tap(); await p.waitForTimeout(300);
+  ok(await p.evaluate(() => window.TreeFlowApp.getState().focusedTaskId) === 'w', 'tap the path above: opens that task'); await today();
+  await p.evaluate(() => { window.TreeFlowApp.getState().tasks.find(t => t.id === 'a').parentId = null; window.TreeFlowApp.render(); });
+  ok(await lines('st') === '🎯 Launch app v1', 'goal at the top level: no line above'); await p.evaluate(() => { window.TreeFlowApp.getState().tasks.find(t => t.id === 'a').parentId = 'w'; window.TreeFlowApp.render(); });
   // Tap the goal line
   await row('x').locator('.row-goal button').tap(); await p.waitForTimeout(300);
   ok(await p.evaluate(() => window.TreeFlowApp.getState().focusedTaskId) === 'a', 'tap it: opens the goal');
