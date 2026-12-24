@@ -11741,10 +11741,10 @@
 
       // ---------- Where everyone starts (team mode) ----------
       // The owner picks a sub view, and the Priority filter and sort, in Team settings. Each person goes back
-      // there on a refresh (unless they used the app in the last 10 minutes: phones reload pages by themselves)
-      // and after 4 hours without the app on screen. In between, their own choices stay.
+      // there when they refresh the page, when it's opened or reloaded by the phone after 30 minutes, and after
+      // 4 hours without the app on screen. In between, their own choices stay.
       const SEEN_KEY = "treeflow_team_seen", START_KEY = "treeflow_team_start";
-      const START_REFRESH_MS = 10 * 60000, START_AWAY_MS = 4 * 3600000;
+      const START_REOPEN_MS = 30 * 60000, START_AWAY_MS = 4 * 3600000;
       let seenAt = 0, startPending = false;
       function savedStart() { try { return JSON.parse(localStorage.getItem(START_KEY) || "null") || {}; } catch (_) { return {}; } }
       function startViews() { return orderedExecuteViews().filter(isTeamViewAnyTime); }
@@ -11800,10 +11800,18 @@
         sorts: PRIO_SORTS.map(o => ({ id: o.id, name: o.id === "estAsc" || o.id === "estDesc" ? `${o.label}, ${o.sub.toLowerCase()}` : o.label })),
         fallbackView: EXECUTE_DEFAULT_ID
       });
+      // Did the person refresh the page, rather than the phone bringing back a page it had closed to save memory
+      // (Chrome says so) or the "New version ready" button (it leaves a note)?
+      function refreshedByHand() {
+        let keep = false;
+        try { keep = !!sessionStorage.getItem("treeflow_keep_place"); sessionStorage.removeItem("treeflow_keep_place"); } catch (_) {}
+        const nav = performance.getEntriesByType && performance.getEntriesByType("navigation")[0];
+        return !keep && !document.wasDiscarded && !!nav && nav.type === "reload";
+      }
       function initStart() {
         let last = 0;
         try { last = Number(localStorage.getItem(SEEN_KEY)) || 0; } catch (_) {}
-        startPending = Math.abs(Date.now() - last) >= START_REFRESH_MS; // abs: a device clock that was set back
+        startPending = refreshedByHand() || Math.abs(Date.now() - last) >= START_REOPEN_MS; // abs: a device clock that was set back
         seenAt = Date.now();
         noteSeen();
         if (startPending && FAST_OPEN) {
@@ -12444,7 +12452,7 @@
         bar.id = "tf-update-bar";
         bar.textContent = "✨ New version ready · Tap to reload";
         bar.style.cssText = "position:fixed;left:50%;transform:translateX(-50%);top:calc(10px + env(safe-area-inset-top));white-space:nowrap;z-index:9999;max-width:calc(100% - 32px);padding:10px 16px;border-radius:999px;border:0;background:#7c3aed;color:#fff;font:600 13px/1.3 inherit;box-shadow:0 8px 24px rgba(0,0,0,.3);cursor:pointer";
-        bar.addEventListener("click", () => location.reload());
+        bar.addEventListener("click", () => { try { sessionStorage.setItem("treeflow_keep_place", "1"); } catch (_) {} location.reload(); });
         document.body.appendChild(bar);
       };
       // The app opens from the cache; when a newer version has been downloaded, offer to switch to it.

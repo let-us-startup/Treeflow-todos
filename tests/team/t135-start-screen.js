@@ -1,4 +1,5 @@
-// The owner sets where everyone starts: sub view, Priority filter and sort. Used on a refresh (after 10 minutes) and after 4 hours away.
+// The owner sets where everyone starts: sub view, Priority filter and sort. Used on a refresh by hand, when the page
+// comes back by itself after 30 minutes, and after 4 hours away.
 const { chromium } = require('playwright');
 const { ok, wait, until, local, shot, twoPeople, done } = require('./helpers');
 (async () => {
@@ -26,12 +27,22 @@ const { ok, wait, until, local, shot, twoPeople, done } = require('./helpers');
     await p.reload(); await until(() => p.evaluate(() => !!(window.__tfTeam && window.__tfTeam.ready && window.__tfTeam.viewsLoaded.team)).catch(() => false)); await wait(400);
   };
   ok((await where(B)).view !== 'today', 'nothing moves under someone who is using the app');
-  await wander(B); await reload(B, 5);
+  await wander(B); await reload(B, 20);
   let w = await where(B);
-  ok(w.view === 'view-all' && w.task === 'One' && !w.filter, 'refresh within 10 minutes keeps the place ' + JSON.stringify(w));
-  await reload(B, 11);
+  ok(w.view === 'view-all' && w.task === 'One' && !w.filter, 'reloaded by the phone within 30 minutes: keeps the place ' + JSON.stringify(w));
+  await reload(B, 31);
   w = await until(() => is(B, 'today'));
-  ok(w && !w.task && w.filter === 'today' && w.sort === 'due' && /Today/.test(w.lane), 'later refresh: the team start ' + JSON.stringify(w));
+  ok(w && !w.task && w.filter === 'today' && w.sort === 'due' && /Today/.test(w.lane), 'after 30 minutes: the team start ' + JSON.stringify(w));
+  // by hand: always, even a moment later; not when the phone had closed the page, nor for the update button
+  await wander(B); await B.evaluate(() => localStorage.setItem('test_by_hand', '1')); await reload(B, 0);
+  w = await until(() => is(B, 'today'));
+  ok(w && !w.task && w.filter === 'today', 'refreshed by hand right away: the team start ' + JSON.stringify(w));
+  await B.context().addInitScript(() => { if (localStorage.getItem('test_discarded')) Object.defineProperty(document, 'wasDiscarded', { get: () => true }); });
+  await wander(B); await B.evaluate(() => localStorage.setItem('test_discarded', '1')); await reload(B, 5);
+  ok((await where(B)).task === 'One', 'a page the phone had closed keeps the place');
+  await B.evaluate(() => { localStorage.removeItem('test_discarded'); sessionStorage.setItem('treeflow_keep_place', '1'); }); await reload(B, 0);
+  ok((await where(B)).task === 'One' && await B.evaluate(() => !sessionStorage.getItem('treeflow_keep_place')), 'the update button keeps the place, once');
+  await B.evaluate(() => localStorage.removeItem('test_by_hand'));
   // away with the page left open
   const away = async (p, hours) => { // the clock jumps while the app is off screen, then it's back
     await p.evaluate((h) => { const real = window.__now || (window.__now = Date.now.bind(Date)); window.__skip = (window.__skip || 0) + h * 3600000; Date.now = () => real() + window.__skip; document.dispatchEvent(new Event('visibilitychange')); }, hours);

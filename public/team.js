@@ -1153,7 +1153,7 @@ class Team {
       + pick("view", "Sub view", ch.views, has(ch.views, start.view, ch.fallbackView))
       + pick("prioFilter", "Priority shows", [{ id: "", name: "All" }, ...ch.filters], has(ch.filters, start.prioFilter, ""))
       + pick("prioSort", "Priority sort", ch.sorts, has(ch.sorts, start.prioSort, "manual"))
-      + `<p class="data-note" style="margin-top:8px">Everyone starts here on a refresh or after 4 hours away. A refresh within 10 minutes of using the app keeps their place.</p>
+      + `<p class="data-note" style="margin-top:8px">Everyone starts here when they refresh, open the app after 30 minutes, or come back after 4 hours with it left open.</p>
       <div class="tset-section">Preferences</div>
       <p class="data-note">Your choice is everyone's starting point. Lock it to make it the same for the whole team.</p>`
       + PREFS.map(p => `<div class="tset-row"><div class="tset-label">${esc(p.label)}</div>
