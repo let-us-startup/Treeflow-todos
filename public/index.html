@@ -9378,29 +9378,40 @@
       }
       // The typed name without the words that found the place, when they stand at its start or end:
       // "Shorebird crash" or "Crash in Shorebird", put in Shorebird, is "Crash". In the middle they're part of the sentence.
-      // null when there's nothing to take out, or when nothing would be left.
-      function nameWithoutPlace(title, placeTitle) {
+      // Only the place typed ("Shorebird", to find it): the name is then empty. null when there's nothing to take out.
+      // full: only the place's whole name counts, not a word they share (for a place picked by hand).
+      function nameWithoutPlace(title, placeTitle, full) {
         const place = nameWords(placeTitle);
         const parts = String(title || "").split(WORD_SPLIT); // odd parts are words
         const word = (i) => (parts[i] || "").toLowerCase(), cut = new Set(), last = parts.length - 2;
-        for (let i = 1; i <= last; i += 2) {
+        const lead = "(?:in|on|at|to|of|for|from|into|with|by|and)", art = "(?:the|a|an)", isSmall = (w) => new RegExp(`^(?:${lead}|${art})$`).test(w);
+        if (full) {
+          const n = place.raw.length, takeAt = (i) => {
+            if (!n || i < 1 || !place.raw.every((w, k) => i + 2 * k <= last && plainWord(word(i + 2 * k)) === w)) return false;
+            for (let k = 0; k < n; k++) cut.add(i + 2 * k);
+            return true;
+          };
+          let i = 1;
+          while (!takeAt(i) && i <= last && isSmall(word(i))) i += 2;
+          takeAt(last - 2 * (n - 1));
+        } else for (let i = 1; i <= last; i += 2) {
           const w = word(i);
           if (searchWords(w).length && nameHas(place, plainWord(w))) cut.add(i);
           if (i + 2 <= last && /^[\s-]*$/.test(parts[i + 1]) && place.raw.includes(plainWord(w + word(i + 2)))) { cut.add(i); cut.add(i + 2); } // "log in" ~ "login"
         }
-        const lead = "(?:in|on|at|to|of|for|from|into|with|by|and)", art = "(?:the|a|an)";
         let from = 0, to = parts.length;
         const removed = [];
         // Start: "Shorebird …", "The Shorebird …", "In the Shorebird …"
         let a = 1;
-        while (a <= last && !cut.has(a) && new RegExp(`^(?:${lead}|${art})$`).test(word(a))) a += 2;
+        while (a <= last && !cut.has(a) && isSmall(word(a))) a += 2;
         if (cut.has(a)) {
           let b = a;
           while (cut.has(b + 2)) b += 2;
           from = b + 1;
           removed.push(parts.slice(a, b + 1).join(""));
         }
-        if (from > last) return null;
+        const restSmall = () => { for (let i = 1; i <= last; i += 2) if (i > from && !isSmall(word(i))) return false; return true; };
+        if (from && restSmall()) return { name: "", removed: removed.join(" ") };
         // End: "… in Shorebird"
         if (cut.has(last)) {
           let b = last;
@@ -9423,18 +9434,18 @@
       function setNameTrim(t) {
         nameTrim = t;
         document.getElementById("name-trim").hidden = !t;
-        document.getElementById("name-trim-text").textContent = t ? (t.restore ? "Moved to subtasks" : t.cleared ? "Name cleared" : `Removed “${t.removed}”`) : "";
+        document.getElementById("name-trim-text").textContent = t ? (t.restore ? "Moved to subtasks" : t.removed ? `Removed “${t.removed}”` : "Name cleared") : "";
       }
       // A match was picked as the place: its words don't need to be in the name too
-      function chooseMatchedPlace(id) {
+      function chooseMatchedPlace(id, full) {
         const inp = document.getElementById("task-title-input"), t = state.tasks.find(x => x.id === id);
-        const r = t && nameWithoutPlace(inp.value.trim(), t.title);
+        const r = t && modalState.mode === "create" && !modalState.draft && nameWithoutPlace(inp.value.trim(), t.title, full);
         chooseLocation(id);
         if (!r) return;
         const from = inp.value.trim();
         inp.value = r.name;
         updateSaveEnabled();
-        setNameTrim({ from, to: r.name, removed: r.removed });
+        setNameTrim({ from, to: r.name, removed: r.removed, cleared: !r.name });
         inp.setSelectionRange(r.name.length, r.name.length);
       }
       // ✕ beside the name: start over, with Undo until something is typed
@@ -10268,7 +10279,7 @@
               + `<span class="loc-recent-title">${escapeHtml(name)}</span>`;
             label.title = o.title;
           } else label.innerHTML = o.match ? (modalState.locByWords ? highlightWords(o.title, q) : highlightMatch(o.title, q)) : escapeHtml(o.title);
-          label.addEventListener("click", () => (o.match && modalState.locFromName ? chooseMatchedPlace : chooseLocation)(o.id));
+          label.addEventListener("click", () => chooseMatchedPlace(o.id, !(o.match && modalState.locFromName)));
 
           row.appendChild(tw);
           row.appendChild(label);

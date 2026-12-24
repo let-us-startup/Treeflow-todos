@@ -31,11 +31,11 @@ const path = require('path');
     // in the middle: part of the sentence, left alone
     ['Fix shorebird patch crash', 'Fix shorebird patch crash', 'Shorebird patch'], ['Test login on Safari', 'Test login on Safari', L], ['Crash (Shorebird) on Android', 'Crash (Shorebird) on Android', S],
     ['Shorebird crash when shorebird restarts', 'Crash when shorebird restarts', S],
-    ['Shorebird upgrade', 'Shorebird upgrade', S], ['Log in slow on Safari', 'Slow on Safari', L], ['Shorebird के लिए टेस्ट', 'के लिए टेस्ट', S], ['Login (new design) for C++', '(new design) for C++', L]]) {
+    ['Shorebird upgrade', '', S], ['Log in slow on Safari', 'Slow on Safari', L], ['Shorebird के लिए टेस्ट', 'के लिए टेस्ट', S], ['Login (new design) for C++', '(new design) for C++', L]]) {
     await open(typed); await p.tap('#loc-best'); await p.waitForTimeout(60);
     ok(await name() === want && await loc() === place, `"${typed}" → "${await name()}" in ${await loc()}`);
   }
-  await open('Shorebird upgrade'); await p.tap('#loc-best'); ok(await note() === '-', 'nothing left to keep: name stays, no note');
+  await open('Shorebird upgrade'); await p.tap('#loc-best'); await p.waitForTimeout(150); ok(await name() === '' && await note() === 'Removed “Shorebird upgrade”', 'only the place typed: the name is cleared, ready to type: ' + await note());
   await open('Shorebird crash on launch'); await p.tap('#loc-best'); await p.waitForTimeout(100);
   ok(await note() === 'Removed “Shorebird”', 'says what went: ' + await note());
   ok(await p.evaluate(() => document.activeElement.id) === 'task-title-input', 'still typing in the name');
