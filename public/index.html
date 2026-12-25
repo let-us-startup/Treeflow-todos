@@ -4793,17 +4793,16 @@
         return { min, missing };
       }
 
-      // The total's time left: what the group headers on screen say, added up, with the same work counted once when it is
-      // in two of them. Groups that are hidden, or have their hours switched off, don't count. As on the headers, a
-      // task with estimated subtasks counts as their sum, not as its own number. Goals never count: they hold the work of
-      // the other groups, and work that isn't in this view. (Without groups: the whole list.)
-      function hoursLeftShown(main, extras) {
+      // The tasks behind the total at the top (its number of tasks and its time left): those in the groups on screen, each
+      // once, folders aside. Groups that are hidden, or have their hours switched off, aren't in it; nor are Goals: they hold
+      // the work of the other groups, and work that isn't in this view. (Without groups: the whole list.)
+      function tasksInTotal(main, extras) {
         const spec = state.groupByPrimary || "none", grouped = spec !== "none" && !searching(), tagMap = getTagMap(), on = new Map();
         main.filter(listableInLists).forEach(t => {
           if (!grouped || getGroupBuckets(t, spec, tagMap).some(b => !isGroupHidden(b.key) && !groupOpt(spec, b.key).noHours)) on.set(t.id, t);
         });
         extras.forEach(({ g, tasks }) => { if (g !== GOALS_GROUP && !g.noHours) tasks.forEach(t => on.set(t.id, t)); });
-        return estimateLeftForList([...on.values()]).min;
+        return [...on.values()];
       }
 
       const TIMER_ICON = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"></circle><path d="M12 9v4l2.5 2M9 2h6"></path></svg>';
@@ -6113,7 +6112,7 @@
       function groupSwitches(opt, folded, foldKey, set, note) {
         const box = document.createElement("div");
         box.className = "group-switches";
-        const rows = [["hours", "Show hours", foldKey === XG_KEY + "goals" ? "Goals are never in the total at the top" : "Off: not in the total at the top either", !opt.noHours], ["count", "Show number of tasks", "", !opt.noCount], ["folded", "Start folded", "Closed each time you open the view", folded]];
+        const rows = [["hours", "Show hours", foldKey === XG_KEY + "goals" ? "Goals are never in the total at the top" : "Off: its hours and tasks leave the total at the top", !opt.noHours], ["count", "Show number of tasks", "", !opt.noCount], ["folded", "Start folded", "Closed each time you open the view", folded]];
         box.innerHTML = rows.map(([k, name, sub, on]) => `<label class="group-switch"><span class="pick-main"><span class="pick-name">${name}</span>${sub ? `<span class="pick-sub">${sub}</span>` : ""}</span><span class="switch"><input type="checkbox" data-opt="${k}"${on ? " checked" : ""} /><span></span></span></label>`).join("")
           + (note ? `<p class="group-switch-note">${note}</p>` : "");
         box.querySelectorAll("input").forEach(inp => inp.addEventListener("change", () => {
@@ -9367,9 +9366,7 @@
 
         const filteredTasks = getFilteredTasks();
         const extras = extraGroupsHere();
-        // Tasks in an added group count too, once each (not Goals)
-        const counted = extras.length ? [...new Map([...filteredTasks, ...extras.flatMap(x => x.g === GOALS_GROUP ? [] : x.tasks)].map(t => [t.id, t])).values()] : filteredTasks;
-        const listLeft = hoursLeftShown(filteredTasks, extras);
+        const counted = tasksInTotal(filteredTasks, extras), listLeft = estimateLeftForList(counted).min;
         const countPill = document.getElementById("task-count-pill");
         const realCount = counted.filter(t => !t.isFolder).length;
         countPill.textContent = `${realCount} ${realCount === 1 ? "task" : "tasks"}` + (listLeft > 0 ? ` · ${formatMinutes(listLeft)} left` : "");
