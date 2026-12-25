@@ -50,15 +50,14 @@ const path = require('path');
   let l = await listed('Local'); ok(l === 'Local notification,Localisation', 'both are listed while "Local" may still grow: ' + l);
   l = await listed('Tasks page scroll'); ok(l === 'only →Tasks page', 'not everything with "task" in it: ' + l);
   l = await listed('Chat page send button not visible'); ok(l === 'Chat page,Chat page send button stuck', 'the similar task is listed under its feature: ' + l);
-  // Where it lives: a small breadcrumb above the name
-  const path_ = async (n) => { await best(n); return (await p.$('#loc-best .loc-best-path')) ? await p.textContent('#loc-best .loc-best-path') : ''; };
+  // Where it lives: its parents above it, one line each
+  const path_ = async (n) => { await best(n); return (await p.$$eval('#loc-ups .loc-up-name', e => e.map(x => x.textContent))).join('›'); };
   ok(await path_('Tasks page scroll') === 'App dev planning›Random', 'nested: shows its path: ' + await path_('Tasks page scroll'));
   await p.screenshot({ path: path.resolve(__dirname, '../screenshots/loc-best-path.png') });
   ok(await path_('Login') === '' && (await (await p.$('#loc-best')).boundingBox()).height === 30, 'top level: just the name');
   await p.evaluate(() => { const s = window.TreeFlowApp.getState(); let up = 'tp'; ['A fairly long name for a level <i>here</i>', 'Another really long level name to squeeze', 'Third long level name in the middle', 'Fourth long level name near the end'].forEach((t, i) => { s.tasks.push({ id: 'z' + i, title: t, parentId: up, completed: false, tagIds: [], createdAt: 1, updatedAt: 1 }); up = 'z' + i; }); s.tasks.push({ id: 'zz', title: 'Zebra with a name that is much too long to fit on one line of the phone', parentId: up, completed: false, tagIds: [], createdAt: 1, updatedAt: 1 }); });
-  ok(await path_('Zebra crash') === '…›Third long level name in the middle›Fourth long level name near the end', 'deep: the nearest two: ' + await path_('Zebra crash'));
+  ok(await path_('Zebra crash') === '… 5 more above›Third long level name in the middle›Fourth long level name near the end', 'deep: the nearest two: ' + await path_('Zebra crash'));
   ok(await p.evaluate(() => { const r = document.getElementById('loc-suggest').getBoundingClientRect(), b = document.getElementById('loc-best').getBoundingClientRect(); return document.documentElement.scrollWidth <= innerWidth && b.right <= innerWidth - 10 && r.left >= 0; }), 'fits the phone');
-  ok(await p.$eval('#loc-best .row-path-btn:last-child', e => e.offsetWidth) > await p.$eval('#loc-best .row-path-btn', e => e.offsetWidth), 'the closest parent gets the most room');
   await p.screenshot({ path: path.resolve(__dirname, '../screenshots/loc-best-deep.png') });
   ok(!errs.length, 'no page errors ' + errs.join(' | '));
   await b.close();

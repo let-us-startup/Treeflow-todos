@@ -11,7 +11,7 @@ const path = require('path');
   for (const width of [390, 320]) {
     const p = await start({ viewport: { width, height: 664 } }); await type(p, 'Prep these papers');
     ok(await p.isVisible('#loc-best') && await p.isVisible('#loc-no'), width + ': suggestion with a cross'); await p.screenshot({ path: path.resolve(__dirname, `../screenshots/t162-${width}.png`) });
-    const g = await p.evaluate(() => { const q = (i) => document.getElementById(i).getBoundingClientRect(), a = q('loc-best'), x = q('loc-no'); return { joined: Math.abs(a.right - x.left) < 1 && Math.abs(a.height - x.height) < 1.5, w: x.width, over: document.getElementById('task-form').scrollWidth - document.getElementById('task-form').clientWidth }; }); ok(g.joined && g.w >= 40 && g.over <= 0, 'one box, nothing cut off ' + JSON.stringify(g));
+    const g = await p.evaluate(() => { const q = (i) => document.getElementById(i).getBoundingClientRect(), x = q('loc-no'); return { right: Math.round(x.right - q('loc-tree').right), above: x.bottom <= q('loc-tree').top + 1, w: x.width, over: document.getElementById('task-form').scrollWidth - document.getElementById('task-form').clientWidth }; }); ok(g.right === 0 && g.above && g.w >= 40 && g.over <= 0, 'above the lines at the right, nothing cut off ' + JSON.stringify(g));
     if (width === 320) continue;
     const at = await p.innerText('#loc-trigger-text'); await p.tap('#loc-no'); await p.waitForTimeout(300);
     ok(!(await p.isVisible('#loc-suggest')) && await p.inputValue('#task-title-input') === 'Prep these papers' && await p.innerText('#loc-trigger-text') === at, 'hidden; name and place stay'); ok(await p.evaluate(() => document.activeElement.id === 'task-title-input'), 'keyboard stays');
