@@ -38,7 +38,7 @@ const pickToggle = async (pg) => { await pg.waitForTimeout(150); if (!(await pg.
   // inside a task with no done subtasks: still there on the card
   await p.evaluate(() => { const s = window.TreeFlowApp.getState(); s.tasks.push({ id: 'b', title: 'Launch', parentId: null, completed: false, tagIds: [], createdAt: 2, updatedAt: 2 }, { id: 'b1', title: 'Step', parentId: 'b', completed: false, tagIds: [], createdAt: 3, updatedAt: 3 }); s.focusedTaskId = 'b'; window.TreeFlowApp.render(); });
   await p.waitForTimeout(300);
-  ok(await p.isVisible('.focused-root-actions #btn-done-toggle'), 'on an opened task card even with nothing done');
+  ok(await p.isVisible('.context-toolbar #btn-done-toggle'), 'above an opened task card even with nothing done');
   ok(!errs.length, 'no errors ' + errs.join(';'));
   await b.close(); process.exit(fails ? 1 : 0);
 })();

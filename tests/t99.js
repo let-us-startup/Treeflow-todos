@@ -47,7 +47,7 @@ const { chromium, devices } = require('playwright');
   ok(!(await titles()).includes('Old done'), 'Plan: hides completed');
   // Opened task: on the card
   await p.tap('.task-node:has-text("Project") .task-title-btn >> nth=0'); await p.waitForTimeout(300);
-  ok(await p.isVisible('.focused-root-actions #btn-done-toggle'), 'on the opened task card');
+  ok(await p.isVisible('.context-toolbar #btn-done-toggle'), 'above the opened task card');
   ok(!(await titles()).includes('Step two'), 'done subtask hidden');
   await p.tap(btn); await p.waitForTimeout(300);
   ok((await titles()).includes('Step two'), 'card switch shows done subtasks');

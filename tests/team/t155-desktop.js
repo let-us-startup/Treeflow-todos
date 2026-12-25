@@ -5,7 +5,7 @@ const { ok, wait, until, local, uidOf, shot, twoPeople, done } = require('./help
   const browser = await chromium.launch(); const { A, B } = await twoPeople(browser); const a = await uidOf(A), d = await uidOf(B);
   await local(A, `const day = new Date().toLocaleDateString('en-CA'); let n = Date.now();
     const T = (id, title, x) => Object.assign({ id, title, parentId: null, completed: false, tagIds: [], createdAt: n--, updatedAt: n, dueDate: day, estimateMin: 30 }, x);
-    st.tasks.push(T('g', 'Launch', { isGoal: true, dueDate: '' }), T('p1', 'Mine first', { parentId: 'g', assigneeId: a.a, prioRank: 1 }), T('p2', 'Theirs', { parentId: 'g', assigneeId: a.d }), T('p3', 'Nobody has this'))`, { a, d });
+    st.tasks.push(T('g', 'Launch', { isGoal: true, dueDate: '' }), T('p1', 'Mine first', { parentId: 'g', assigneeUid: a.a, prioRank: 1 }), T('p2', 'Theirs', { parentId: 'g', assigneeUid: a.d }), T('p3', 'Nobody has this'))`, { a, d });
   await until(() => B.evaluate(() => window.TreeFlowApp.getState().tasks.length >= 4));
   for (const [w, h] of [[1440, 900], [820, 1100]]) {
     await A.setViewportSize({ width: w, height: h }); await wait(300);
