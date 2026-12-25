@@ -7300,7 +7300,8 @@
           content.appendChild(line);
         }
 
-        const badges = [];
+        // The status always comes first
+        const badges = task.isFolder ? [] : [statusChipHtml(task)].filter(Boolean);
         // Due date and estimate are always on the row, and tapping them sets them right here.
         const quickChips = (() => {
           const today = daysFromNowISO(0);
@@ -7315,7 +7316,7 @@
             ? firstEst.replace(/^<span class="mini-badge est/, '<button type="button" data-quick="est" class="mini-badge quick-chip est').replace(/<\/span>$/, "</button>")
             : `<button type="button" class="mini-badge quick-chip empty" data-quick="est" title="Set an estimate" aria-label="Set an estimate">${TIMER_ICON}＋</button>`;
           if (task.isFolder) return [assignChipHtml(task)].filter(Boolean);
-          return [statusChipHtml(task), due, est, assignChipHtml(task)].filter(Boolean);
+          return [due, est, assignChipHtml(task)].filter(Boolean);
         })();
         const rDays = task.isFolder ? [] : repeatDaysOf(task);
         if (rDays.length) badges.push(`<span class="mini-badge repeat-badge" title="Repeats ${escapeHtml(repeatLabel(rDays))}">↻ ${escapeHtml(repeatLabel(rDays))}</span>`);
