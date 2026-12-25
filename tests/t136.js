@@ -44,9 +44,8 @@ const path = require('path');
   await p.tap('#name-trim-undo'); await p.waitForTimeout(200);
   ok(await name() === 'Shorebird crash on launch today' && await loc() === S && await note() === '-', 'Undo: text back with what was typed since, place kept');
   // From the list: highlighted rows take words out, others don't
-  await open('Fix crash in shorebird'); await p.tap('#loc-more'); await p.waitForTimeout(150);
-  await p.tap('#loc-dd-list .loc-opt:has-text("Shorebird patch") .loc-opt-name'); await p.waitForTimeout(200);
-  ok(await name() === 'Fix crash' && await loc() === 'Shorebird patch' && await note() === 'Removed “shorebird”', 'a match from +N more: ' + await name() + ' / ' + await note());
+  await open('Fix crash in shorebird'); await p.tap('#loc-second'); await p.waitForTimeout(200);
+  ok(await name() === 'Fix crash' && await loc() === 'Shorebird patch' && await note() === 'Removed “shorebird”', 'the second match takes its words out too: ' + await name() + ' / ' + await note());
   await p.fill('#task-title-input', 'Other'); ok(await note() === '-', 'a rewritten name drops the note');
   await p.fill('#task-title-input', 'Shorebird crash'); await p.tap('#loc-trigger'); await p.waitForTimeout(150);
   await p.fill('#loc-dd-search', 'upgrade'); await p.waitForTimeout(100);

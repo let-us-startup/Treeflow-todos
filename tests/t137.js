@@ -46,12 +46,12 @@ const path = require('path');
     s.tasks.push(T('lo', 'Localisation', null), T('lo1', 'Hindi texts', 'lo'), T('nf', 'Notifications', 'r'), T('ln', 'Local notification', 'nf')); });
   for (const [t, want] of [['Local', 'Local notification'], ['Local n', 'Local notification'], ['Local notification', 'Local notification'], ['Local notification sound', 'Local notification'], ['Local cache', 'Local notification'],
     ['Loca', 'Localisation'], ['Locali', 'Localisation'], ['Localisation', 'Localisation'], ['Localisation of notification', 'Localisation']]) { const g = await best(t); ok(g === '→' + want, `"${t}" ${g}`); }
-  const listed = async (n) => { await best(n); if (!(await p.isVisible('#loc-more'))) return 'only →' + await p.textContent('#loc-best .loc-best-name'); await p.tap('#loc-more'); await p.waitForTimeout(150); const r = await p.$$eval('#loc-dd-list .loc-opt:has(mark) .loc-opt-name', e => e.map(x => x.textContent).join()); await p.keyboard.press('Escape'); return r; };
+  const listed = async (n) => { await best(n); if (!(await p.isVisible('#loc-more'))) return await p.$$eval('#loc-tree .loc-best-name', e => e.length > 1 ? e.map(x => x.textContent).join() : 'only →' + e[0].textContent); await p.tap('#loc-more'); await p.waitForTimeout(150); const r = await p.$$eval('#loc-dd-list .loc-opt:has(mark) .loc-opt-name', e => e.map(x => x.textContent).join()); await p.keyboard.press('Escape'); return r; };
   let l = await listed('Local'); ok(l === 'Local notification,Localisation', 'both are listed while "Local" may still grow: ' + l);
   l = await listed('Tasks page scroll'); ok(l === 'only →Tasks page', 'not everything with "task" in it: ' + l);
   l = await listed('Chat page send button not visible'); ok(l === 'Chat page,Chat page send button stuck', 'the similar task is listed under its feature: ' + l);
   // Where it lives: its parents above it, one line each
-  const path_ = async (n) => { await best(n); return (await p.$$eval('#loc-ups .loc-up-name', e => e.map(x => x.textContent))).join('›'); };
+  const path_ = async (n) => { await best(n); return (await p.$$eval('#loc-tree .loc-up-name', e => e.map(x => x.textContent))).join('›'); };
   ok(await path_('Tasks page scroll') === 'App dev planning›Random', 'nested: shows its path: ' + await path_('Tasks page scroll'));
   await p.screenshot({ path: path.resolve(__dirname, '../screenshots/loc-best-path.png') });
   ok(await path_('Login') === '' && (await (await p.$('#loc-best')).boundingBox()).height === 30, 'top level: just the name');

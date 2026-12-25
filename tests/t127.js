@@ -25,7 +25,7 @@ const path = require('path');
   await type('Fix the thing now please'); ok(!/→Fix/.test(await sug()), 'common words alone suggest nothing useful: ' + await sug());
   await type('Book dentist'); ok(await sug() === '- -', 'no match: nothing');
   await type('shorebird upgrade slow');
-  ok(await sug() === '→Shorebird upgrade +2 more', 'the feature first, small tasks behind "more": ' + await sug());
+  ok(await sug() === '→Shorebird upgrade +1 more' && await p.isVisible('#loc-second'), 'the feature first, a second one, the rest behind "more": ' + await sug());
   await p.screenshot({ path: path.resolve(__dirname, '../screenshots/loc-suggest.png') });
   await p.tap('#loc-best'); await p.waitForTimeout(260);
   ok(await loc() === 'Shorebird upgrade' && await p.inputValue('#task-title-input') === 'Slow', 'one tap sets the place, its words leave the name');
@@ -38,7 +38,7 @@ const path = require('path');
   await p.tap('#fab-add-task'); await p.waitForTimeout(250);
   if (await p.isVisible('#btn-draft-discard')) { await p.tap('#btn-draft-discard'); await p.waitForTimeout(200); if (!(await p.isVisible('#task-title-input'))) { await p.tap('#fab-add-task'); await p.waitForTimeout(250); } }
   await type('logins are slow');
-  ok(await sug() === '→Login page +1 more', 'folders count, done tasks don\'t: ' + await sug());
+  ok(await sug() === '→Login page -' && (await p.textContent('#loc-second .loc-best-name')) === 'Fix login bug', 'folders count, done tasks don\'t: ' + await sug());
   await type('shorebird upgrade slow');
   await p.tap('#loc-more'); await p.waitForTimeout(200);
   const rows = () => p.$$eval('#loc-dd-list .loc-opt:not(.create)', e => e.map(x => x.getAttribute('aria-level') + ':' + x.querySelector('.loc-opt-name').textContent).join(' | '));
