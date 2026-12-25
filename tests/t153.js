@@ -1,5 +1,5 @@
 // A group's ⋯: show hours, show number of tasks, start folded, add task here. The total adds up the hours on the group headers.
-const { chromium, devices } = require('playwright');
+const { chromium, devices } = require('./with-priority');
 const path = require('path');
 (async () => {
   const b = await chromium.launch();

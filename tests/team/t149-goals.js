@@ -10,7 +10,7 @@ const { ok, wait, until, local, uidOf, twoPeople, done } = require('./helpers');
   await until(() => B.evaluate(() => window.TreeFlowApp.getState().tasks.length === 4));
   const G = '.extra-group[data-group-id="goals"]';
   const goals = (p) => p.$$eval(G + ' .task-title-btn', e => e.map(x => x.textContent.trim()).sort().join(','));
-  const show = (p, who) => p.evaluate((who) => { const s = window.TreeFlowApp.getState(); s.personFilter = who; s.focusedTaskId = null; window.TreeFlowApp.render(); document.getElementById('mode-execute').click(); }, who);
+  const show = (p, who) => p.evaluate((who) => { const s = window.TreeFlowApp.getState(); s.personFilter = who; s.focusedTaskId = null; window.TreeFlowApp.render(); document.getElementById('mode-execute').click(); s.showGoals = true; window.TreeFlowApp.render(); }, who);
   // The developer marks the owner's task in the sheet
   await B.evaluate(() => { const s = window.TreeFlowApp.getState(); s.personFilter = null; s.focusedTaskId = null; window.TreeFlowApp.render(); document.getElementById('mode-plan').click(); }); await wait(300);
   await B.evaluate(() => [...document.querySelectorAll('#task-output .task-row')].find(r => r.dataset.taskId === 'big').querySelector('[title="Edit task"]').click()); await wait(300);

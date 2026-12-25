@@ -72,7 +72,7 @@ function canon(value, skip) {
 }
 const TASK_SKIP = ["id", "updatedBy"];
 // The settings of a built-in sub view (Timeline, By Time, Deadlines) that the owner shares with the team.
-const BUILTIN_FIELDS = ["groupByPrimary", "groupBySecondary", "sortBy", "showCompleted", "includeSubtasks", "flatView", "selectedTagIds", "dueFilter", "hiddenGroups", "showTotal", "showPriority", "extraGroups", "groupOpts"];
+const BUILTIN_FIELDS = ["groupByPrimary", "groupBySecondary", "sortBy", "showCompleted", "includeSubtasks", "flatView", "selectedTagIds", "dueFilter", "hiddenGroups", "showTotal", "showPriority", "showGoals", "extraGroups", "groupOpts"];
 function builtinFields(v) {
   const o = {};
   BUILTIN_FIELDS.forEach(k => { o[k] = v[k] === undefined ? null : JSON.parse(JSON.stringify(v[k])); });
@@ -198,6 +198,7 @@ class Team {
     APP.team = {
       onLocalSave: () => this.onLocalSave(),
       isOwner: () => this.isOwner(),
+      saveOrder: (az) => this.saveOrder(az),
       canDeleteView: (v) => (v.scope === "team" ? this.isOwner() : true),
       canSaveViews: () => this.isOwner() || this.perm("devSaveViews"),
       canEditTags: () => this.isOwner() || this.perm("devEditTags"),
@@ -484,9 +485,16 @@ class Team {
     APP.render();
     this.applyStart();
   }
+  // Own order or A to Z in Plan, for everyone: settings.order = { az, at }. A new "at" makes each device take it over once.
+  saveOrder(az) {
+    this.fb.updateDoc(this.teamRef, { "settings.order": { az: !!az, at: Date.now() } })
+      .then(() => APP.toast("Saved for the whole team")).catch(e => this.writeError(e));
+  }
   // Where everyone starts: settings.start = { view, prioFilter, prioSort }, set by the owner
   applyStart() {
-    if (this.ready && this.viewsLoaded.team && this.viewsLoaded.personal) APP.teamStart(plain(this.settings().start || {}));
+    if (!(this.ready && this.viewsLoaded.team && this.viewsLoaded.personal)) return;
+    APP.takeTeamOrder(plain(this.settings().order || null));
+    APP.teamStart(plain(this.settings().start || {}));
   }
 
   // ---------- incoming ----------

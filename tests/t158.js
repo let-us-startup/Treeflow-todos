@@ -36,7 +36,7 @@ const path = require('path');
 
   const d = await start({ viewport: { width: 1440, height: 900 } });
   ok(!(await d.$('.col-side')) && await d.isVisible('#btn-add-view-group'), 'desktop: nothing for the left column, so the list is full width');
-  await d.evaluate(() => { const s = window.TreeFlowApp.getState(); s.tasks[0].isGoal = true; window.TreeFlowApp.render(); }); await d.waitForTimeout(150);
+  await d.evaluate(() => { const s = window.TreeFlowApp.getState(); s.tasks[0].isGoal = true; s.showGoals = true; window.TreeFlowApp.render(); }); await d.waitForTimeout(150);
   ok(await d.isVisible('.col-side [data-group-id="goals"]') && !(await d.$('#prio-lane')), 'desktop: with a goal, Goals is on the left by itself');
   ok(!errs.length, 'no errors ' + errs.join(' | '));
   await b.close(); process.exit(fails ? 1 : 0);
