@@ -544,6 +544,7 @@ class Team {
 
   applyLocksUi() {
     const s = this.settings(), owner = this.isOwner();
+    document.body.classList.toggle("team-owner", owner); // the inspector is only for the owner
     const lockedEl = (el, locked) => {
       if (!el) return;
       el.disabled = locked && !owner;

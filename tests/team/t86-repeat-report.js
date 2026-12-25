@@ -20,6 +20,7 @@ const pickToggle = async (pg) => { await pg.waitForTimeout(150); if (!(await pg.
   ok(!t.completed && t.doneLog && t.doneLog.length === 1 && t.doneLog[0].by === ub, 'round logged for the developer');
   ok(await until(async () => ((await task(A, 'Standup notes')).doneLog || []).length === 1), 'owner receives the round');
   // done today hides it in Plan (completed tasks are hidden there now): show them, then tick again
+  await until(async () => !(await A.locator(rowSel('Standup notes')).count())); // the screen has caught up
   await A.click('#btn-done-toggle'); await wait(300);
   await A.click(rowSel('Standup notes') + ' .task-checkbox'); await wait(400);
   await A.tap('#pick-backdrop .pick-item:has(.pick-name:text-is("Closed"))'); await wait(300); // done today: Closed again = next round
