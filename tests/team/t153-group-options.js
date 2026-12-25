@@ -1,0 +1,24 @@
+// A group's switches in a team view: the owner's save applies to everyone; a member's stay on their own screen.
+const { chromium } = require('playwright');
+const { ok, wait, until, local, twoPeople, shot, done } = require('./helpers');
+(async () => {
+  const browser = await chromium.launch();
+  const { A, B } = await twoPeople(browser);
+  await local(A, `const n = Date.now(), iso = (k) => { const d = new Date(); d.setDate(d.getDate() + k); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+    const t = (id, title, x) => Object.assign({ id, title, parentId: null, completed: false, tagIds: [], createdAt: n, updatedAt: n }, x);
+    st.tasks.push(t('a', 'Today job', { dueDate: iso(0), estimateMin: 60 }), t('b', 'Someday job', { estimateMin: 1200 }));`);
+  await until(() => B.evaluate(() => window.TreeFlowApp.getState().tasks.length === 2));
+  const show = async (p) => { await p.evaluate(() => { const s = window.TreeFlowApp.getState(); s.personFilter = null; document.getElementById('mode-execute').click(); }); await wait(200); await p.locator('#views-bar .view-chip', { hasText: 'Deadlines' }).first().click(); await wait(250); };
+  await show(A); await show(B);
+  const head = (p) => p.locator('#task-output .group-header').filter({ hasText: 'No Due Date' }).first();
+  const text = async (p) => (await head(p).locator('.group-head-counts').innerText()).replace(/\s+/g, ' ');
+  const off = async (p) => { await head(p).locator('.group-menu-btn').click(); await wait(200); await p.click('#pick-backdrop .group-switch:has([data-opt="hours"])'); await wait(200); };
+  await off(B); ok(/Only for you/.test(await B.textContent('#pick-backdrop .group-switch-note')), 'a member: only on their screen'); await B.click('#pick-backdrop .icon-btn');
+  ok(!/20h/.test(await text(B)) && /20h/.test(await text(A)), 'their switch changes nothing for others');
+  await show(B); await B.locator('#views-bar .view-chip', { hasText: 'Timeline' }).first().click(); await wait(200); await show(B); ok(/20h/.test(await text(B)), 'and goes when they reopen the view');
+  await off(A); ok(/Save the view/.test(await A.textContent('#pick-backdrop .group-switch-note')), 'the owner: save the view'); await A.click('#pick-backdrop .icon-btn');
+  await A.evaluate(() => document.getElementById('btn-drawer-update-view').click());
+  ok(await until(async () => !/20h/.test(await text(B))), 'saved by the owner: everyone gets it: ' + await text(B));
+  await A.reload(); await wait(1500); await show(A); ok(await until(async () => !/20h/.test(await text(A))), 'and it stays after a refresh');
+  done(A, B);
+})().catch(e => { console.error(e); process.exit(1); });

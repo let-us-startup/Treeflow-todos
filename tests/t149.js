@@ -34,7 +34,7 @@ const path = require('path');
   await p.tap('#btn-save-task'); await p.waitForTimeout(300);
   await today();
   ok(await goals() === 'Launch app v1', 'Goals area, though it has no due date: ' + await goals());
-  ok(await p.evaluate((G) => document.querySelector(G).previousElementSibling.id === 'prio-lane', G) && await p.locator(G + ' .group-menu-btn').count() === 0, 'right under Priority, no menu');
+  ok(await p.evaluate((G) => document.querySelector(G).previousElementSibling.id === 'prio-lane', G) && await p.locator(G + ' .group-menu-btn').count() === 1, 'right under Priority, with its ⋯');
   ok(await lines('x') === 'Work | 🎯 Launch app v1 | Tasks page › Animations', 'three levels down: where the goal lives, the goal, then the path below it: ' + await lines('x'));
   ok(await lines('st') === 'Work | 🎯 Launch app v1', 'directly under it: nothing below the goal: ' + await lines('st'));
   ok(await lines('o') === '', 'a task with no goal: nothing');
