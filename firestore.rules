@@ -77,7 +77,8 @@ service cloud.firestore {
           && request.resource.data.createdBy == resource.data.createdBy
           && assignOk(t, peopleOf(resource.data), peopleOf(request.resource.data))
           && (isOwner(t) || perm(t, 'devReorderPrio')
-              || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['prioRank']));
+              || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['prioRank']))
+          && (isOwner(t) || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['isLocked']));
         allow delete: if isMember(t) && (isOwner(t) || perm(t, 'devDeleteAny')
           || (perm(t, 'devDeleteOwn') && resource.data.createdBy == request.auth.uid));
 

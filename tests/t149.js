@@ -28,7 +28,7 @@ const path = require('path');
   const sheetFor = async (title) => { await p.tap('#mode-plan'); await p.waitForTimeout(200); await p.evaluate((t) => { const n = [...document.querySelectorAll('#task-output .task-row')].find(r => r.querySelector('.task-title-btn').textContent.trim() === t); n.querySelector('[title="Edit task"]').click(); }, title); await p.waitForTimeout(300); };
   await sheetFor('Launch app v1');
   const chips = await p.$$eval('#sheet-chips .prop-chip', e => e.map(x => x.textContent.trim()));
-  ok(/Priority/.test(chips[1]) && /Goal/.test(chips[2]) && /Status/.test(chips[3]), 'chip sits after Priority: ' + chips.join(' | '));
+  ok(/Priority/.test(chips[1]) && /Goal/.test(chips[2]) && /Lock/.test(chips[3]) && /Status/.test(chips[4]), 'chip sits after Priority: ' + chips.join(' | '));
   await p.tap('#sheet-goal-chip'); ok(await p.getAttribute('#sheet-goal-chip', 'aria-pressed') === 'true' && /✓ Goal/.test(await p.textContent('#sheet-goal-chip')), 'one tap marks it');
   await p.screenshot({ path: path.resolve(__dirname, '../screenshots/goal-chip.png') });
   await p.tap('#btn-save-task'); await p.waitForTimeout(300);
