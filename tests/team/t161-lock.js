@@ -15,7 +15,7 @@ const { ok, wait, until, local, direct, twoPeople, shot, done } = require('./hel
   ok(await until(() => B.evaluate(() => document.querySelectorAll('#task-output .lock-mark').length === 1)), 'the member sees the lock');
   await edit(B); ok(!(await B.$('#sheet-lock-chip')) && await B.isVisible('.lock-hint'), 'a member cannot unlock'); await B.fill('#task-desc-input', 'note'); await B.tap('#btn-save-task'); await wait(500);
   ok(await until(() => A.evaluate(() => { const t = window.TreeFlowApp.getState().tasks.find(x => x.id === 'Features'); return t.description === 'note' && t.isLocked === true; })), "a member's edit keeps the lock");
-  await add(B); ok(await B.innerText('#loc-trigger-text') === 'Random' && !(await B.$('#btn-lock-direct')), 'a member gets no way around it'); await shot(B, 'lock-member');
+  await add(B); ok(await B.textContent('#loc-trigger-text') === 'Features\u00a0/ Random' && !(await B.$('#btn-lock-direct')), 'a member gets no way around it'); await shot(B, 'lock-member');
   await B.fill('#task-title-input', 'Idea'); await B.tap('#btn-save-task'); ok(await until(async () => await kids(A) === 'Chat,Random | Idea'), 'lands in Random, also for the owner ' + await kids(A));
   await add(A); ok(await A.isVisible('#btn-lock-direct'), 'the owner can'); await A.tap('#btn-lock-direct'); await A.fill('#task-title-input', 'Payments'); await A.tap('#btn-save-task'); ok(await until(async () => await kids(B) === 'Chat,Payments,Random | Idea'), 'directly ' + await kids(B));
   await local(B, `st.tasks.find(t => t.id === 'Features').isLocked = false;`); await wait(1500); ok(await A.evaluate(() => window.TreeFlowApp.getState().tasks.find(t => t.id === 'Features').isLocked === true), 'the rules stop a member from unlocking');
