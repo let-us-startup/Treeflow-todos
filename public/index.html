@@ -459,7 +459,7 @@
     #group-dialog #xg-name { width: 100%; font-size: 16px; margin-bottom: 12px; }
     #group-dialog .drawer-footer { justify-content: flex-end; }
     #group-dialog .view-name-error[hidden] { display: none; }
-    .add-view-group { display: flex; margin: 0 0 12px; border-style: dashed; color: var(--text-secondary); }
+    .add-view-group { border-style: dashed; color: var(--text-secondary); }
     .extra-empty { margin: 4px 4px 6px; font-size: 13px; color: var(--text-muted); }
     .extra-sub { margin-bottom: 8px; }
     .extra-sub > .group-header { padding: 8px 12px; }
@@ -7811,6 +7811,16 @@
         });
 
         endBar.appendChild(addTaskBtn);
+        // Add group: at the end of the list, and in a team only for the owner
+        if (canEditViewGroups() && !searching() && state.tasks.length && (!teamOn() || teamApi().isOwner())) {
+          const add = document.createElement("button");
+          add.type = "button";
+          add.id = "btn-add-view-group";
+          add.className = "btn add-view-group";
+          add.textContent = "＋ Add group";
+          add.addEventListener("click", () => openGroupDialog(null));
+          endBar.appendChild(add);
+        }
         container.appendChild(endBar);
       }
 
@@ -7962,15 +7972,6 @@
           else x.body.appendChild(listOf(tasks));
           container.appendChild(x.section);
         });
-        if (can) {
-          const add = document.createElement("button");
-          add.type = "button";
-          add.id = "btn-add-view-group";
-          add.className = "btn add-view-group";
-          add.textContent = "＋ Add group";
-          add.addEventListener("click", () => openGroupDialog(null));
-          container.appendChild(add);
-        }
       }
       // Changes the groups of the view on screen, and saves it (for the team too, when the view is the team's)
       function changeExtraGroups(fn) {
@@ -8081,8 +8082,11 @@
         const team = isTeamView(activeViewObj());
         closeGroupDialog();
         delete state.collapsedGroupKeys[XG_KEY + g.id]; // open, so you see it
-        if (changeExtraGroups(l => d.id && l.some(x => x.id === d.id) ? l.map(x => x.id === d.id ? g : x) : [...l, g]))
+        if (changeExtraGroups(l => d.id && l.some(x => x.id === d.id) ? l.map(x => x.id === d.id ? g : x) : [...l, g])) {
           showToast(`“${g.name}” ${d.id ? "saved" : "added"}${team ? " for the whole team" : ""}`);
+          const el = !d.id && document.querySelector(`.extra-group[data-group-id="${CSS.escape(g.id)}"]`); // new: it's at the top, the button at the bottom
+          if (el) el.scrollIntoView({ block: "center", behavior: "auto" });
+        }
       }
       function openPrioFilter() {
         const cur = prioFilterView(), views = prioFilterViews();
@@ -9556,8 +9560,8 @@
         syncScreenSize();
         buildTaskOutput();
         const has = document.body.classList.contains("wide") && !state.focusedTaskId && !activityShown();
-        const side = has ? [...container.children].filter(el => el.matches("#prio-lane, .extra-group, #btn-add-view-group")) : [];
-        const two = side.some(el => el.id !== "btn-add-view-group"); // that button alone isn't worth a column
+        const side = has ? [...container.children].filter(el => el.matches("#prio-lane, .extra-group")) : [];
+        const two = side.length > 0;
         container.classList.toggle("two-cols", two);
         if (!two) return;
         const left = document.createElement("div"), main = document.createElement("div");

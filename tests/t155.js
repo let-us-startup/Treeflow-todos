@@ -38,7 +38,7 @@ const path = require('path');
   ok(await cls(p) === 'desk wide' && await noSide(p), 'desktop layout, nothing sticks out sideways');
   const side = await box(p, '.col-side'), main = await box(p, '.col-main');
   ok(side.r < main.l && Math.abs(side.t - main.t) < 2, `two columns: ${Math.round(side.w)} and ${Math.round(main.w)}`);
-  ok(await p.evaluate(() => !!document.querySelector('.col-side #prio-lane') && !!document.querySelector('.col-side [data-group-id="goals"]') && !!document.querySelector('.col-side #btn-add-view-group') && !document.querySelector('.col-main .extra-group')), 'Priority, Goals and Add group on the left');
+  ok(await p.evaluate(() => !!document.querySelector('.col-side #prio-lane') && !!document.querySelector('.col-side [data-group-id="goals"]') && !!document.querySelector('.col-main .list-end-actions #btn-add-view-group') && !document.querySelector('.col-main .extra-group')), 'Priority and Goals on the left, Add group at the end of the list');
   const t = await box(p, A + ' .task-title-btn'), m = await box(p, A + ' .task-meta-line'), row = await box(p, A);
   ok(m.l > t.l + 200 && Math.abs(m.cy - row.cy) < 3, 'chips to the right of the name, in the middle of the row');
   ok(new Set(await p.$$eval(A + ' .row-path', e => e.map(x => Math.round((x.getBoundingClientRect().top + x.getBoundingClientRect().bottom) / 2 / 3)))).size === 1, 'the path on one line');

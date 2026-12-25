@@ -29,7 +29,8 @@ const path = require('path');
   const main = () => rows('#task-output > .task-list');
   const tap = async (s) => { await p.locator(s).first().tap(); await p.waitForTimeout(200); };
   const before = await main(); const wasPill = await pill();
-  ok(await p.isVisible('#btn-add-view-group') && await p.evaluate(() => document.getElementById('btn-add-view-group').previousElementSibling.id === 'prio-lane'), 'Add group sits right under Priority');
+  await p.locator('#btn-add-view-group').scrollIntoViewIfNeeded(); await p.screenshot({ path: require('path').resolve(__dirname, '../screenshots/add-group-end.png') });
+  ok(await p.isVisible('#btn-add-view-group') && await p.evaluate(() => { const a = document.getElementById('btn-add-view-group'); return a.parentElement.className === 'list-end-actions' && a.previousElementSibling.textContent.includes('Add Task') && getComputedStyle(a).position === 'static' && getComputedStyle(a.parentElement).position === 'static'; }), 'Add group sits at the end of the list, beside Add Task');
   // The dialog
   await tap('#btn-add-view-group');
   ok(await p.isVisible('#group-dialog.open') && (await p.textContent('#group-dialog .modal-title')) === 'Add group', 'dialog opens');
