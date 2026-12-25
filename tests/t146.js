@@ -23,8 +23,9 @@ const path = require('path');
   await tap('#sheet-dates-chip'); ok(await hint() === 'Tap the due day again to clear it', 'says how to clear');
   await p.screenshot({ path: path.resolve(__dirname, '../screenshots/sheet-dates-dialog.png') });
   await tap(day(23)); ok(!(await isOpen()) && await chip() === 'Dates', 'the same day again: cleared: ' + await chip());
-  await tap('#sheet-dates-chip'); await tap(D + ' .dp-pick:has-text("Today")'); ok(await chip() === 'Due Today', 'Today');
-  await tap('#sheet-dates-chip'); await tap(D + ' .dp-pick:has-text("Today")'); ok(await chip() === 'Dates', 'Today again: cleared');
+  await tap('#sheet-dates-chip'); await tap(D + ' .dp-day.today'); ok(await chip() === 'Due Today', 'Today');
+  await tap('#sheet-dates-chip'); await tap(D + ' .dp-day.today'); ok(await chip() === 'Dates', 'Today again: cleared');
+  await tap('#sheet-dates-chip'); ok(!(await p.$(D + ' .dp-pick')) && !(await p.$(D + ' .dp-load')) && !(await p.$(D + ' .dp-bar')), 'no quick-pick chips; no workload without a team'); await tap(D + ' .icon-btn');
   // Start and due; the same day in both
   await tap('#sheet-dates-chip'); await tap(D + ' .dp-field[data-field="start"]'); await tap(day(21)); ok(await isOpen() && await field('start') !== '—', 'start set, stays open for the due day');
   await tap(D + ' .dp-field[data-field="start"]'); ok(await hint() === 'Tap the start day again to clear it', 'start: says how to clear');

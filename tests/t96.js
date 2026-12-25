@@ -35,8 +35,8 @@ const { chromium, devices } = require('playwright');
   if (!(await p.isVisible('#dates-backdrop.open'))) { await p.tap('#sheet-dates-chip'); await p.waitForTimeout(100); }
   await p.tap('.dp-nav[data-nav="1"]'); await p.waitForTimeout(50);
   ok((await p.textContent('.dp-month')).includes('January'), 'next month');
-  await p.tap('.dp-pick:has-text("In a week")'); await p.waitForTimeout(50);
-  ok(/24/.test(await chip()), 'quick pick In a week sets due 24th: ' + await chip());
+  await p.tap('.dp-nav[data-nav="-1"]'); await p.waitForTimeout(50); await p.tap('.dp-day[data-iso="2026-12-24"]'); await p.waitForTimeout(50);
+  ok(/24/.test(await chip()), 'back a month, the 24th: ' + await chip());
   await p.tap('#dates-backdrop .icon-btn');
   await p.tap('#btn-save-task'); await p.waitForTimeout(300);
   const t = await get('Range task');

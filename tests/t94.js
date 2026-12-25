@@ -32,8 +32,8 @@ const { chromium, devices } = require('playwright');
   ok((await p.textContent('#toast')).includes('→'), 'toast shows the range');
   // clear due
   await chip().tap(); await p.waitForTimeout(200);
-  await p.tap('#dates-backdrop .dp-clear'); await p.waitForTimeout(200);
-  ok(!(await get()).dueDate, 'Clear due clears it');
+  await p.tap('#dates-backdrop .dp-day.due'); await p.waitForTimeout(200);
+  ok(!(await get()).dueDate, 'the due day again clears it');
   ok(!errs.length, 'no errors ' + errs.join(';'));
   await b.close(); process.exit(fails ? 1 : 0);
 })();

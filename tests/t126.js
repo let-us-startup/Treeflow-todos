@@ -26,7 +26,7 @@ const { chromium, devices } = require('playwright');
   await p.locator('#sheet-chips .prop-chip', { hasText: 'Estimate' }).tap(); await p.waitForTimeout(100);
   await p.locator('#group-options .tag-pill', { hasText: /^1h$/ }).tap(); await p.waitForTimeout(100);
   await p.tap('#sheet-dates-chip'); await p.waitForTimeout(100);
-  await p.locator('#dates-backdrop .dp-pick', { hasText: 'Today' }).tap(); await p.waitForTimeout(100);
+  await p.locator('#dates-backdrop .dp-day.today').tap(); await p.waitForTimeout(100);
   await p.locator('#sheet-chips .prop-chip', { hasText: 'Priority' }).tap(); await p.waitForTimeout(100);
   await p.screenshot({ path: require('path').resolve(__dirname, '../screenshots/sub-details.png') });
   await p.tap('#btn-save-task'); await p.waitForTimeout(250);
