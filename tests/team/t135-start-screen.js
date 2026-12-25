@@ -5,7 +5,7 @@ const { ok, wait, until, local, uidOf, shot, twoPeople, done } = require('./help
 (async () => {
   const browser = await chromium.launch();
   const { A, B } = await twoPeople(browser);
-  const add = (p, v) => local(p, `st.views.push({ ...st.views.find(v => v.id === 'view-timeline'), builtin: false, groupByPrimary: 'none', groupBySecondary: 'none', dueFilter: [], ...a });`, v);
+  const add = (p, v) => local(p, `st.views.push({ ...st.views.find(v => v.id === 'view-timeline'), builtin: false, groupByPrimary: 'none', groupBySecondary: 'none', dueFilter: [], showPriority: true, ...a });`, v);
   await add(A, { id: 'today', name: 'Today', scope: 'team', dueFilter: ['today'] });
   await add(A, { id: 'mine', name: 'Mine', scope: 'personal', dueFilter: ['week'] });
   await local(A, `const n = Date.now(); ['One','Two'].forEach((t, i) => st.tasks.push({ id: t, title: t, parentId: null, completed: false, tagIds: [], createdAt: n, dueDate: i ? '' : a, prioRank: i + 1 }));`, new Date().toLocaleDateString('en-CA'));

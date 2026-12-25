@@ -1,5 +1,5 @@
 // Priority lane sort: Manual (default), Due, Estimate short/long, Start, Recently changed.
-const { chromium, devices } = require('playwright');
+const { chromium, devices } = require('./with-priority');
 (async () => {
   const b = await chromium.launch();
   const p = await (await b.newContext({ ...devices['iPhone 13'] })).newPage();

@@ -1,5 +1,5 @@
 // Mark as goal: a Goals area under Priority, and the goal above every task under it, however deep.
-const { chromium, devices } = require('playwright');
+const { chromium, devices } = require('./with-priority');
 const path = require('path');
 (async () => {
   const b = await chromium.launch();

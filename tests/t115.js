@@ -1,5 +1,5 @@
 // Dates window has a Repeat section: tapping days saves at once, keeps the window open, and a later day tap doesn't close it.
-const { chromium, devices } = require('playwright');
+const { chromium, devices } = require('./with-priority');
 (async () => {
   const b = await chromium.launch();
   const p = await (await b.newContext({ ...devices['iPhone 13'] })).newPage();

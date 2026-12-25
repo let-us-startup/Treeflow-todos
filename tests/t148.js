@@ -1,5 +1,5 @@
 // Groups added to a view, under Priority: their own filters (Goals inside Today), saved with the view.
-const { chromium, devices } = require('playwright');
+const { chromium, devices } = require('./with-priority');
 const path = require('path');
 (async () => {
   const b = await chromium.launch();

@@ -1,5 +1,5 @@
 // Priority lane: a small toggle in its header shows or hides the priority tasks that are done.
-const { chromium, devices } = require('playwright');
+const { chromium, devices } = require('./with-priority');
 // The checkbox opens the status sheet: pick Closed to tick, Open to untick.
 const pickToggle = async (pg) => { await pg.waitForTimeout(150); if (!(await pg.isVisible('#pick-backdrop.open'))) return; if (!/^Status/.test(await pg.textContent('#pick-backdrop .modal-title'))) return; const sel = await pg.$('#pick-backdrop .pick-item.sel .pick-name'); const cur = sel ? (await sel.textContent()).trim() : ''; await pg.tap(`#pick-backdrop .pick-item:has(.pick-name:text-is("${cur === 'Closed' ? 'Open' : 'Closed'}"))`); await pg.waitForTimeout(250); };
 (async () => {

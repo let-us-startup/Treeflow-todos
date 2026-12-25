@@ -37,7 +37,7 @@ const { ok, wait, until, local, uidOf, shot, twoPeople, done } = require('./help
   await open(); await tick('Olivia'); ok(await chip() === "Dev + Nobody's", 'unticked: ' + await chip());
   await A.tap('#pick-backdrop .icon-btn'); await wait(150);
   // Priority: one list, 1, 2 …
-  await A.tap('#mode-execute'); await wait(300); await A.evaluate(() => { window.TreeFlowApp.getState().prioShowAll = true; window.TreeFlowApp.render(); }); await wait(150);
+  await A.tap('#mode-execute'); await wait(300); await A.evaluate(() => { window.TreeFlowApp.getState().showPriority = true; window.TreeFlowApp.getState().prioShowAll = true; window.TreeFlowApp.render(); }); await wait(150);
   const prio = await A.evaluate(() => [...document.querySelectorAll('#prio-lane .task-row')].map(r => r.querySelector('.task-title-btn').textContent.trim()).join()); ok(prio === 'Prio dev,Prio nobody', 'priority of both in one list: ' + prio);
   // Activity: what those people did
   await local(A, `const n = Date.now(); [['x1', a[0]], ['x2', a[1]], ['x3', a[2]]].forEach(([id, u], i) => st.tasks.push({ id, title: 'Finished ' + i, parentId: null, completed: true, completedAt: n, completedBy: u, tagIds: [], createdAt: n, updatedAt: n, assigneeUid: u, dueDate: '' }));`, [ua, ub, 'uid-asha']);

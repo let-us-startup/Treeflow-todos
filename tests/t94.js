@@ -1,6 +1,6 @@
 // Card Due chip opens the same calendar as the sheet: one tap on a day saves the due date and closes;
 // Start → day keeps it open for the due day. Works in the Priority lane too.
-const { chromium, devices } = require('playwright');
+const { chromium, devices } = require('./with-priority');
 (async () => {
   const b = await chromium.launch();
   const p = await (await b.newContext({ ...devices['iPhone 13'] })).newPage();

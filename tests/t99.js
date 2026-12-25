@@ -1,5 +1,5 @@
 // A show/hide-completed switch sits at the top of every list (and on an opened task's card).
-const { chromium, devices } = require('playwright');
+const { chromium, devices } = require('./with-priority');
 (async () => {
   const b = await chromium.launch();
   const p = await (await b.newContext({ ...devices['iPhone 13'] })).newPage();

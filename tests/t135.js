@@ -1,5 +1,5 @@
 // Priority shows every priority task whatever the sub view, and has its own filter (one of your views).
-const { chromium, devices } = require('playwright');
+const { chromium, devices } = require('./with-priority');
 const path = require('path');
 (async () => {
   const b = await chromium.launch();

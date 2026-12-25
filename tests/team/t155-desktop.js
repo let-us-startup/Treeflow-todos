@@ -15,6 +15,7 @@ const { ok, wait, until, local, uidOf, shot, twoPeople, done } = require('./help
     ok(r.brand.r < r.tabs.l && r.tabs.r < r.icons.l && Math.abs(r.tabs.cy - r.icons.cy) < 4 && r.fit, w + ': logo, four tabs and icons beside each other ' + [r.brand.r, r.tabs.l, r.tabs.r, r.icons.l].map(Math.round));
     ok(r.cards.length >= 2 && Math.abs(r.cards[0].t - r.cards[1].t) < 2 && r.cards[1].l > r.cards[0].r && r.wide, w + ': people side by side');
     await A.click('#mode-execute'); await wait(400); await shot(A, 'desktop-team-execute-' + w);
+    await A.evaluate(() => { window.TreeFlowApp.getState().showPriority = true; window.TreeFlowApp.render(); });
     ok(await A.evaluate(() => !!document.querySelector('.col-side #prio-lane')) === (w > 1100) && await A.evaluate(() => document.documentElement.scrollWidth <= innerWidth), w + ': Execute');
     await A.click('#mode-recent'); await wait(600); await shot(A, 'desktop-team-activity-' + w); ok(await A.locator('.act-row').count() > 0, w + ': Activity');
   }

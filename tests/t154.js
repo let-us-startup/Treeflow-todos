@@ -1,5 +1,5 @@
 // On a card the status is always the first chip: before Do now, #2 and the repeat chip.
-const { chromium, devices } = require('playwright');
+const { chromium, devices } = require('./with-priority');
 const path = require('path');
 (async () => {
   const b = await chromium.launch();

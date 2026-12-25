@@ -1,5 +1,5 @@
 // Wide screens: slim top, one-line rows, Priority and Goals in a left column, Add Task in the middle. Phones stay as they were.
-const { chromium, devices } = require('playwright');
+const { chromium, devices } = require('./with-priority');
 const path = require('path');
 (async () => {
   const b = await chromium.launch(); let fails = 0; const errs = [];

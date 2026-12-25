@@ -72,7 +72,7 @@ function canon(value, skip) {
 }
 const TASK_SKIP = ["id", "updatedBy"];
 // The settings of a built-in sub view (Timeline, By Time, Deadlines) that the owner shares with the team.
-const BUILTIN_FIELDS = ["groupByPrimary", "groupBySecondary", "sortBy", "showCompleted", "includeSubtasks", "flatView", "selectedTagIds", "dueFilter", "hiddenGroups", "showTotal", "extraGroups", "groupOpts"];
+const BUILTIN_FIELDS = ["groupByPrimary", "groupBySecondary", "sortBy", "showCompleted", "includeSubtasks", "flatView", "selectedTagIds", "dueFilter", "hiddenGroups", "showTotal", "showPriority", "extraGroups", "groupOpts"];
 function builtinFields(v) {
   const o = {};
   BUILTIN_FIELDS.forEach(k => { o[k] = v[k] === undefined ? null : JSON.parse(JSON.stringify(v[k])); });
