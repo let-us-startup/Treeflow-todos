@@ -19,7 +19,7 @@ const path = require('path');
   await open(p, 'Mentor support bug'); await p.tap('#loc-best'); await p.waitForTimeout(200); ok(/^Mentor/.test(await loc(p)) && await name(p) !== 'Mentor support bug', 'the match itself: its words leave the name, as before'); await drop(p);
   // Look inside
   await open(p, 'Mentor support bug'); await p.tap('#loc-tree .loc-look[data-id="fin"]'); await p.waitForTimeout(250);
-  ok(await rows(p) === 'Finalize texts i-|Mentor support f|Onboarding texts|Button <b>labels', 'its tree, without done tasks: ' + await rows(p)); ok(/Mentor support bug/.test(await p.innerText('#look-title')) && await p.innerText('.look-path') .then(x => x.replace(/\s+/g, ' ')) === 'App dev planning › Finalize texts inside app', 'title and path'); await shot(p, 't163-look');
+  ok(await rows(p) === 'Finalize texts i-|Button <b>labels|Mentor support f|Onboarding texts', 'its tree by name, without done tasks: ' + await rows(p)); ok(/Mentor support bug/.test(await p.innerText('#look-title')) && await p.innerText('.look-path') .then(x => x.replace(/\s+/g, ' ')) === 'App dev planning › Finalize texts inside app', 'title and path'); await shot(p, 't163-look');
   await p.tap('.look-name[data-id="onb"]'); await p.waitForTimeout(100); ok(/Onboarding texts-\|Welcome/.test(await rows(p)), 'opens a task'); await p.tap('.look-name[data-id="onb"]'); await p.waitForTimeout(100); ok(!/Welcome/.test(await rows(p)), 'and closes it');
   await p.tap('.look-path .row-path-btn[data-id="app"]'); await p.waitForTimeout(100); ok(/^App dev planning-\|Finalize texts i-\|.*Locked part/.test(await rows(p)), 'one higher: ' + await rows(p)); await p.waitForTimeout(100);
   const before = await p.evaluate(() => localStorage.getItem('treeflow_state_v1'));
