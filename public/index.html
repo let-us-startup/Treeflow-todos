@@ -5051,14 +5051,14 @@
         toastTimer = setTimeout(() => el.classList.remove("show"), 2200);
       }
 
-      function showToastUndo(msg, onUndo) {
+      function showToastUndo(msg, onUndo, label = "Undo") {
         hideTimeSnackbar();
         const el = document.getElementById("toast");
         el.textContent = msg + " ";
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "toast-undo";
-        btn.textContent = "Undo";
+        btn.textContent = label;
         btn.addEventListener("click", () => {
           el.classList.remove("show", "has-action");
           onUndo();
@@ -8476,7 +8476,8 @@
             const done = () => { suppressClick = true; setTimeout(() => { suppressClick = false; }, 400); };
             if (!canReorderManually()) {
               done();
-              showToast(azHere() ? "Turn off A–Z to reorder" : "To reorder, clear the search and filters and use your own order");
+              if (azHere()) showToastUndo("A–Z order is on", () => { setAZ(false); showToast("Your own order. Hold and drag to arrange."); }, "Turn off");
+              else showToast("To reorder, clear the search and filters and use your own order");
               return;
             }
             beginPlanDrag(row, task, pid, startX, startY, done);
