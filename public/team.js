@@ -200,6 +200,8 @@ class Team {
       isOwner: () => this.isOwner(),
       // Why these tasks can't be deleted by this person ("" when they can): told before asking to confirm
       deleteBlocked: (ids) => (this.isOwner() || this.perm("devDeleteAny") || ids.every(id => { const t = this.remoteTasks.get(id); return !t || (this.perm("devDeleteOwn") && t.createdBy === this.user.uid); }) ? "" : this.noDeleteText()),
+      video: (method, path, body) => this.videoCall(method, path, body),
+      videoPart: (path, piece, onSent, onStart) => this.videoPart(path, piece, onSent, onStart),
       saveOrder: (az) => this.saveOrder(az),
       canDeleteView: (v) => (v.scope === "team" ? this.isOwner() : true),
       canSaveViews: () => this.isOwner() || this.perm("devSaveViews"),
@@ -723,6 +725,32 @@ class Team {
     box.querySelector(".st-new .btn").addEventListener("click", send);
   }
 
+  // ---------- videos on tasks: worker/video.js, with this person's sign-in ----------
+  async videoCall(method, path, body) {
+    const token = await this.user.getIdToken();
+    const res = await fetch("/api/video" + path, { method, headers: { Authorization: "Bearer " + token, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    return res.json();
+  }
+  // One piece of an upload (XHR: fetch can't say how much has been sent)
+  async videoPart(path, piece, onSent, onStart) {
+    const token = await this.user.getIdToken();
+    return new Promise((ok, no) => {
+      const x = new XMLHttpRequest();
+      x.open("PUT", "/api/video" + path);
+      x.setRequestHeader("Authorization", "Bearer " + token);
+      x.timeout = 5 * 60000;
+      x.upload.onprogress = (e) => onSent(e.loaded);
+      x.onload = () => { try { const d = JSON.parse(x.responseText); if (x.status === 200) ok(d); else no(new Error(String(x.status))); } catch (e) { no(e); } };
+      x.onerror = x.ontimeout = x.onabort = () => no(new Error("network"));
+      onStart(() => x.abort());
+      x.send(piece);
+    });
+  }
+  // A deleted task's video goes too, once there's no undoing it any more
+  dropVideoLater(id) {
+    setTimeout(() => { if (!APP.getState().tasks.some(t => t.video && t.video.id === id)) this.videoCall("DELETE", "/" + id).catch(() => {}); }, 60000);
+  }
+
   // ---------- activity log: teams/{t}/activity ----------
   // One entry per change: { at, by, byName, type, taskId, title, text }. Written beside the change, never with it,
   // so a team whose rules don't have the log yet keeps working.
@@ -995,6 +1023,7 @@ class Team {
       toDoc(data);
       ops.push(b => b.set(doc(tasksCol, t.id), data));
     });
+    deleted.forEach(id => { const v = JSON.parse(this.synced.get(id)).video; if (v && v.id) this.dropVideoLater(v.id); });
     deleted.forEach(id => { changes.push({ prev: { ...JSON.parse(this.synced.get(id)), id }, next: null }); this.synced.delete(id); ops.push(b => b.delete(doc(tasksCol, id))); });
 
     // 3) Tags

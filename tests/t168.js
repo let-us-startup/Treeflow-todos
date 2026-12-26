@@ -1,8 +1,8 @@
-// The site's helper for link previews (worker/index.js), against made-up sites.
+// The site's helper for link previews (worker/preview.js), against made-up sites.
 const fs = require('fs'), path = require('path');
 (async () => {
   let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
-  const w = await import('data:text/javascript;base64,' + fs.readFileSync(path.resolve(__dirname, '../worker/index.js')).toString('base64'));
+  const w = await import('data:text/javascript;base64,' + fs.readFileSync(path.resolve(__dirname, '../worker/preview.js')).toString('base64'));
   const html = (b, x = {}) => new Response(b, { headers: { 'Content-Type': 'text/html; charset=utf-8', ...x } }), to = (l) => new Response(null, { status: 302, headers: { Location: l } });
   const asked = [], png = new Uint8Array([137, 80, 78, 71]);
   const sites = {
