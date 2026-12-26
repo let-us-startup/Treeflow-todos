@@ -1,8 +1,11 @@
 {
-  // Cloudflare Workers static site: serves everything in ./public (TreeFlow is public/index.html).
+  // Cloudflare Workers: serves everything in ./public (TreeFlow is public/index.html);
+  // worker/index.js answers only what isn't a file there: /api/preview, the link previews.
   "name": "treeflow-todos",
+  "main": "worker/index.js",
   "compatibility_date": "2026-06-01",
   "assets": {
-    "directory": "./public"
+    "directory": "./public",
+    "binding": "ASSETS"
   }
 }

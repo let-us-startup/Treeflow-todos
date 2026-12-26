@@ -58,6 +58,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
   if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith("/api/")) return; // link previews: the browser keeps those itself
 
   // Our own files: the cached copy right away, refreshed in the background (stale-while-revalidate).
   const key = req.mode === "navigate" ? "/" : url.pathname;

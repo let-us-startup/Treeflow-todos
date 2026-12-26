@@ -18,6 +18,8 @@ On the deployed site: **iPhone/iPad** Safari → Share → *Add to Home Screen*;
 ## Deploy (Cloudflare Workers)
 `wrangler.jsonc` serves the `public/` folder as a static site. With Workers Builds connected to this repo, every push to `main` deploys automatically (deploy command: `npx wrangler deploy`). To deploy by hand: `npx wrangler deploy`.
 
+`worker/index.js` is the only server code: it looks up the title and picture of a link in a task (`/api/preview/<link>`), for the preview on the row. Only the site's own pages can use it. Where it isn't there (a local file, the emulator tests), a preview shows just the site's name.
+
 ## Team mode (Firebase)
 
 On the hosted site, TreeFlow is a shared team space: sign in with Google, invite-only.
