@@ -36,7 +36,7 @@ const { chromium, devices } = require('playwright');
   await p.tap('#loc-dd-list .loc-opt.add-row .loc-opt-name'); await p.waitForTimeout(150);
   await p.keyboard.type('Omega'); await p.keyboard.press('Enter'); await p.waitForTimeout(200);
   ok(await kids() === 'Zeta,Eta,Bulk edit,Dark mode,Omega', 'bottom: added at the end: ' + await kids());
-  ok(/Zeta \| Eta \| Bulk edit \| Dark mode \| Omega \| \[input\]/.test(await rows()), 'shown in place, box at the end: ' + await rows());
+  ok(/Bulk edit \| Dark mode \| Eta \| Omega \| Zeta \| \[input\]/.test(await rows()), 'listed by name, box at the end: ' + await rows());
   // Add button works too; empty name does nothing
   await p.tap('#loc-dd-list .loc-add-go'); await p.waitForTimeout(150);
   ok((await kids()).split(',').length === 5, 'empty name adds nothing');

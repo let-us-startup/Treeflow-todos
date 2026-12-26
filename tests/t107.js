@@ -25,7 +25,7 @@ const { chromium, devices } = require('playwright');
   await p.tap('#loc-dd-list .loc-opt:has(.loc-opt-name:text-is("Alpha")) .loc-twisty'); await p.waitForTimeout(150);
   const pick = await p.$$eval('#loc-dd-list .loc-opt:not(.recent):not(.add-row) .loc-opt-name', e => e.map(x => x.textContent.trim()).filter(t => t !== 'Top level'));
   console.log('picker:', pick.join(' | '));
-  ok(JSON.stringify(pick) === JSON.stringify(plan), 'picker order matches Plan');
+  ok(plan.join() === 'Beta,Gamma,Alpha,A one,A two' && pick.join() === 'Alpha,A one,A two,Beta,Gamma', 'Plan in your own order, the picker by name at every level');
   ok(!errs.length, 'no errors ' + errs.join(';'));
   await b.close(); process.exit(fails ? 1 : 0);
 })();
