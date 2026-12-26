@@ -26,7 +26,7 @@ const TEAM_ID = "main";
 
 // Preferences the owner can lock for everyone, and permissions for members.
 const PREFS = [
-  { key: "promptTimeTag", label: "Suggest an estimate after adding a task", def: true },
+  { key: "promptTimeTag", label: "Suggest an estimate and due date after adding a task", def: true },
   { key: "hideDoneParents", label: "Hide completed tasks (incl. parents with all subtasks done)", def: false },
   { key: "timerKeepAwake", label: "Keep screen on during timer", def: true }
 ];
@@ -198,6 +198,8 @@ class Team {
     APP.team = {
       onLocalSave: () => this.onLocalSave(),
       isOwner: () => this.isOwner(),
+      // Why these tasks can't be deleted by this person ("" when they can): told before asking to confirm
+      deleteBlocked: (ids) => (this.isOwner() || this.perm("devDeleteAny") || ids.every(id => { const t = this.remoteTasks.get(id); return !t || (this.perm("devDeleteOwn") && t.createdBy === this.user.uid); }) ? "" : this.noDeleteText()),
       saveOrder: (az) => this.saveOrder(az),
       canDeleteView: (v) => (v.scope === "team" ? this.isOwner() : true),
       canSaveViews: () => this.isOwner() || this.perm("devSaveViews"),
@@ -220,6 +222,7 @@ class Team {
   }
 
   isOwner() { return !!(this.user && this.teamData && this.teamData.ownerUid === this.user.uid); }
+  noDeleteText() { return this.perm("devDeleteOwn") ? "You can only delete tasks you created" : "The team owner has turned off deleting tasks"; }
   perm(key) { const p = this.teamData && this.teamData.settings && this.teamData.settings.perms; return !!(p && p[key]); }
   // On unless the owner turned it off (teams from before this setting have no value)
   canSeeTeamPage() { const p = this.settings().perms; return this.isOwner() || !p || p.devSeeTeam !== false; }
@@ -380,7 +383,7 @@ class Team {
       this.viewsLoaded.team = true;
       this.applyViews();
     }, (err) => { this.viewsLoaded.team = true; this.applyViews(); this.listenError(err, "extra"); }));
-    // This person's collapsed folders, shared across their devices
+    // This person's collapsed folders and time chips, shared across their devices
     this.unsubs.push(onSnapshot(this.fb.doc(this.db, "users", this.user.uid, "prefs", "ui"), (snap) => this.applyFolds(snap), (err) => this.listenError(err, "extra")));
     this.unsubs.push(onSnapshot(collection(this.db, "users", this.user.uid, "views"), (snap) => {
       this.personalViews = snap.docs.map(d => ({ ...d.data(), id: d.id, scope: "personal", builtin: false }));
@@ -609,7 +612,7 @@ class Team {
     const groups = {};
     Object.entries(st.collapsedGroupKeys || {}).slice(-400).forEach(([k, v]) => { groups[k] = !!v; });
     const viewOrder = (Array.isArray(st.viewOrder) ? st.viewOrder : []).filter(x => typeof x === "string").slice(0, 200);
-    return { collapsedTaskIds: tasks, collapsedGroupKeys: groups, viewOrder };
+    return { collapsedTaskIds: tasks, collapsedGroupKeys: groups, viewOrder, estimatePicks: Array.isArray(st.estimatePicks) ? st.estimatePicks.slice(0, 24) : null };
   }
   applyFolds(snap) {
     if (snap.metadata.hasPendingWrites) return;
@@ -622,11 +625,12 @@ class Team {
     }
     const d = snap.data();
     // An older copy without a view order keeps this device's order
-    const remote = { collapsedTaskIds: d.collapsedTaskIds || {}, collapsedGroupKeys: d.collapsedGroupKeys || {}, viewOrder: Array.isArray(d.viewOrder) ? d.viewOrder : (Array.isArray(st.viewOrder) ? st.viewOrder : []) };
+    const remote = { collapsedTaskIds: d.collapsedTaskIds || {}, collapsedGroupKeys: d.collapsedGroupKeys || {}, viewOrder: Array.isArray(d.viewOrder) ? d.viewOrder : (Array.isArray(st.viewOrder) ? st.viewOrder : []),
+      estimatePicks: "estimatePicks" in d ? d.estimatePicks : Array.isArray(st.estimatePicks) ? st.estimatePicks : null };
     const rc = canon(remote);
     this.syncedFolds = rc;
     if (canon(this.foldsOf(st)) === rc) return;
-    APP.applyRemote(x => { x.collapsedTaskIds = { ...remote.collapsedTaskIds }; x.collapsedGroupKeys = { ...remote.collapsedGroupKeys }; x.viewOrder = [...remote.viewOrder]; }, { soon: true });
+    APP.applyRemote(x => { x.collapsedTaskIds = { ...remote.collapsedTaskIds }; x.collapsedGroupKeys = { ...remote.collapsedGroupKeys }; x.viewOrder = [...remote.viewOrder]; if (Array.isArray(remote.estimatePicks)) x.estimatePicks = [...remote.estimatePicks]; else delete x.estimatePicks; }, { soon: true });
   }
   queueFolds(now) {
     clearTimeout(this.foldTimer);
@@ -932,7 +936,7 @@ class Team {
       });
       if (blocked.length) {
         this.restoreFromRemote();
-        APP.toast(this.perm("devDeleteOwn") ? "You can only delete tasks you created" : "The team owner has turned off deleting tasks");
+        APP.toast(this.noDeleteText());
         return;
       }
     }

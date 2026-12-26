@@ -38,20 +38,20 @@ const pickToggle = async (pg) => { await pg.waitForTimeout(150); if (!(await pg.
   await p.waitForTimeout(300); console.log('  cancel -> tasks', await n());
   // 3. full swipe deletes, undo restores order
   const before = await titles();
-  r = await swipe('Creator & Team', -260); await p.waitForTimeout(600);
+  r = await swipe('Creator & Team', -260); await p.waitForTimeout(300); await p.tap('#delete-task-backdrop .del-yes'); await p.waitForTimeout(600);
   console.log('3 full swipe -> tasks', await n(), '| toast:', await p.textContent('#toast'));
   await p.screenshot({ path: '' + require('path').resolve(__dirname, '../screenshots/swipe-undo.png') + '', clip: { x: 0, y: 560, width: 390, height: 160 } });
   await p.click('.toast-undo'); await p.waitForTimeout(200);
   console.log('  undo -> tasks', await n(), '| same order:', (await titles()) === before);
   // 4. parent with subtasks
-  r = await swipe('Launch TreeFlow', -260); await p.waitForTimeout(600);
+  r = await swipe('Launch TreeFlow', -260); await p.waitForTimeout(300); await p.tap('#delete-task-backdrop .del-yes'); await p.waitForTimeout(600);
   console.log('4 parent swipe -> tasks', await n(), '| toast:', await p.textContent('#toast'));
   await p.click('.toast-undo'); await p.waitForTimeout(200); console.log('  undo -> tasks', await n(), '| same order:', (await titles()) === before);
   // 5. vertical drag does nothing
   r = await swipe('Weekly Training', -20, 120); await p.waitForTimeout(300);
   console.log('5 vertical drag:', JSON.stringify(r), '-> tasks', await n());
   // 6. swipe that starts on the checkbox: deletes, does not tick
-  r = await swipe('Pick up firm tofu', -260, 0, null, '.task-checkbox'); await p.waitForTimeout(600);
+  r = await swipe('Pick up firm tofu', -260, 0, null, '.task-checkbox'); await p.waitForTimeout(300); await p.tap('#delete-task-backdrop .del-yes'); await p.waitForTimeout(600);
   const st = await p.evaluate(() => JSON.parse(localStorage.getItem('treeflow_state_v1')).tasks.find(t => t.title.startsWith('Pick up')));
   console.log('6 swipe from checkbox -> deleted:', !st, '| toast:', await p.textContent('#toast'));
   await p.click('.toast-undo'); await p.waitForTimeout(200);
@@ -62,11 +62,11 @@ const pickToggle = async (pg) => { await pg.waitForTimeout(150); if (!(await pg.
   console.log('7 tap still ticks:', await p.evaluate(() => JSON.parse(localStorage.getItem('treeflow_state_v1')).tasks.find(t => t.title.startsWith('Creator')).completed));
   // 8. Focus view: swipe a priority task in the Priority group
   await p.tap('#mode-execute').then(() => p.tap('#views-bar >> text=By Time')); await p.waitForTimeout(150);
-  r = await swipe('Launch TreeFlow', -260); await p.waitForTimeout(600);
+  r = await swipe('Launch TreeFlow', -260); await p.waitForTimeout(300); await p.tap('#delete-task-backdrop .del-yes'); await p.waitForTimeout(600);
   console.log('8 Focus priority swipe -> lane:', await p.$$eval('#prio-lane .task-title-btn', e => e.map(x => x.textContent.slice(0, 14)).join(' / ')), '| toast:', await p.textContent('#toast'));
   // 9. sheet Delete now has Undo
   await p.tap('#mode-plan'); await p.tap('.task-row:has-text("Weekly Training") .row-edit-action'); await p.waitForTimeout(250);
-  await p.tap('#btn-delete-task'); await p.waitForTimeout(300); console.log('9 sheet delete toast:', await p.textContent('#toast'));
+  await p.tap('#btn-delete-task'); await p.waitForTimeout(200); await p.tap('#delete-task-backdrop .del-yes'); await p.waitForTimeout(300); console.log('9 sheet delete toast:', await p.textContent('#toast'));
   console.log('errors:', errs.length ? errs : 'none');
   await b.close();
 })();

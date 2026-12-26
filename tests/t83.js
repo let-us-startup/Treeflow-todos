@@ -1,4 +1,4 @@
-// "Add time?" bar: 1m, 5m … 2h and a Custom time typed in place.
+// "Add time?" bar: your time chips and ⋯ for another time, typed in place.
 const { chromium, devices } = require('playwright');
 (async () => {
   const b = await chromium.launch();
@@ -10,7 +10,7 @@ const { chromium, devices } = require('playwright');
   const est = (title) => p.evaluate((t) => window.TreeFlowApp.getState().tasks.find(x => x.title === t).estimateMin, title);
   await add('Quick one');
   const chips = await p.$$eval('#ts-options .ts-chip', e => e.map(x => x.textContent.trim()));
-  ok(chips.join(' ') === '1m 5m 15m 30m 1h 2h Custom', 'chips: ' + chips.join(' '));
+  ok(chips.join(' ') === '5m 15m 30m 1h 2h 4h ⋯', 'chips: ' + chips.join(' '));
   await p.screenshot({ path: require('path').resolve(__dirname, '../screenshots/ts-chips.png') });
   await p.tap('#ts-options .ts-chip >> text=5m'); await p.waitForTimeout(200);
   ok(await est('Quick one') === 5, '5m sets 5 minutes');
@@ -25,8 +25,7 @@ const { chromium, devices } = require('playwright');
   await p.screenshot({ path: require('path').resolve(__dirname, '../screenshots/ts-custom.png') });
   await p.fill('#ts-options .ts-input', '1h 45m'); await p.press('#ts-options .ts-input', 'Enter'); await p.waitForTimeout(200);
   ok(await est('Odd one') === 105, '"1h 45m" sets 105 minutes');
-  ok(!(await p.evaluate(() => document.getElementById('time-snackbar').classList.contains('show'))), 'and the bar closes');
-  ok(/1h 45m/.test(await p.textContent('#toast')), 'toast: ' + await p.textContent('#toast'));
+  ok(/✓ 1h 45m/.test(await p.textContent('#time-snackbar')) && !(await p.$('#ts-options')), 'and only the due date is left');
   ok(!errs.length, 'no page errors ' + JSON.stringify(errs));
   await b.close(); if (fails) { console.log(fails + ' FAILED'); process.exit(1); } console.log('ALL PASSED');
 })();

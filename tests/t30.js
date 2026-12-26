@@ -29,7 +29,7 @@ const { chromium, devices } = require('playwright');
   await p.waitForTimeout(300);
   console.log('2 right swipe:', JSON.stringify(r), '| clipboard:', JSON.stringify(await clip()), '| toast:', await p.textContent('#toast'), '| tasks', await n(), '| row back:', await p.$eval('.task-row', e => e.style.transform === ''));
   // left swipe still deletes
-  r = await swipe('Creator & Team', -260); await p.waitForTimeout(600); console.log('3 left swipe still deletes -> tasks', await n()); await p.tap('.toast-undo'); await p.waitForTimeout(200);
+  r = await swipe('Creator & Team', -260); await p.waitForTimeout(300); await p.tap('#delete-task-backdrop .del-yes'); await p.waitForTimeout(600); console.log('3 left swipe still deletes -> tasks', await n()); await p.tap('.toast-undo'); await p.waitForTimeout(200);
   // sheet copy button
   await p.tap('.task-row:has-text("Creator & Team") .row-edit-action'); await p.waitForTimeout(250);
   await p.tap('#btn-copy-title'); await p.waitForTimeout(150);

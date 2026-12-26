@@ -77,7 +77,7 @@ const { chromium, devices } = require('playwright');
   await p.evaluate(async () => { const row = [...document.querySelectorAll('#task-output .task-row')].find(r => r.offsetParent); const r = row.getBoundingClientRect(); const x0 = r.left + r.width * 0.6, y0 = r.top + r.height / 2;
     const ev = (t, x) => row.dispatchEvent(new PointerEvent(t, { bubbles: true, cancelable: true, pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y0 }));
     ev('pointerdown', x0); for (let i = 1; i <= 10; i++) { ev('pointermove', x0 - 26 * i); await new Promise(r => setTimeout(r, 16)); } ev('pointerup', x0 - 260); });
-  await p.waitForTimeout(600); console.log('8 swipe still deletes:', (await S()).tasks.length < n0); await p.tap('.toast-undo');
+  await p.waitForTimeout(300); await p.tap('#delete-task-backdrop .del-yes'); await p.waitForTimeout(600); console.log('8 swipe still deletes:', (await S()).tasks.length < n0); await p.tap('.toast-undo');
   // 9. Execute rows outside the Priority group don't lift
   await p.tap('#mode-execute'); await p.waitForTimeout(150);
   const lifted9 = await p.evaluate(async () => { const row = [...document.querySelectorAll('#task-output > .group-section .task-row')].find(r => r.offsetParent); if (!row) return 'no row';
