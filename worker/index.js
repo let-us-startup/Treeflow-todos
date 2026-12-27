@@ -2,13 +2,15 @@
 import { WorkflowEntrypoint } from "cloudflare:workers";
 import preview from "./preview.js"; //              /api/preview…  link previews
 import { video, writeSteps } from "./video.js"; // /api/video…    videos on tasks
+import { files } from "./files.js"; //               /api/file…     attachments
 
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    if (!/^\/api\/video(-file)?(\/|$)/.test(url.pathname)) return preview.fetch(request, env, ctx);
-    try { return await video(request, env, url); } catch (err) {
-      console.log("video", String(err));
+    const part = /^\/api\/video(-file)?(\/|$)/.test(url.pathname) ? video : /^\/api\/file(-data)?\//.test(url.pathname) ? files : null;
+    if (!part) return preview.fetch(request, env, ctx);
+    try { return await part(request, env, url); } catch (err) {
+      console.log(url.pathname.slice(0, 11), String(err));
       return new Response('{"why":"error"}', { status: 500, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
     }
   },

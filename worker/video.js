@@ -2,7 +2,7 @@
 // in it into steps. Only members of the team can use it: every call carries the person's Firebase sign-in, which is
 // checked by reading the team with it. The sound comes first, so the steps are there long before the video is; then
 // the AI looks at the screen, only for steps that can't be understood from the words alone.
-//   GET    /api/video                       → { on } (is this set up?)
+//   GET    /api/video                       → { on, files } (what is set up: videos, attachments)
 //   POST   /api/video                       { type, size, task } → { id, upload, part, ticket } (start an upload)
 //   PUT    /api/video/<id>/sound            only the sound → the steps are being written
 //   POST   /api/video/<id>/frames           { frames: [{ t, jpg }] } the pictures that were asked for (none: can't)
@@ -18,8 +18,9 @@
 // unclear (look: the moments to send pictures of; late: nobody sent them, so it waits for the video). has = the video is saved.
 // A ticket stands in for the sign-in for one upload's pieces and its end, so the phone can finish after the app is closed.
 // Needs in wrangler.jsonc: the VIDEOS bucket and the VIDEO_STEPS workflow. Secret: GEMINI_KEY.
-const TEAM = "main", PROJECT = "treeflow-teams";
-const MB = 1024 * 1024, PART = 8 * MB, MAX_SIZE = 300 * MB, MAX_TRIES = 6, LINK_HOURS = 6, STUCK = 20 * 60000, TICKET_DAYS = 7;
+export const TEAM = "main", LINK_HOURS = 6;
+const PROJECT = "treeflow-teams";
+const MB = 1024 * 1024, PART = 8 * MB, MAX_SIZE = 300 * MB, MAX_TRIES = 6, STUCK = 20 * 60000, TICKET_DAYS = 7;
 const MAX_SOUND = 14 * MB, MAX_FRAMES = 40, MAX_LOOK = 14 * MB, FRAME_WAIT = 25; // Google takes up to 20 MB in one question
 const TYPES = /^video\/(mp4|quicktime|webm|3gpp|x-m4v|mpeg|x-matroska)$/;
 // The first one that exists is used; GEMINI_MODEL picks another
@@ -29,7 +30,7 @@ const videoKey = (id) => `${TEAM}/${id}`, stepsKey = (id) => `${TEAM}/${id}.json
 export async function video(request, env, url) {
   const file = url.pathname.match(/^\/api\/video-file\/([a-f0-9]{32})\/(\d{10,16})\/([\w-]{43})$/);
   const on = Boolean(env.VIDEOS && env.VIDEO_STEPS && env.GEMINI_KEY), method = request.method;
-  if (url.pathname === "/api/video" && method === "GET") return json({ on });
+  if (url.pathname === "/api/video" && method === "GET") return json({ on, files: Boolean(env.VIDEOS) }); // (files: worker/files.js, which needs only the storage)
   if (!on) return json({ why: "off" }, 404);
   if (file) return sendVideo(request, env, file);
   const m = url.pathname.match(/^\/api\/video\/([a-f0-9]{32})(?:\/(part|done|steps|link|sound|frames|restart)(?:\/(\d{1,3})\/([^/]+))?)?$/);
@@ -125,7 +126,7 @@ export async function video(request, env, url) {
   return json({}, 405);
 }
 
-function json(data, status = 200) {
+export function json(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json", "X-Content-Type-Options": "nosniff", "Cache-Control": "no-store" } });
 }
 
@@ -143,7 +144,7 @@ const gone = (err) => /NoSuchUpload|does not exist|10024/i.test(String(err && er
 
 // Who is asking: { uid, owner } for someone in the team, else null. Google itself checks the sign-in: the team can only
 // be read with a valid one. (People who are invited but haven't joined can read it too, so look for them in the list.)
-async function member(request, env) {
+export async function member(request, env) {
   const token = (request.headers.get("Authorization") || "").replace(/^Bearer /, "");
   if (!/^[\w-]+\.[\w-]+\.[\w-]*$/.test(token)) return null;
   const base = env.FIRESTORE_URL || "https://firestore.googleapis.com";
@@ -157,22 +158,35 @@ async function member(request, env) {
 }
 
 // ---------- playing ----------
-async function sign(env, id, until) {
-  const enc = new TextEncoder(), key = await crypto.subtle.importKey("raw", enc.encode("video link " + env.GEMINI_KEY), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+// The key that links are signed with: made once, and kept in the storage itself
+let signKey = null;
+async function linkKey(env) {
+  if (signKey) return signKey;
+  const at = "keys/links";
+  if (!await env.VIDEOS.head(at)) await env.VIDEOS.put(at, crypto.getRandomValues(new Uint8Array(32)), { onlyIf: new Headers({ "If-None-Match": "*" }) }); // (whoever is first)
+  const raw = await (await env.VIDEOS.get(at)).arrayBuffer();
+  return (signKey = await crypto.subtle.importKey("raw", raw, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]));
+}
+export async function sign(env, id, until) {
+  const enc = new TextEncoder(), key = await linkKey(env);
   const b = new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode(`${id}/${until}`)));
   return btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
-function same(a, b) {
+export function same(a, b) {
   let diff = a.length ^ b.length;
   for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return !diff;
 }
 async function sendVideo(request, env, [, id, until, sig]) {
   if (!same(await sign(env, id, until), sig) || Date.now() > Number(until)) return new Response(null, { status: 403 });
+  return sendStored(request, env, videoKey(id), (head) => ({ "Content-Type": (head.httpMetadata || {}).contentType || "video/mp4", "Content-Disposition": "inline" }));
+}
+// Something from the storage, or the part of it that was asked for
+export async function sendStored(request, env, key, headers) {
   if (request.method !== "GET" && request.method !== "HEAD") return new Response(null, { status: 405 });
-  const head = await env.VIDEOS.head(videoKey(id));
+  const head = await env.VIDEOS.head(key);
   if (!head) return new Response(null, { status: 404 });
-  const h = new Headers({ "Content-Type": (head.httpMetadata || {}).contentType || "video/mp4", "Accept-Ranges": "bytes", "Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff", "Content-Disposition": "inline" });
+  const h = new Headers({ "Accept-Ranges": "bytes", "Cache-Control": "private, max-age=3600", "X-Content-Type-Options": "nosniff", ...headers(head) });
   const r = (request.headers.get("Range") || "").match(/^bytes=(\d*)-(\d*)$/);
   let from = 0, to = head.size - 1;
   if (r && (r[1] || r[2])) {
@@ -181,7 +195,7 @@ async function sendVideo(request, env, [, id, until, sig]) {
     h.set("Content-Range", `bytes ${from}-${to}/${head.size}`);
   }
   h.set("Content-Length", String(to - from + 1));
-  const obj = request.method === "HEAD" ? null : await env.VIDEOS.get(videoKey(id), { range: { offset: from, length: to - from + 1 } });
+  const obj = request.method === "HEAD" ? null : await env.VIDEOS.get(key, { range: { offset: from, length: to - from + 1 } });
   return new Response(obj ? obj.body : null, { status: h.has("Content-Range") ? 206 : 200, headers: h });
 }
 

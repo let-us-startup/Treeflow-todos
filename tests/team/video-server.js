@@ -1,9 +1,11 @@
-// The real server code for videos (worker/video.js), with storage in memory and a made-up Google AI. The sign-in is
+// The real server code for videos and attachments (worker/video.js, files.js), with storage in memory and a made-up Google AI. The sign-in is
 // checked against the Firestore emulator. Used through serve (Playwright's routes) or listen (a real port).
 const fs = require('fs'), path = require('path'), http = require('http');
 const PUBLIC = path.resolve(__dirname, '../../public');
 module.exports = async function videoServer() {
-  const w = await import('data:text/javascript;base64,' + fs.readFileSync(path.resolve(__dirname, '../../worker/video.js')).toString('base64'));
+  // (as .mjs copies: there is no package.json that says they are modules)
+  const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'tf-worker-')); for (const f of ['video', 'files']) fs.writeFileSync(path.join(dir, f + '.mjs'), fs.readFileSync(path.resolve(__dirname, `../../worker/${f}.js`), 'utf8').replace('./video.js', './video.mjs'));
+  const w = { ...await import(path.join(dir, 'video.mjs')), ...await import(path.join(dir, 'files.mjs')) }; fs.rmSync(dir, { recursive: true });
   const store = new Map(), ups = new Map(), log = []; let upN = 0;
   const put = (k, buf, o = {}) => { store.set(k, { buf, ...o }); return obj(k); };
   const obj = (k, r) => { const x = store.get(k); if (!x) return null; const b = r ? x.buf.subarray(r.offset, r.offset + r.length) : x.buf; return { size: x.buf.length, httpMetadata: x.httpMetadata, customMetadata: x.customMetadata, body: b, json: async () => JSON.parse(x.buf.toString()), arrayBuffer: async () => new Uint8Array(x.buf).buffer }; };
@@ -11,7 +13,7 @@ module.exports = async function videoServer() {
   const multi = (k, id) => ({ uploadId: id, uploadPart: async (n, body) => { const u = up(id), b = Buffer.from(await new Response(body).arrayBuffer()); u.parts.set(n, b); return { etag: 'e' + n + '-' + b.length }; },
     complete: async (parts) => { const u = up(id), r = put(k, Buffer.concat(parts.map(p => { const b = u.parts.get(p.partNumber); if (p.etag !== 'e' + p.partNumber + '-' + b.length) throw new Error('etag'); return b; })), u.meta); ups.delete(id); return r; } });
   const VIDEOS = { createMultipartUpload: async (k, meta) => { const id = 'up/' + (++upN); ups.set(id, { meta, parts: new Map() }); return multi(k, id); }, resumeMultipartUpload: multi, head: async (k) => obj(k), get: async (k, o) => obj(k, o && o.range),
-    put: async (k, v, o) => put(k, Buffer.from(await new Response(v).arrayBuffer()), o), delete: async (ks) => [].concat(ks).forEach(k => store.delete(k)) };
+    put: async (k, v, o) => o && o.onlyIf && store.has(k) ? null : put(k, Buffer.from(await new Response(v).arrayBuffer()), o), delete: async (ks) => [].concat(ks).forEach(k => store.delete(k)) };
   // hold: waits before the first step; pause: waits after the first step; look: the answer for unclear steps
   const ai = { calls: [], fail: false, hold: null, pause: null, answer: null, look: null, polls: 0 }, realFetch = globalThis.fetch;
   const S = (step, time, sure = true, clear = true, said = '') => ({ step, time, sure, clear, said });
@@ -41,8 +43,8 @@ module.exports = async function videoServer() {
     log.push(method + ' ' + url.pathname + (headers['x-ticket'] ? ' ticket' : ''));
     if (body && body.length) headers['content-length'] = String(body.length);
     Object.keys(headers).filter(k => k[0] === ':').forEach(k => delete headers[k]);
-    if (/\/part\//.test(url.pathname) && ctl.slow) await new Promise(r => setTimeout(r, ctl.slow));
-    const res = await w.video(new Request(url, { method, headers, body: body && body.length ? body : undefined }), ctl.on ? env : {}, url);
+    if ((/\/part\//.test(url.pathname) || (/api\/file\//.test(url.pathname) && method === 'PUT')) && ctl.slow) await new Promise(r => setTimeout(r, ctl.slow));
+    const res = await (/^\/api\/file/.test(url.pathname) ? w.files : w.video)(new Request(url, { method, headers, body: body && body.length ? body : undefined }), ctl.on ? env : {}, url);
     let out = Buffer.from(await res.arrayBuffer());
     if (ctl.piece && /"part":/.test(out.toString('latin1', 0, 400))) out = Buffer.from(JSON.stringify({ ...JSON.parse(out), part: ctl.piece }));
     const h = Object.fromEntries(res.headers); if (h['content-length']) h['content-length'] = String(out.length);
@@ -52,7 +54,7 @@ module.exports = async function videoServer() {
   const listen = (port) => new Promise(ok => http.createServer((q, r) => { const bits = []; q.on('data', d => bits.push(d)); q.on('end', async () => {
     const u = new URL(q.url, 'http://localhost:' + port);
     try {
-      if (u.pathname.startsWith('/api/video')) { const a = await answer(q.method, u, { ...q.headers }, Buffer.concat(bits)); r.writeHead(a.status, a.headers); return r.end(a.body); }
+      if (/^\/api\/(video|file)/.test(u.pathname)) { const a = await answer(q.method, u, { ...q.headers }, Buffer.concat(bits)); r.writeHead(a.status, a.headers); return r.end(a.body); }
       const f = path.join(PUBLIC, u.pathname === '/' ? 'index.html' : u.pathname); r.writeHead(200, { 'content-type': { '.html': 'text/html', '.js': 'text/javascript', '.png': 'image/png', '.webmanifest': 'application/json' }[path.extname(f)] || 'text/plain' }); r.end(fs.readFileSync(f));
     } catch (e) { if (!r.headersSent) r.writeHead(404); r.end(); }
   }); }).listen(port, ok));

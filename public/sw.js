@@ -57,6 +57,7 @@ function videoJobs(mode, fn) {
   });
 }
 async function videoSent(event) {
+  if (/^treeflow-files-/.test(event.registration.id)) return filesSent(event);
   const b = event.registration, id = (b.id.match(/^treeflow-video-([a-f0-9]{32})-/) || [])[1];
   if (!id) return;
   const parts = [];
@@ -76,6 +77,26 @@ async function videoSent(event) {
   await videoJobs("readwrite", (s) => { const g = s.get(job.task); g.onsuccess = () => { if (g.result && g.result.id === id) s.put({ ...g.result, parts: all, bg: "", done: done || g.result.done }); }; });
   if (done && event.updateUI) await event.updateUI({ title: "Video uploaded" }).catch(() => {});
   await tellPages({ type: "tf-video", task: job.task });
+}
+// Attachments: one upload for several files; each one that arrived is marked (index.html does the rest when it opens)
+async function filesSent(event) {
+  const ids = [];
+  for (const rec of await event.registration.matchAll()) {
+    const res = await rec.responseReady.catch(() => null);
+    if (res && res.ok) ids.push(rec.request.url.split("/").pop());
+  }
+  await new Promise((ok) => {
+    const r = indexedDB.open("treeflow_files", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("jobs", { keyPath: "id" });
+    r.onerror = ok;
+    r.onsuccess = () => {
+      const tx = r.result.transaction("jobs", "readwrite"), s = tx.objectStore("jobs"), g = s.getAll();
+      g.onsuccess = () => g.result.filter((j) => j.bg === event.registration.id).forEach((j) => s.put({ ...j, bg: "", done: ids.includes(j.id) }));
+      tx.oncomplete = tx.onerror = () => { r.result.close(); ok(); };
+    };
+  });
+  if (event.updateUI) await event.updateUI({ title: ids.length === 1 ? "File uploaded" : "Files uploaded" }).catch(() => {});
+  await tellPages({ type: "tf-files" });
 }
 ["backgroundfetchsuccess", "backgroundfetchfail", "backgroundfetchabort"].forEach((t) => self.addEventListener(t, (event) => event.waitUntil(videoSent(event))));
 self.addEventListener("backgroundfetchclick", (event) => event.waitUntil(self.clients.matchAll({ type: "window" }).then((w) => (w[0] ? w[0].focus() : self.clients.openWindow("/")))));

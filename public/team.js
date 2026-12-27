@@ -201,6 +201,9 @@ class Team {
       // Why these tasks can't be deleted by this person ("" when they can): told before asking to confirm
       deleteBlocked: (ids) => (this.isOwner() || this.perm("devDeleteAny") || ids.every(id => { const t = this.remoteTasks.get(id); return !t || (this.perm("devDeleteOwn") && t.createdBy === this.user.uid); }) ? "" : this.noDeleteText()),
       video: (method, path, body) => this.videoCall(method, path, body),
+      file: (method, path) => this.videoCall(method, path, null, "/api/file"),
+      sendFile: (job, onSent, onStart) => this.sendUp("/api/file/" + job.id, job.blob, { "Content-Type": job.type || "application/octet-stream", "X-File-Name": encodeURIComponent(job.name) }, onSent, onStart),
+      token: () => this.user.getIdToken(),
       videoSound: (path, sound) => this.videoSound(path, sound),
       videoPart: (path, piece, onSent, onStart) => this.videoPart(path, piece, onSent, onStart),
       saveOrder: (az) => this.saveOrder(az),
@@ -727,9 +730,9 @@ class Team {
   }
 
   // ---------- videos on tasks: worker/video.js, with this person's sign-in ----------
-  async videoCall(method, path, body) {
+  async videoCall(method, path, body, base = "/api/video") {
     const token = await this.user.getIdToken();
-    const res = await fetch("/api/video" + path, { method, headers: { Authorization: "Bearer " + token, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    const res = await fetch(base + path, { method, headers: { Authorization: "Bearer " + token, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
     return res.json();
   }
   async videoSound(path, sound) {
@@ -737,11 +740,13 @@ class Team {
     return res.json();
   }
   // One piece of an upload (XHR: fetch can't say how much has been sent)
-  async videoPart(path, piece, onSent, onStart) {
+  videoPart(path, piece, onSent, onStart) { return this.sendUp("/api/video" + path, piece, {}, onSent, onStart); }
+  async sendUp(url, piece, headers, onSent, onStart) {
     const token = await this.user.getIdToken();
     return new Promise((ok, no) => {
       const x = new XMLHttpRequest();
-      x.open("PUT", "/api/video" + path);
+      x.open("PUT", url);
+      Object.entries(headers).forEach(([k, v]) => x.setRequestHeader(k, v));
       x.setRequestHeader("Authorization", "Bearer " + token);
       x.timeout = 5 * 60000;
       x.upload.onprogress = (e) => onSent(e.loaded);
@@ -754,6 +759,11 @@ class Team {
   // A deleted task's video goes too, once there's no undoing it any more
   dropVideoLater(id) {
     setTimeout(() => { if (!APP.getState().tasks.some(t => t.video && t.video.id === id)) this.videoCall("DELETE", "/" + id).catch(() => {}); }, 60000);
+  }
+
+  // And its files, unless a task still has them
+  dropFilesLater(files) {
+    setTimeout(() => { const kept = new Set(APP.getState().tasks.flatMap(t => (t.files || []).map(f => f.id))); files.forEach(f => { if (!kept.has(f.id)) this.videoCall("DELETE", "/" + f.id, null, "/api/file").catch(() => {}); }); }, 60000);
   }
 
   // ---------- activity log: teams/{t}/activity ----------
@@ -1028,7 +1038,7 @@ class Team {
       toDoc(data);
       ops.push(b => b.set(doc(tasksCol, t.id), data));
     });
-    deleted.forEach(id => { const v = JSON.parse(this.synced.get(id)).video; if (v && v.id) this.dropVideoLater(v.id); });
+    deleted.forEach(id => { const { video: v, files } = JSON.parse(this.synced.get(id)); if (v && v.id) this.dropVideoLater(v.id); if (Array.isArray(files) && files.length) this.dropFilesLater(files); });
     deleted.forEach(id => { changes.push({ prev: { ...JSON.parse(this.synced.get(id)), id }, next: null }); this.synced.delete(id); ops.push(b => b.delete(doc(tasksCol, id))); });
 
     // 3) Tags
