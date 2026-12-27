@@ -35,6 +35,6 @@ const MP4 = path.resolve(__dirname, '../fixtures/clip.mp4'), SILENT = MP4.replac
   ok(await A.evaluate(() => new Promise(r => { const q = indexedDB.open('treeflow_videos', 1); q.onsuccess = () => { const c = q.result.transaction('files').objectStore('files').count(); c.onsuccess = () => r(c.result === 0); }; })) && mains() === m, 'nothing left on this device');
   // ---- no internet
   ctl.down = true; await ctx.setOffline(true); await A.fill('#task-title-input', 'Offline'); await attach(); ok(await until(async () => /No internet · continues by itself/.test(await txt(CARD)), 15000), await txt(CARD)); await A.tap(CARD + ' .video-words'); ok(await until(() => A.evaluate(() => { const v = document.querySelector('#video-backdrop.open video'); return v && v.currentTime > 0; })), 'plays without internet too'); await A.tap('#video-backdrop [aria-label="Close"]'); ctl.down = false; await ctx.setOffline(false); ok(await until(async () => /4 steps found/.test(await txt(CARD)), 20000), 'back: ' + await txt(CARD));
-  await A.evaluate(() => { [...document.querySelectorAll('#sheet-chips .prop-chip')].find(c => /Folder/.test(c.textContent)).click(); }); await wait(200); ok(await btn() === 'Create Folder', await btn());
+  await A.tap('#sheet-more-chip'); await A.tap('#more-folder'); await wait(200); ok(await btn() === 'Create Folder', await btn());
   A.errs = A.errs.filter(e => !/404|410|Failed to load|ERR_/.test(e)); done(A, B);
 })().catch(e => { console.error(e); process.exit(1); });

@@ -11,7 +11,7 @@ const path = require('path');
   await p.evaluate(() => { const s = window.TreeFlowApp.getState(); s.promptTimeTag = false; s.tasks = [{ id: 'a', title: 'Card task', parentId: null, completed: false, tagIds: [], createdAt: 1, updatedAt: 1, dueDate: '2026-12-23' }]; localStorage.setItem('treeflow_state_v1', JSON.stringify(s)); });
   await p.reload(); await p.waitForTimeout(250);
   const D = '#dates-backdrop', day = (n) => `${D} .dp-day[data-iso="2026-12-${n}"]`, isOpen = () => p.isVisible(D + '.open'), hint = () => p.textContent(D + ' .dp-hint');
-  const chip = async () => (await p.textContent('#sheet-dates-chip')).replace('📅', '').replace('✕', '').trim();
+  const chip = async () => (await p.textContent('#sheet-dates-chip .box-text')).trim();
   const field = async (f) => (await p.textContent(`${D} .dp-field[data-field="${f}"] .dp-field-v`)).trim();
   const tap = async (s) => { await p.tap(s); await p.waitForTimeout(150); };
   // Task sheet
@@ -22,9 +22,9 @@ const path = require('path');
   await tap(day(23)); ok(!(await isOpen()) && /23/.test(await chip()), 'a day: set and closed: ' + await chip());
   await tap('#sheet-dates-chip'); ok(await hint() === 'Tap the due day again to clear it', 'says how to clear');
   await p.screenshot({ path: path.resolve(__dirname, '../screenshots/sheet-dates-dialog.png') });
-  await tap(day(23)); ok(!(await isOpen()) && await chip() === 'Dates', 'the same day again: cleared: ' + await chip());
-  await tap('#sheet-dates-chip'); await tap(D + ' .dp-day.today'); ok(await chip() === 'Due Today', 'Today');
-  await tap('#sheet-dates-chip'); await tap(D + ' .dp-day.today'); ok(await chip() === 'Dates', 'Today again: cleared');
+  await tap(day(23)); ok(!(await isOpen()) && await chip() === 'Add', 'the same day again: cleared: ' + await chip());
+  await tap('#sheet-dates-chip'); await tap(D + ' .dp-day.today'); ok(await chip() === 'Today', 'Today');
+  await tap('#sheet-dates-chip'); await tap(D + ' .dp-day.today'); ok(await chip() === 'Add', 'Today again: cleared');
   await tap('#sheet-dates-chip'); ok(!(await p.$(D + ' .dp-pick')) && !(await p.$(D + ' .dp-load')) && !(await p.$(D + ' .dp-bar')), 'no quick-pick chips; no workload without a team'); await tap(D + ' .icon-btn');
   // Start and due; the same day in both
   await tap('#sheet-dates-chip'); await tap(D + ' .dp-field[data-field="start"]'); await tap(day(21)); ok(await isOpen() && await field('start') !== '—', 'start set, stays open for the due day');

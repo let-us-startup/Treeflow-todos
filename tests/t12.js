@@ -22,7 +22,7 @@ const pickToggle = async (pg) => { await pg.waitForTimeout(150); if (!(await pg.
   // add an urgent task with Do it now
   await p.click('#fab-add-task'); await p.waitForTimeout(250);
   await p.fill('#task-title-input', 'Fix login bug'); await p.click('#sheet-chips >> text=Priority'); await p.click('#sheet-chips >> text=Do it now');
-  await p.click('#sheet-chips >> text=Estimate'); await p.click('#group-options .tag-pill >> text=30m');
+  await p.click('#sheet-est-chip'); await p.click('#group-options .tag-pill >> text=30m');
   await p.click('#btn-save-task'); await p.waitForTimeout(300); if (await p.isVisible('.tbx-close')) { await p.tap('.tbx-close'); await p.waitForTimeout(150); }
   console.log('3 do it now:', await lane(), '| more:', await more(), '| toast:', await p.textContent('#toast'));
   await p.screenshot({ path: '' + require('path').resolve(__dirname, '../screenshots/focus-2.png') + '' });

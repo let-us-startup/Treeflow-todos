@@ -117,7 +117,7 @@ const row = (title) => `#task-output .task-row:has(.task-title-btn:text-is("${ti
 
   // 6. Sheet assign chip (owner edits a task and picks a person)
   await A.tap(`${row('Logo')} .row-edit-action`); await wait(250);
-  ok(/Assign/.test(await A.innerText('#sheet-assign-chip')), 'sheet shows Assign for a task with nobody');
+  ok(/Add/.test(await A.innerText('#sheet-assign-chip')), 'sheet shows Assign for a task with nobody');
   await A.tap('#sheet-assign-chip'); await wait(200);
   await A.tap('#pick-backdrop .pick-item:has-text("Olivia Owner")'); await wait(150);
   await A.tap('#pick-backdrop .pick-link'); await wait(150); // Done

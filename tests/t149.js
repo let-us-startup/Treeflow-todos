@@ -28,8 +28,8 @@ const path = require('path');
   const sheetFor = async (title) => { await p.tap('#mode-plan'); await p.waitForTimeout(200); await p.evaluate((t) => { const n = [...document.querySelectorAll('#task-output .task-row')].find(r => r.querySelector('.task-title-btn').textContent.trim() === t); n.querySelector('[title="Edit task"]').click(); }, title); await p.waitForTimeout(300); };
   await sheetFor('Launch app v1');
   const chips = await p.$$eval('#sheet-chips .prop-chip', e => e.map(x => x.textContent.trim()));
-  ok(/Priority/.test(chips[1]) && /Goal/.test(chips[2]) && /Lock/.test(chips[3]) && /Status/.test(chips[4]), 'chip sits after Priority: ' + chips.join(' | '));
-  await p.tap('#sheet-goal-chip'); ok(await p.getAttribute('#sheet-goal-chip', 'aria-pressed') === 'true' && /✓ Goal/.test(await p.textContent('#sheet-goal-chip')), 'one tap marks it');
+  ok(!chips.some(c => /Goal/.test(c)) && /More/.test(chips.at(-1)), 'in More: ' + chips.join(' | '));
+  await p.tap('#sheet-more-chip'); await p.tap('#more-goal'); ok(await p.getAttribute('#sheet-goal-chip', 'aria-pressed') === 'true' && /✓ Goal/.test(await p.textContent('#sheet-goal-chip')), 'one tap marks it');
   await p.screenshot({ path: path.resolve(__dirname, '../screenshots/goal-chip.png') });
   await p.tap('#btn-save-task'); await p.waitForTimeout(300);
   await today();
@@ -62,7 +62,7 @@ const path = require('path');
   await today(); await p.evaluate(() => { const t = window.TreeFlowApp.getState().tasks.find(t => t.id === 'a'); t.completed = true; t.completedAt = Date.now(); window.TreeFlowApp.render(); }); ok(await p.locator(G).count() === 0, 'finished goal: hidden with completed tasks');
   await p.evaluate(() => { const t = window.TreeFlowApp.getState().tasks.find(t => t.id === 'a'); t.completed = false; window.TreeFlowApp.render(); });
   // A new task as a goal, a folder as a goal, a subtask as a goal
-  await p.evaluate(() => document.getElementById('fab-add-task').click()); await p.waitForTimeout(250); await p.fill('#task-title-input', 'Get 100 customers'); await p.tap('#sheet-folder-chip'); await p.tap('#sheet-goal-chip'); await p.tap('#btn-save-task'); await p.waitForTimeout(400);
+  await p.evaluate(() => document.getElementById('fab-add-task').click()); await p.waitForTimeout(250); await p.fill('#task-title-input', 'Get 100 customers'); await p.tap('#sheet-more-chip'); await p.tap('#more-folder'); await p.tap('#sheet-more-chip'); await p.tap('#more-goal'); await p.tap('#btn-save-task'); await p.waitForTimeout(400);
   ok(await p.evaluate(() => { const t = window.TreeFlowApp.getState().tasks.find(t => t.title === 'Get 100 customers'); return t.isGoal && t.isFolder; }), 'a new folder can be a goal');
   if (await p.isVisible('.tbx-close')) { await p.tap('.tbx-close'); await p.waitForTimeout(250); }
   await today(); ok(/Get 100 customers/.test(await goals()), 'and shows in Goals: ' + await goals());

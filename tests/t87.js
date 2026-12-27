@@ -40,7 +40,7 @@ const { chromium, devices } = require('playwright');
   ok(await p.locator('#group-options .tag-pill').count() === 1, 'search narrows the list');
   await p.screenshot({ path: require('path').resolve(__dirname, '../screenshots/tags-panel.png') });
   await p.tap('#group-options .tag-done'); await p.waitForTimeout(100);
-  ok((await p.textContent('#sheet-tags-chip')).includes('+2'), 'chip shows two tags +2: ' + (await p.textContent('#sheet-tags-chip')).trim());
+  ok((await p.textContent('#sheet-tags-picked')).includes('+2'), 'chip shows two tags +2: ' + (await p.textContent('#sheet-tags-picked')).trim());
   await p.tap('#btn-save-task'); await p.waitForTimeout(300);
   st = await p.evaluate(() => window.TreeFlowApp.getState());
   ok(st.tasks.find(t => t.title === 'Tag me').tagIds.length === 4, 'task saved with 4 tags');

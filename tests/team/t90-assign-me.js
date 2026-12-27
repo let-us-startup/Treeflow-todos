@@ -38,8 +38,8 @@ const closeModals = (p) => p.evaluate(() => document.querySelectorAll('.modal-ba
   // the sheet now starts in the last opened task (Payments); put this one at the top level
   await A.tap('#loc-trigger'); await wait(150);
   await A.tap('#loc-dd-list .loc-opt-name:text-is("Top level")'); await wait(150);
-  await A.tap('#sheet-assign-chip .chip-x'); await wait(100);
-  ok(/Assign/.test(await A.innerText('#sheet-assign-chip')), 'cleared: chip reads Assign');
+  await A.tap('#sheet-assign-chip'); await wait(200); await A.tap('#pick-backdrop .pick-item:has-text("Nobody")'); await wait(100);
+  ok(/Add/.test(await A.innerText('#sheet-assign-chip')), 'cleared: chip reads Assign');
   await A.fill('#task-title-input', 'Nobody thing'); await A.tap('#btn-save-task'); await wait(300); await closeModals(A);
   ok((await task(A, 'Nobody thing')).assigneeUid == null, 'saved with nobody');
 

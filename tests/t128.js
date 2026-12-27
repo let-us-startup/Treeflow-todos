@@ -20,10 +20,10 @@ const { chromium, devices } = require('playwright');
   // Type, set an estimate, add a subtask with details, then tap outside by mistake
   await p.fill('#task-title-input', 'Plan the offsite');
   await p.fill('#task-desc-input', 'Venue + agenda');
-  await p.locator('#sheet-chips .prop-chip', { hasText: 'Estimate' }).tap(); await p.locator('#group-options .tag-pill', { hasText: /^2h$/ }).tap();
+  await p.locator('#sheet-est-chip').tap(); await p.locator('#group-options .tag-pill', { hasText: /^2h$/ }).tap();
   await p.tap('#btn-add-subrow'); await p.fill('#sub-list .sub-row >> nth=0 >> .sub-input', 'Book venue');
   await p.tap('#sub-list .sub-row >> nth=0 >> [data-act="more"]'); await p.waitForTimeout(150);
-  await p.locator('#sheet-chips .prop-chip', { hasText: 'Estimate' }).tap(); await p.locator('#group-options .tag-pill', { hasText: /^30m$/ }).tap();
+  await p.locator('#sheet-est-chip').tap(); await p.locator('#group-options .tag-pill', { hasText: /^30m$/ }).tap();
   await tapOutside(); // from inside the subtask's sheet
   ok(!(await p.isVisible('#task-sheet.open')), 'sheet closed');
   ok(await n() === 1, 'nothing was created');

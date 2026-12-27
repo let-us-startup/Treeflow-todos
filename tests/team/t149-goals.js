@@ -14,7 +14,7 @@ const { ok, wait, until, local, uidOf, twoPeople, done } = require('./helpers');
   // The developer marks the owner's task in the sheet
   await B.evaluate(() => { const s = window.TreeFlowApp.getState(); s.personFilter = null; s.focusedTaskId = null; window.TreeFlowApp.render(); document.getElementById('mode-plan').click(); }); await wait(300);
   await B.evaluate(() => [...document.querySelectorAll('#task-output .task-row')].find(r => r.dataset.taskId === 'big').querySelector('[title="Edit task"]').click()); await wait(300);
-  await B.click('#sheet-goal-chip'); await B.click('#btn-save-task');
+  await B.click('#sheet-more-chip'); await B.click('#more-goal'); await B.click('#btn-save-task');
   ok(await until(() => A.evaluate(() => window.TreeFlowApp.getState().tasks.find(t => t.id === 'big').isGoal === true)), 'a teammate can mark a goal, and the owner gets it');
   await show(A, null); ok(await until(async () => (await goals(A)) === 'Launch app'), 'in the owner\'s Goals: ' + await goals(A));
   await show(B, ub); await wait(200);
