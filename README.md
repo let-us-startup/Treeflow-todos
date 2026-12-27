@@ -20,7 +20,7 @@ On the deployed site: **iPhone/iPad** Safari → Share → *Add to Home Screen*;
 
 `worker/` is the only server code. `preview.js` looks up the title and picture of a link in a task (`/api/preview/<link>`), for the preview on the row. Only the site's own pages can use it. Where it isn't there (a local file, the emulator tests), a preview shows just the site's name.
 
-`video.js` is for videos on tasks (team mode): a member adds a screen recording, Google's Gemini lists the steps said in it, and the checked steps become subtasks. The app shows it only when all of this is set up:
+`video.js` is for videos on tasks (team mode): a member adds a screen recording, Google's Gemini lists the steps said in it, and the checked steps become subtasks. The app takes the sound out of the video and sends that first, so the steps are there while the video itself is still uploading; Gemini gets a few pictures of the screen only for steps that aren't clear from the words. An upload is kept on the device until it is finished, so it goes on after closing the app (on Android `public/sw.js` even finishes it while closed). The app shows it only when all of this is set up:
 1. Cloudflare → R2: turn it on and create a bucket named `treeflow-videos` (private).
 2. Cloudflare → the `treeflow-todos` Worker → Settings → Variables and Secrets: add a **Secret** named `GEMINI_KEY` with a key from Google AI Studio. With billing on, Google doesn't use the recordings to improve its products.
 3. Uncomment the `r2_buckets` and `workflows` lines in `wrangler.jsonc` and deploy.

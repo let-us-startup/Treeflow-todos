@@ -42,6 +42,44 @@ async function tellPages(msg) {
   pages.forEach((p) => p.postMessage(msg));
 }
 
+// ---------- videos on tasks: Android's Chrome uploads them by itself, also when TreeFlow is closed ----------
+// Each piece's answer is kept with the job (the same storage as in index.html); when all are there, the upload is ended.
+function videoJobs(mode, fn) {
+  return new Promise((ok, no) => {
+    const r = indexedDB.open("treeflow_videos", 1);
+    r.onupgradeneeded = () => { r.result.createObjectStore("jobs", { keyPath: "task" }); r.result.createObjectStore("files"); };
+    r.onerror = () => no(r.error);
+    r.onsuccess = () => {
+      const tx = r.result.transaction("jobs", mode), got = fn(tx.objectStore("jobs"));
+      tx.oncomplete = () => { r.result.close(); ok(got && got.result); };
+      tx.onerror = () => { r.result.close(); no(tx.error); };
+    };
+  });
+}
+async function videoSent(event) {
+  const b = event.registration, id = (b.id.match(/^treeflow-video-([a-f0-9]{32})-/) || [])[1];
+  if (!id) return;
+  const parts = [];
+  for (const rec of await b.matchAll()) {
+    const res = await rec.responseReady.catch(() => null), n = Number((rec.request.url.match(/\/part\/(\d+)\//) || [])[1]);
+    const d = res && res.ok ? await res.json().catch(() => null) : null;
+    if (n && d && d.etag) parts.push({ n, etag: d.etag });
+  }
+  const job = (await videoJobs("readonly", (s) => s.getAll())).find((j) => j.id === id);
+  if (!job) return;
+  const all = [...(job.parts || []).filter((p) => !parts.some((x) => x.n === p.n)), ...parts].sort((x, y) => x.n - y.n);
+  let done = false;
+  if (all.length === Math.ceil(job.size / job.part)) {
+    const res = await fetch(`/api/video/${id}/done`, { method: "POST", headers: { "Content-Type": "application/json", "X-Ticket": job.ticket }, body: JSON.stringify({ upload: job.upload, parts: all }) }).catch(() => null);
+    done = Boolean(res && res.ok);
+  }
+  await videoJobs("readwrite", (s) => { const g = s.get(job.task); g.onsuccess = () => { if (g.result && g.result.id === id) s.put({ ...g.result, parts: all, bg: "", done: done || g.result.done }); }; });
+  if (done && event.updateUI) await event.updateUI({ title: "Video uploaded" }).catch(() => {});
+  await tellPages({ type: "tf-video", task: job.task });
+}
+["backgroundfetchsuccess", "backgroundfetchfail", "backgroundfetchabort"].forEach((t) => self.addEventListener(t, (event) => event.waitUntil(videoSent(event))));
+self.addEventListener("backgroundfetchclick", (event) => event.waitUntil(self.clients.matchAll({ type: "window" }).then((w) => (w[0] ? w[0].focus() : self.clients.openWindow("/")))));
+
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;

@@ -5,6 +5,8 @@ const { chromium, devices } = require('playwright');
   const p = await (await b.newContext({ ...devices['iPhone 13'] })).newPage();
   const errs = []; p.on('pageerror', e => errs.push(e.message));
   let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
+  // Always a Wednesday: on a Sunday the end of the week is today
+  const wed = new Date(); wed.setDate(wed.getDate() - (wed.getDay() + 6) % 7 + 2); await p.clock.install({ time: wed });
   await p.goto('file://' + require('path').resolve(__dirname, '../public/index.html')); await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForTimeout(200);
   await p.evaluate(() => {
     const iso = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };

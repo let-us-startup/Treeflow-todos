@@ -201,6 +201,7 @@ class Team {
       // Why these tasks can't be deleted by this person ("" when they can): told before asking to confirm
       deleteBlocked: (ids) => (this.isOwner() || this.perm("devDeleteAny") || ids.every(id => { const t = this.remoteTasks.get(id); return !t || (this.perm("devDeleteOwn") && t.createdBy === this.user.uid); }) ? "" : this.noDeleteText()),
       video: (method, path, body) => this.videoCall(method, path, body),
+      videoSound: (path, sound) => this.videoSound(path, sound),
       videoPart: (path, piece, onSent, onStart) => this.videoPart(path, piece, onSent, onStart),
       saveOrder: (az) => this.saveOrder(az),
       canDeleteView: (v) => (v.scope === "team" ? this.isOwner() : true),
@@ -731,6 +732,10 @@ class Team {
     const res = await fetch("/api/video" + path, { method, headers: { Authorization: "Bearer " + token, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
     return res.json();
   }
+  async videoSound(path, sound) {
+    const res = await fetch("/api/video" + path, { method: "PUT", headers: { Authorization: "Bearer " + await this.user.getIdToken(), "Content-Type": sound.type }, body: sound });
+    return res.json();
+  }
   // One piece of an upload (XHR: fetch can't say how much has been sent)
   async videoPart(path, piece, onSent, onStart) {
     const token = await this.user.getIdToken();
@@ -740,7 +745,7 @@ class Team {
       x.setRequestHeader("Authorization", "Bearer " + token);
       x.timeout = 5 * 60000;
       x.upload.onprogress = (e) => onSent(e.loaded);
-      x.onload = () => { try { const d = JSON.parse(x.responseText); if (x.status === 200) ok(d); else no(new Error(String(x.status))); } catch (e) { no(e); } };
+      x.onload = () => { try { const d = JSON.parse(x.responseText); ok(d); } catch (e) { no(e); } };
       x.onerror = x.ontimeout = x.onabort = () => no(new Error("network"));
       onStart(() => x.abort());
       x.send(piece);
