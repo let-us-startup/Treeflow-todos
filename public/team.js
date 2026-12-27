@@ -215,6 +215,13 @@ class Team {
       ready: () => this.ready,
       activity: (from) => this.activityFeed(from),
       activityStop: () => this.stopActivity(),
+      // The Chat look: the messages and events of one task, live; and the newest entries of everyone, for the list of chats
+      chatFeed: (id, onChange) => this.chatFeed(id, onChange),
+      sendMessage: (id, text) => { const box = { value: text, style: {} }; return this.addComment(box, id).then(() => !box.value); },
+      deleteMessage: (id, message) => this.deleteComment(message, id, true),
+      recentLog: () => this.recentLog(),
+      recentStop: () => { if (this.recent) { this.recent.unsub(); this.recent = null; } },
+      saveLook: (look) => this.fb.updateDoc(this.teamRef, { "settings.look": look }).catch(e => this.writeError(e)),
       openComments: (id) => { if (this.remoteTasks.has(id)) this.openCommentsPage(id); },
       members: () => (this.teamData && this.teamData.members) || {},
       user: () => this.user
@@ -416,6 +423,7 @@ class Team {
   stop() {
     this.unsubs.forEach(u => { try { u(); } catch (_) {} });
     this.unsubs = [];
+    if (this.recent) { this.recent.unsub(); this.recent = null; }
     this.ready = false;
     this.remoteTasks.clear();
     this.synced.clear();
@@ -539,6 +547,8 @@ class Team {
     if (Array.isArray(d.viewOrder) && ordJson !== canon(st.teamViewOrder || null)) changes.push(x => { x.teamViewOrder = plain(d.viewOrder); });
     else if (!Array.isArray(d.viewOrder) && this.isOwner() && Array.isArray(st.viewOrder) && !Array.isArray(st.teamViewOrder)) changes.push(x => { x.teamViewOrder = [...st.viewOrder]; });
     this.syncedViewOrder = Array.isArray(d.viewOrder) ? ordJson : canon(null);
+    // The look the owner chose for everyone
+    if (canon(s.look || null) !== canon(st.teamLook || null)) changes.push(x => { const was = APP.lookNow(); x.teamLook = s.look ? plain(s.look) : null; if (APP.lookNow() !== was) APP.lookChanged(); });
     // First time on this device: start from the owner's preferences. Locked ones always follow the owner.
     const initKey = "treeflow_team_prefs_init_" + this.user.uid;
     let first = false;
@@ -618,7 +628,7 @@ class Team {
     const groups = {};
     Object.entries(st.collapsedGroupKeys || {}).slice(-400).forEach(([k, v]) => { groups[k] = !!v; });
     const viewOrder = (Array.isArray(st.viewOrder) ? st.viewOrder : []).filter(x => typeof x === "string").slice(0, 200);
-    return { collapsedTaskIds: tasks, collapsedGroupKeys: groups, viewOrder, estimatePicks: Array.isArray(st.estimatePicks) ? st.estimatePicks.slice(0, 24) : null };
+    return { collapsedTaskIds: tasks, collapsedGroupKeys: groups, viewOrder, estimatePicks: Array.isArray(st.estimatePicks) ? st.estimatePicks.slice(0, 24) : null, ...(st.look ? { look: { v: st.look.v, at: st.look.at } } : {}) };
   }
   applyFolds(snap) {
     if (snap.metadata.hasPendingWrites) return;
@@ -633,10 +643,13 @@ class Team {
     // An older copy without a view order keeps this device's order
     const remote = { collapsedTaskIds: d.collapsedTaskIds || {}, collapsedGroupKeys: d.collapsedGroupKeys || {}, viewOrder: Array.isArray(d.viewOrder) ? d.viewOrder : (Array.isArray(st.viewOrder) ? st.viewOrder : []),
       estimatePicks: "estimatePicks" in d ? d.estimatePicks : Array.isArray(st.estimatePicks) ? st.estimatePicks : null };
+    // The look: the newest choice of this person counts
+    const look = d.look && !(st.look && st.look.at > d.look.at) ? d.look : st.look;
+    if (d.look) remote.look = d.look;
     const rc = canon(remote);
     this.syncedFolds = rc;
     if (canon(this.foldsOf(st)) === rc) return;
-    APP.applyRemote(x => { x.collapsedTaskIds = { ...remote.collapsedTaskIds }; x.collapsedGroupKeys = { ...remote.collapsedGroupKeys }; x.viewOrder = [...remote.viewOrder]; if (Array.isArray(remote.estimatePicks)) x.estimatePicks = [...remote.estimatePicks]; else delete x.estimatePicks; }, { soon: true });
+    APP.applyRemote(x => { x.collapsedTaskIds = { ...remote.collapsedTaskIds }; x.collapsedGroupKeys = { ...remote.collapsedGroupKeys }; x.viewOrder = [...remote.viewOrder]; if (look && canon(look) !== canon(x.look || null)) { const was = APP.lookNow(); x.look = plain(look); if (APP.lookNow() !== was) APP.lookChanged(); } if (Array.isArray(remote.estimatePicks)) x.estimatePicks = [...remote.estimatePicks]; else delete x.estimatePicks; }, { soon: true });
   }
   queueFolds(now) {
     clearTimeout(this.foldTimer);
@@ -850,15 +863,28 @@ class Team {
     ta.value = this.commentDrafts.get(taskId) || "";
     pg.classList.add("open");
     ta.dispatchEvent(new Event("input"));
-    const page = this.page = this.commentFeed(taskId, 0, () => this.renderCommentsPage());
-    // What happened to this task shows between the comments
-    const { onSnapshot, collection, query, where } = this.fb, stopComments = page.unsub;
-    page.events = [];
+    const page = this.page = this.chatFeed(taskId, () => { if (this.page === page) this.renderCommentsPage(); });
+  }
+  // Every comment of a task, with what happened to it (events) in between
+  chatFeed(taskId, onChange) {
+    const { onSnapshot, collection, query, where } = this.fb, feed = this.commentFeed(taskId, 0, () => setTimeout(onChange, 0)), stopComments = feed.unsub;
+    feed.events = [];
     const stopEvents = onSnapshot(query(collection(this.teamRef, "activity"), where("taskId", "==", taskId)), (snap) => {
-      page.events = snap.docs.map(d => d.data()).filter(e => e.type !== "comment");
-      if (this.page === page) this.renderCommentsPage();
+      feed.events = snap.docs.map(d => d.data()).filter(e => e.type !== "comment");
+      setTimeout(onChange, 0);
     }, (err) => console.warn("Activity:", err.code || err));
-    page.unsub = () => { stopComments(); stopEvents(); };
+    feed.unsub = () => { stopComments(); stopEvents(); };
+    return feed;
+  }
+  recentLog() {
+    if (!this.recent) {
+      const { onSnapshot, collection, query, orderBy, limitToLast } = this.fb, r = this.recent = { list: [], unsub: () => {} };
+      r.unsub = onSnapshot(query(collection(this.teamRef, "activity"), orderBy("at", "asc"), limitToLast(200)), (snap) => {
+        r.list = snap.docs.map(d => d.data());
+        setTimeout(() => { if (this.recent === r) APP.chatNews(); }, 0);
+      }, (err) => console.warn("Activity:", err.code || err));
+    }
+    return this.recent.list;
   }
   renderCommentsPage() {
     const pg = $("comments-page"), f = this.page;
@@ -916,8 +942,8 @@ class Team {
     this.writeActivity([{ id: ref.id, type: "comment", taskId, title: String(this.remoteTasks.get(taskId).title || "").slice(0, 500), text: text.slice(0, 500) }]);
     try { await b.commit(); } catch (err) { ta.value = text; this.writeError(err); }
   }
-  async deleteComment(id, taskId) {
-    if (!taskId || !confirm("Delete this comment?")) return;
+  async deleteComment(id, taskId, sure) {
+    if (!taskId || (!sure && !confirm("Delete this comment?"))) return;
     const { writeBatch, doc, increment } = this.fb;
     const b = writeBatch(this.db);
     b.delete(doc(this.teamRef, "tasks", taskId, "comments", id));
