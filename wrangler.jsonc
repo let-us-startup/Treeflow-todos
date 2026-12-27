@@ -7,8 +7,10 @@
   "assets": {
     "directory": "./public",
     "binding": "ASSETS"
-  }
-  // Videos on tasks: turn on R2, make the bucket and save the GEMINI_KEY secret first (see README), or the deploy fails.
-  // , "r2_buckets": [{ "binding": "VIDEOS", "bucket_name": "treeflow-videos" }]
-  // , "workflows": [{ "binding": "VIDEO_STEPS", "name": "treeflow-video-steps", "class_name": "VideoSteps" }]
+  },
+  // Settings added in Cloudflare's dashboard stay when this is deployed
+  "keep_vars": true,
+  // Videos on tasks: the storage, and the background job that writes the steps. (The bucket has to exist, or the deploy fails.)
+  "r2_buckets": [{ "binding": "VIDEOS", "bucket_name": "treeflow-videos" }],
+  "workflows": [{ "binding": "VIDEO_STEPS", "name": "treeflow-video-steps", "class_name": "VideoSteps" }]
 }
