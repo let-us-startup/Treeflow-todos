@@ -1275,7 +1275,56 @@ class Team {
   }
 
   // ---------- Team settings (owner) ----------
-  openSettingsModal() { const bd = this.modal("team-settings-modal", "Team settings"); this.renderSettingsModal(); bd.classList.add("open"); }
+  openSettingsModal() { const bd = this.modal("team-settings-modal", "Team settings"); this.renderSettingsModal(); bd.classList.add("open"); this.loadCost(); }
+
+  // ---------- Running cost (owner): worker/cost.js adds it up ----------
+  async loadCost() {
+    const was = this.cost;
+    if (was && was.busy) return;
+    this.cost = { ...was, busy: true, trouble: "" };
+    this.drawCost();
+    let d = null;
+    try { d = await this.videoCall("GET", "", null, "/api/cost"); } catch (_) {}
+    this.cost = d && d.months ? { data: d } : { data: was && was.data, trouble: d && d.why === "off" ? "off" : "net" };
+    this.drawCost();
+  }
+  drawCost() {
+    const line = $("team-settings-modal") && $("team-settings-modal").querySelector(".cost-line b"), { data, busy, trouble } = this.cost || {}, months = data ? data.months : [];
+    if (line) line.textContent = months.length ? `${this.about(this.monthCost(months[months.length - 1]))} this month` : busy ? "…" : "";
+    const bd = $("cost-modal");
+    if (!bd || !bd.classList.contains("open")) return;
+    const body = bd.querySelector(".tm-body"), at = Math.max(0, months.findIndex(x => x.m === this.costMonth)), x = months[at];
+    if (!x) {
+      body.innerHTML = busy ? `<p class="data-note" role="status">Adding it up…</p>` : `<p class="data-note" role="status">${trouble === "off" ? "The storage isn't set up yet." : "Couldn't load it. Check your internet."}</p>${trouble === "off" ? "" : `<button type="button" class="btn cost-again">Try again</button>`}`;
+      const again = body.querySelector(".cost-again");
+      if (again) again.addEventListener("click", () => this.loadCost());
+      return;
+    }
+    const name = new Date(x.m + "-15T12:00:00Z").toLocaleDateString("en-GB", { month: "long", ...(x.m.slice(0, 4) === new Date().toISOString().slice(0, 4) ? {} : { year: "numeric" }) });
+    const used = x.videos + x.files, last = at === months.length - 1, n = x.recordings, first = data.since.slice(0, 7) === x.m;
+    const row = (icon, title, end, sub = "", more = "") => `<div class="cost-row"><span aria-hidden="true">${icon}</span><div class="cost-main"><div class="cost-top"><span>${title}</span>${end}</div>${sub ? `<small>${sub}</small>` : ""}${more}</div></div>`;
+    const bill = (url, what) => `<a class="cost-bill" href="${url}" target="_blank" rel="noopener" aria-label="Open the ${what} bill">Open bill ›</a>`;
+    body.innerHTML = `<div class="cost-month"><b>${name} · ${this.about(this.monthCost(x), true)}</b><button type="button" class="icon-btn" data-go="-1" aria-label="Month before" ${at ? "" : "disabled"}>‹</button><button type="button" class="icon-btn" data-go="1" aria-label="Next month" ${last ? "disabled" : ""}>›</button></div>`
+      + row("✨", "AI steps", `<b>${this.rupees(x.ai)}</b>`, (n ? `${n} ${n === 1 ? "recording" : `recordings · about ${this.rupees(x.ai / n)} each`}` : "No recordings") + (first ? `<br>Counted from ${new Date(data.since + "T12:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short" })}` : ""))
+      + row("📦", "Storage", `<b>${this.rupees(x.storage)}</b>`, `${used > data.free ? `${this.gb(used)} · the first ${this.gb(data.free)} are free` : `${this.gb(used)} of ${this.gb(data.free)} free`}${last ? "" : " (without what was deleted since)"}`, `<div class="cost-bar" aria-hidden="true">${used ? `<i style="width:${Math.min(100, used / data.free * 100)}%"></i>` : ""}</div><small>Recordings ${this.gb(x.videos)} · Files ${this.gb(x.files)}</small>`)
+      + row("☁", "Website (Cloudflare)", bill("https://dash.cloudflare.com/?to=/:account/billing", "Cloudflare"))
+      + row("🔥", "Tasks and sign-in (Firebase)", bill("https://console.firebase.google.com/project/treeflow-teams/usage", "Firebase"))
+      + row("🎬", "Vimeo", `<span class="cost-own">Your own plan</span>`)
+      + `<p class="data-note" style="margin-top:12px">Estimates. The real bill is with each company.</p>`;
+    body.querySelectorAll("[data-go]").forEach(b => b.addEventListener("click", () => { this.costMonth = months[at + Number(b.dataset.go)].m; this.drawCost(); }));
+  }
+  openCost() {
+    const bd = this.modal("cost-modal", "Running cost"), months = this.cost && this.cost.data ? this.cost.data.months : [];
+    this.costMonth = new Date().toISOString().slice(0, 7);
+    if (months.length && !months.some(x => x.m === this.costMonth)) this.costMonth = months[months.length - 1].m;
+    bd.classList.add("open");
+    if (this.cost && this.cost.trouble) this.loadCost(); else this.drawCost();
+  }
+  monthCost(x) { return x.ai + x.storage; }
+  rupees(v) { return v > 0 && v < 0.01 ? "under ₹0.01" : "₹" + (v < 1 ? (v ? v.toFixed(2) : "0") : v < 10 ? String(Number(v.toFixed(1))) : Math.round(v).toLocaleString("en-IN")); }
+  about(v, small) { const t = this.rupees(v); return v < 0.01 ? t : (small ? "about " : "About ") + t; }
+  gb(b) { return b >= 1e9 ? `${Number((b / 1e9).toFixed(1))} GB` : b >= 1e6 ? `${Math.round(b / 1e6)} MB` : b ? "under 1 MB" : "0 MB"; }
+
   renderSettingsModal() {
     const body = $("team-settings-modal").querySelector(".tm-body");
     const s = this.settings();
@@ -1283,7 +1332,8 @@ class Team {
     const start = s.start || {}, ch = APP.startChoices();
     const pick = (key, label, items, cur) => `<label class="tset-row"><span class="tset-label">${label}</span><select class="select tset-select" data-start="${key}">${items.map(o => `<option value="${esc(o.id)}" ${o.id === cur ? "selected" : ""}>${esc(o.name)}</option>`).join("")}</select></label>`;
     const has = (list, id, other) => (list.some(o => o.id === id) ? id : other);
-    body.innerHTML = `<div class="tset-section">When someone opens TreeFlow</div>`
+    body.innerHTML = `<button type="button" class="tset-row cost-line"><span class="tset-label">💰 Running cost</span><b></b><span aria-hidden="true">›</span></button>
+      <div class="tset-section">When someone opens TreeFlow</div>`
       + pick("view", "Sub view", ch.views, has(ch.views, start.view, ch.fallbackView))
       + pick("prioFilter", "Priority shows", [{ id: "", name: "All" }, ...ch.filters], has(ch.filters, start.prioFilter, ""))
       + pick("prioSort", "Priority sort", ch.sorts, has(ch.sorts, start.prioSort, "manual"))
@@ -1296,6 +1346,8 @@ class Team {
       + `<div class="tset-section">Permissions</div>`
       + PERMS.map(p => `<div class="tset-row"><div class="tset-label">${esc(p.label)}${p.sub ? `<small>${esc(p.sub)}</small>` : ""}</div>${sw("perms." + p.key, s.perms && p.key in s.perms ? s.perms[p.key] : p.def)}</div>`).join("")
       + `<p class="data-note" style="margin-top:12px">Changes apply to everyone within a second or two. Firebase also enforces them, except the Team tab, which is only hidden from view.</p>`;
+    body.querySelector(".cost-line").addEventListener("click", () => this.openCost());
+    this.drawCost();
     const { updateDoc } = this.fb;
     body.querySelectorAll("select[data-start]").forEach(sel => sel.addEventListener("change", () => {
       updateDoc(this.teamRef, { ["settings.start." + sel.dataset.start]: sel.value })

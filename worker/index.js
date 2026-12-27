@@ -3,11 +3,12 @@ import { WorkflowEntrypoint } from "cloudflare:workers";
 import preview from "./preview.js"; //              /api/preview…  link previews
 import { video, writeSteps } from "./video.js"; // /api/video…    videos on tasks
 import { files } from "./files.js"; //               /api/file…     attachments
+import { cost } from "./cost.js"; //                 /api/cost      what it costs (owner)
 
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    const part = /^\/api\/video(-file)?(\/|$)/.test(url.pathname) ? video : /^\/api\/file(-data)?\//.test(url.pathname) ? files : null;
+    const part = /^\/api\/video(-file)?(\/|$)/.test(url.pathname) ? video : /^\/api\/file(-data)?\//.test(url.pathname) ? files : url.pathname === "/api/cost" ? cost : null;
     if (!part) return preview.fetch(request, env, ctx);
     try { return await part(request, env, url); } catch (err) {
       console.log(url.pathname.slice(0, 11), String(err));

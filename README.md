@@ -29,6 +29,8 @@ On the deployed site: **iPhone/iPad** Safari → Share → *Add to Home Screen*;
 
 In the Add Task box the sound is sent (and the steps are written) as soon as a recording is added; the video itself only when the task is created.
 
+`worker/cost.js` adds up what the AI and the storage cost, for the owner (Team settings → Running cost). The prices and the rupee rate are at its top.
+
 A video of more than 12 MB a minute is first made smaller on the device (`public/shrink.js`, built from `tools/shrink`), to about 10 MB a minute.
 
 Videos and files are kept in that bucket until they, or their task, are deleted. `GEMINI_MODEL` (optional variable) picks another model.

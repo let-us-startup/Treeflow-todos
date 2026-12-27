@@ -18,6 +18,7 @@
 // unclear (look: the moments to send pictures of; late: nobody sent them, so it waits for the video). has = the video is saved.
 // A ticket stands in for the sign-in for one upload's pieces and its end, so the phone can finish after the app is closed.
 // Needs in wrangler.jsonc: the VIDEOS bucket and the VIDEO_STEPS workflow. Secret: GEMINI_KEY.
+import { noteCost } from "./cost.js";
 export const TEAM = "main", LINK_HOURS = 6;
 const PROJECT = "treeflow-teams";
 const MB = 1024 * 1024, PART = 8 * MB, MAX_SIZE = 300 * MB, MAX_TRIES = 6, STUCK = 20 * 60000, TICKET_DAYS = 7;
@@ -270,7 +271,7 @@ export async function writeSteps(env, { id, at, look }, step) {
           await step.sleep("pictures " + i, "1 second");
           frames = await step.do("pictures here " + i, quick, async () => { const o = await env.VIDEOS.head(framesKey(id)); return o ? { some: o.size > 2 } : null; });
         }
-        if (frames && frames.some) steps = await step.do("look at the pictures", retry, () => see(env, api, key, steps, { id }));
+        if (frames && frames.some) steps = await step.do("look at the pictures", retry, () => see(env, api, key, id, steps, null));
         else {
           const here = (n) => step.do("is the video here " + n, quick, async () => Boolean(await env.VIDEOS.head(videoKey(id))));
           if (!await here(1)) {
@@ -278,9 +279,9 @@ export async function writeSteps(env, { id, at, look }, step) {
             if (!await save("wait for the video", { state: "looking", steps, late: true })) return;
             if (!await here(2)) return;
           }
-          if (await whole()) steps = await step.do("look in the video", retry, () => see(env, api, key, steps, { up }));
+          if (await whole()) steps = await step.do("look in the video", retry, () => see(env, api, key, id, steps, up));
         }
-      } else if (await whole()) steps = await step.do("look in the video", retry, () => see(env, api, key, steps, { up }));
+      } else if (await whole()) steps = await step.do("look in the video", retry, () => see(env, api, key, id, steps, up));
     }
   } catch (err) {
     console.log("video steps failed", id, String(err && err.message || err));
@@ -333,14 +334,15 @@ async function listen(env, api, key, id, at, up) {
   }
   const res = await ask(env, api, key, `[${media},${JSON.stringify({ text: ASK })}]`, SHAPE, up ? { mediaResolution: "MEDIA_RESOLUTION_LOW" } : {}, "streamGenerateContent?alt=sse");
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
-  let rest = "", text = "", saved = 0, shown = 0;
+  let rest = "", text = "", saved = 0, shown = 0, used = null;
+  const take = (l) => { const d = JSON.parse(l.slice(5)); if (d.usageMetadata) used = d; text += words(d); }; // (each one has the total so far)
   for (;;) {
     const { value, done } = await reader.read();
     if (done) break;
     rest += value;
     const lines = rest.split(/\r?\n/);
     rest = lines.pop();
-    for (const l of lines) if (l.startsWith("data:")) text += words(JSON.parse(l.slice(5)));
+    for (const l of lines) if (l.startsWith("data:")) take(l);
     // Storage takes one change a second
     if (Date.now() - saved < 1200) continue;
     const some = tidySteps(soFar(text));
@@ -350,7 +352,8 @@ async function listen(env, api, key, id, at, up) {
     await saveSteps(env, id, { ...s, steps: some }).catch(() => {}); // the next one will do
     shown = some.length; saved = Date.now();
   }
-  if (rest.startsWith("data:")) text += words(JSON.parse(rest.slice(5)));
+  if (rest.startsWith("data:")) take(rest);
+  await noteCost(env, id, used);
   if (saved) await wait(Math.max(0, 1100 - (Date.now() - saved)));
   return tidySteps(text);
 }
@@ -368,7 +371,7 @@ export function lookAt(unclear) {
   unclear.forEach((s) => around.forEach((d) => all.add(s.at + d)));
   return [...all].sort((a, b) => a - b).slice(0, MAX_FRAMES);
 }
-async function see(env, api, key, steps, { id, up }) {
+async function see(env, api, key, id, steps, up) {
   const unclear = steps.map((s, i) => ({ s, i })).filter((x) => x.s.clear === false), parts = [JSON.stringify({ text: LOOK })];
   let looked = unclear;
   if (up) {
@@ -385,7 +388,9 @@ async function see(env, api, key, steps, { id, up }) {
   let answer = [];
   if (looked.length) {
     const res = await ask(env, api, key, `[${parts.join(",")}]`, LOOK_SHAPE, {}, "generateContent");
-    answer = JSON.parse(words(await res.json()) || '{"steps":[]}').steps || [];
+    const all = await res.json();
+    await noteCost(env, id, all);
+    answer = JSON.parse(words(all) || '{"steps":[]}').steps || [];
   }
   return steps.map((s, i) => {
     if (s.clear !== false) return s;

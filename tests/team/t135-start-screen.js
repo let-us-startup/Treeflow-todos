@@ -68,5 +68,5 @@ const { ok, wait, until, local, uidOf, shot, twoPeople, done } = require('./help
   ok(/permission-denied/.test(await B.evaluate(async () => { const T = window.__tfTeam; try { await T.fb.updateDoc(T.teamRef, { 'settings.start.view': 'x' }); return 'allowed'; } catch (e) { return e.code; } })), 'rules: a member cannot change it');
   B.errs = B.errs.filter(e => !/update time that is in the future/.test(e)); // from this test's fake clock
   await browser.close();
-  done(A, B);
+  A.errs = A.errs.filter(e => !/404/.test(e)); /* no server part here for Running cost */ done(A, B);
 })().catch(e => { console.error(e); process.exit(1); });

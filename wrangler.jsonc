@@ -1,6 +1,6 @@
 {
   // Cloudflare Workers: serves everything in ./public (TreeFlow is public/index.html);
-  // worker/index.js answers only what isn't a file there: /api/preview (link previews) and /api/video (videos on tasks).
+  // worker/index.js answers only what isn't a file there: /api/preview (link previews), /api/video (videos on tasks), /api/file (attachments) and /api/cost.
   "name": "treeflow-todos",
   "main": "worker/index.js",
   "compatibility_date": "2026-06-01",
