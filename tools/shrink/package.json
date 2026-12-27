@@ -1,0 +1,6 @@
+{
+  "private": true,
+  "description": "Builds public/shrink.js. Only needed after changing shrink.js: npm install && npm run build",
+  "scripts": { "build": "esbuild shrink.js --bundle --minify --format=esm --target=es2022 --legal-comments=none --outfile=../../public/shrink.js --banner:js=\"/* Built from tools/shrink. Contains Mediabunny 1.66.8 (https://github.com/Vanilagy/mediabunny), MPL-2.0. */\"" },
+  "devDependencies": { "esbuild": "0.25.0", "mediabunny": "1.66.8" }
+}

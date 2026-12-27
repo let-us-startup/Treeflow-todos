@@ -27,6 +27,8 @@ On the deployed site: **iPhone/iPad** Safari → Share → *Add to Home Screen*;
 
 `files.js` is for attachments (team mode): photos and files on a task, up to 25 MB each and 20 per task. It needs only the bucket (steps 1 and 3), not the key.
 
+A video of more than 12 MB a minute is first made smaller on the device (`public/shrink.js`, built from `tools/shrink`), to about 10 MB a minute.
+
 Videos and files are kept in that bucket until they, or their task, are deleted. `GEMINI_MODEL` (optional variable) picks another model.
 
 ## Team mode (Firebase)

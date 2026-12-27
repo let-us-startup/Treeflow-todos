@@ -7816,6 +7816,8 @@
       // up = "phone" or "computer" while the video itself is still being uploaded from there.
       // Those subtasks have videoAt = { v: the video's id, t: seconds }.
       const VIDEO_MAX_SEC = 10 * 60, VIDEO_MAX_MB = 300;
+      // A video of more than 12 MB a minute is first made smaller here, to about 10 MB a minute: fewer pictures a second, at most Full HD
+      const SHRINK = { over: 12, from: 10, bitrate: 1.2e6, fps: 15, side: 1080, maxMb: 2048, tries: 3 };
       const videoStates = new Map(); // video id → { state, steps, why, look, late, has }
       let videosAre = null, filesAre = false, videoTimer = null, videoAsking = false;
       function videosOn() {
@@ -7844,6 +7846,7 @@
         // (Some devices say they are offline when they aren't: only believe it when sending fails)
         if (job.trouble && !navigator.onLine) return "No internet · continues by itself" + keep;
         if (job.trouble) return `Paused at ${job.pct}% · continuing…` + keep;
+        if (typeof job.smaller === "number") return `Making it smaller ${job.smaller}%` + keep;
         if (place > 0 && !job.pct) return `Waiting · ${nth(place + 1)} in line` + keep;
         return (job.pct >= 100 ? "Saving the video…" : `Video uploading ${job.pct}%`) + keep;
       }
@@ -8003,10 +8006,11 @@
       // uploaded: closing the app, losing the internet or deleting the video from the gallery doesn't stop it.
       //   job = { task, id, by, at, type, size, dur, thumb, dev, upload, part, ticket, parts: [{ n, etag }],
       //           shown (it is on the task), before (the video it replaces), sound: "sent" | "none", bg (the phone's own upload),
+      //           shrink (still to be made smaller: how many tries are left), renew (it was: the upload starts anew),
       //           done (uploaded), settled (the steps are written, or can't be), noted (you have seen that) }
-      // Only in memory: file, pct, trouble, lost (no copy: keep the app open), busy, looked, goneAt, abort.
+      // Only in memory: file, pct, trouble, lost (no copy: keep the app open), busy, looked, goneAt, abort, smaller (0–100 while it is made smaller).
       const videoJobs = new Map(); // task id → job
-      const KEPT = ["task", "id", "by", "at", "type", "size", "dur", "thumb", "dev", "upload", "part", "ticket", "parts", "shown", "before", "sound", "bg", "bgTried", "done", "settled", "noted"];
+      const KEPT = ["task", "id", "by", "at", "type", "size", "dur", "thumb", "dev", "upload", "part", "ticket", "parts", "shown", "before", "sound", "bg", "bgTried", "shrink", "renew", "done", "settled", "noted"];
       let videoDb = null, videoJobsRead = false, videoPumping = false, videoWake = null;
       function videoUploading(taskId) { const j = videoJobs.get(taskId); return !!j && !j.done; }
       // The same storage is used by sw.js, which finishes an upload when the app is closed
@@ -8051,7 +8055,8 @@
 
       const NAMES = { mov: "video/quicktime", mp4: "video/mp4", m4v: "video/x-m4v", webm: "video/webm", mkv: "video/x-matroska", "3gp": "video/3gpp" };
       async function uploadVideo(taskId, file) {
-        if (file.size > VIDEO_MAX_MB * 1048576) { showToast(`That video is too big: up to ${VIDEO_MAX_MB} MB`); return; }
+        const mb = file.size / 1048576, able = "VideoEncoder" in window && "Worker" in window;
+        if (mb > (able ? SHRINK.maxMb : VIDEO_MAX_MB)) { showToast(`That video is too big: up to ${able ? "2 GB" : VIDEO_MAX_MB + " MB"}`); return; }
         const sound = takeSound(file).catch(() => null), info = await lookAtVideo(file);
         if (info.dur > VIDEO_MAX_SEC + 5) { showToast("That video is too long: up to 10 minutes"); return; }
         const task = state.tasks.find(t => t.id === taskId), old = videoJobs.get(taskId);
@@ -8059,7 +8064,8 @@
         if (old && !old.done) { showToast("A video is still uploading on this task"); return; }
         if (old) await forgetJob(old);
         const job = { task: taskId, by: myUid(), at: Date.now(), type: file.type || NAMES[file.name.split(".").pop().toLowerCase()] || "", size: file.size, ...info,
-          dev: /Android|iPhone|iPad|Mobile/.test(navigator.userAgent) ? "phone" : "computer", parts: [], before: task.video || null, file, sounding: sound, pct: 0 };
+          dev: /Android|iPhone|iPad|Mobile/.test(navigator.userAgent) ? "phone" : "computer", parts: [], before: task.video || null, file, sounding: sound, pct: 0,
+          shrink: able && (mb > VIDEO_MAX_MB || (info.dur && mb > SHRINK.from && mb / (info.dur / 60) > SHRINK.over)) ? SHRINK.tries : 0 };
         videoJobs.set(taskId, job);
         job.saving = keepCopy(job);
         renderAll();
@@ -8128,7 +8134,7 @@
       async function beginJob(job) {
         const api = teamApi();
         if (!job.id) {
-          const d = await api.video("POST", "", { type: job.type, size: job.size, task: job.task });
+          const d = await api.video("POST", "", { type: job.type, size: job.shrink ? Math.min(job.size, VIDEO_MAX_MB * 1048576) : job.size, task: job.task });
           if (job.over) { if (d.id) api.video("DELETE", `/${d.id}`).catch(() => {}); return; }
           if (d.why === "type" || d.why === "size") { dropJob(job); showToast(d.why === "type" ? "That kind of video isn't supported. Use MP4, MOV or WebM." : `That video is too big: up to ${VIDEO_MAX_MB} MB`); return; }
           if (!d.id) throw new Error("start");
@@ -8156,7 +8162,52 @@
           redrawVideoCard(job.task);
           followSteps();
         }
+        if (job.shrink) await makeSmaller(job); // (after the sound: the steps don't wait for this)
+        if (job.renew && !job.over) await uploadAnew(job);
         await phoneUpload(job);
+      }
+      // Shrinks the video on this device, one video at a time. If that doesn't work or takes too long, it is uploaded as it is.
+      let shrinking = Promise.resolve();
+      function makeSmaller(job) { const p = shrinking.then(() => (job.over ? null : shrinkNow(job))); shrinking = p.catch(() => {}); return p; }
+      async function shrinkNow(job) {
+        if (job.saving) await job.saving;
+        await keepJob(job, { shrink: job.shrink - 1 }); // counted first, for when the app is closed or runs out of memory while it works
+        job.smaller = 0;
+        redrawVideoCard(job.task);
+        const small = await new Promise(done => {
+          const w = new Worker("/shrink.js", { type: "module" });
+          let idle = 0, worked = 0;
+          const end = (r) => { clearInterval(watch); w.terminate(); job.abort = null; done(r); };
+          const watch = setInterval(() => {
+            if (document.hidden) return; // a phone may pause it then
+            idle++; worked++;
+            if (idle > 40 || (job.size <= VIDEO_MAX_MB * 1048576 && worked > 15 && worked / Math.max(1, job.smaller) * 100 > Math.max(120, job.dur * 1.5))) end(null);
+          }, 1000);
+          job.abort = () => end(null);
+          w.onerror = () => end(null);
+          w.onmessage = ({ data }) => { idle = 0; if ("pct" in data) { job.smaller = data.pct; redrawVideoCard(job.task); } else end(data.blob || null); };
+          w.postMessage({ file: job.file, bitrate: SHRINK.bitrate, fps: SHRINK.fps, side: SHRINK.side });
+        });
+        job.smaller = null;
+        if (job.over) return;
+        const max = VIDEO_MAX_MB * 1048576, info = small && small.size < Math.min(job.size * 0.9, max) ? await lookAtVideo(small) : null;
+        if (job.over) return;
+        if (info && info.thumb && (!job.dur || Math.abs(info.dur - job.dur) <= 2)) { // it plays, and it is all there
+          const patch = { shrink: 0, renew: true, size: small.size, type: "video/mp4", parts: [] };
+          job.file = small;
+          // The small one takes the place of the copy, together with what is known about it. (Not possible: the old copy stays, for a new start.)
+          if (!job.lost) await videoStore("readwrite", (jobs, files) => { const g = jobs.get(job.task); g.onsuccess = () => { if (g.result && g.result.at === job.at) { files.put(small, job.task); jobs.put({ ...g.result, ...patch }); } }; }).catch(() => { job.lost = true; });
+          Object.assign(job, patch);
+          const t = state.tasks.find(x => x.id === job.task);
+          if (t && t.video && t.video.id === job.id) { t.video = { ...t.video, size: small.size }; t.updatedAt = Date.now(); saveState(); }
+        } else if (job.size > max) {
+          if (job.shrink) throw new Error("shrink"); // again in a moment
+          dropJob(job);
+          showToast("That video is too big, and it couldn't be made smaller here");
+          return;
+        } else await keepJob(job, { shrink: 0 });
+        redrawVideoCard(job.task);
+        drawVideoDock();
       }
 
       // Then the videos, one after another. Only one tab at a time does this.
@@ -8174,10 +8225,10 @@
           for (;;) {
             const open = [...videoJobs.values()].filter(j => !j.done && !j.over).sort((a, b) => a.at - b.at);
             if (!open.length) return;
-            const job = open.find(j => j.id && j.sound && !j.bg && !j.busy);
+            const begun = (j) => j.id && j.sound && !j.shrink && !j.renew, job = open.find(j => begun(j) && !j.bg && !j.busy);
             let ok = false;
             try {
-              open.filter(j => !(j.id && j.sound)).forEach(j => { startJob(j).then(() => { j.trouble = false; if (videoWake) videoWake(); }, () => { j.trouble = true; }); });
+              open.filter(j => !begun(j)).forEach(j => { startJob(j).then(() => { j.trouble = false; if (videoWake) videoWake(); }, () => { j.trouble = true; }); });
               if (!teamOn()) throw new Error("not signed in");
               if (job) { await sendPiece(job); ok = true; job.fails = 0; if (job.trouble) { job.trouble = false; redrawVideoCard(job.task); } }
             } catch (_) {
@@ -8221,13 +8272,13 @@
       }
       // An unfinished upload is only kept for 7 days: then it starts again from 0%
       async function uploadAnew(job) {
-        const d = await teamApi().video("POST", `/${job.id}/restart`);
+        const d = await teamApi().video("POST", `/${job.id}/restart`, { type: job.type });
         if (job.over) return;
         if (d.has) { uploadedNow(job); return; }
         if (d.why === "gone") { dropJob(job); return; }
         if (!d.upload) throw new Error("restart");
         job.pct = 0;
-        await keepJob(job, { upload: d.upload, part: d.part, ticket: d.ticket, parts: [] });
+        await keepJob(job, { upload: d.upload, part: d.part, ticket: d.ticket, parts: [], renew: false });
       }
       function uploadedNow(job) {
         const t = state.tasks.find(x => x.id === job.task), before = job.before && job.before.id;

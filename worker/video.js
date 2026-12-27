@@ -8,7 +8,7 @@
 //   POST   /api/video/<id>/frames           { frames: [{ t, jpg }] } the pictures that were asked for (none: can't)
 //   PUT    /api/video/<id>/part/<n>/<upload> one piece → { etag }
 //   POST   /api/video/<id>/done             { upload, parts } → saved
-//   POST   /api/video/<id>/restart          → { upload, part, ticket } (an unfinished upload is only kept for 7 days)
+//   POST   /api/video/<id>/restart          { type } → { upload, part, ticket } (it was made smaller, or was unfinished for 7 days)
 //   GET    /api/video/<id>/steps            → { state: waiting | working | looking | ready | failed, steps, why, look, has }
 //   POST   /api/video/<id>/steps            write them again
 //   GET    /api/video/<id>/link             → { url } (plays for a few hours)
@@ -75,7 +75,8 @@ export async function video(request, env, url) {
     const s = await savedSteps(env, id);
     if (!s) return json({ why: "gone" }, 410);
     if (await env.VIDEOS.head(videoKey(id))) return json({ has: true });
-    return json(await startUpload(env, id, { type: s.type, by: s.by, task: s.task }));
+    const type = String((await request.json().catch(() => null) || {}).type || "").toLowerCase();
+    return json(await startUpload(env, id, { type: TYPES.test(type) ? type : s.type, by: s.by, task: s.task }));
   }
   if (what === "sound" && method === "PUT") {
     const type = (request.headers.get("Content-Type") || "").split(";")[0], size = Number(request.headers.get("Content-Length"));
