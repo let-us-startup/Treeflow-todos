@@ -27,7 +27,7 @@ On the deployed site: **iPhone/iPad** Safari → Share → *Add to Home Screen*;
 
 `files.js` is for attachments (team mode): photos and files on a task, up to 25 MB each and 20 per task. It needs only the bucket (steps 1 and 3), not the key.
 
-In the Add Task box the sound is sent (and the steps are written) as soon as a recording is added; the video itself only when the task is created.
+In the Add Task box the sound is sent (and the steps are written) as soon as a recording is added; the video itself only when the task is created. The AI writes a title too; when it finds one step only, that step is the title.
 
 `worker/cost.js` adds up what the AI and the storage cost, for the owner (Team settings → Running cost). The prices and the rupee rate are at its top.
 

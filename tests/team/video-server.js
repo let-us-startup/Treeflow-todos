@@ -31,7 +31,7 @@ module.exports = async function videoServer() {
       if (ai.fail) return new Response('busy', { status: 503 });
       if (u.includes(':generateContent')) return J(say(JSON.stringify({ steps: ai.look || [] })));
       if (ai.hold) await ai.hold;
-      const text = JSON.stringify({ steps: ai.answer || steps }), cut = text.indexOf('},') + 12, enc = new TextEncoder(), sse = (t) => enc.encode('data: ' + JSON.stringify(say(t)) + '\r\n\r\n');
+      const text = JSON.stringify({ title: ai.title || undefined, steps: ai.answer || steps }), cut = text.indexOf('},') + 12, enc = new TextEncoder(), sse = (t) => enc.encode('data: ' + JSON.stringify(say(t)) + '\r\n\r\n');
       return new Response(new ReadableStream({ async start(c) { if (cut > 12) { c.enqueue(sse(text.slice(0, cut))); if (ai.pause) await ai.pause; c.enqueue(sse(text.slice(cut))); } else c.enqueue(sse(text)); c.close(); } }));
     }
     return J({ state: ++ai.polls > 1 ? 'ACTIVE' : 'PROCESSING' });
