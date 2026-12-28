@@ -166,6 +166,7 @@ class Team {
     this.syncedBuiltins = new Map();  // built-in view id -> canon() of the team's settings for it
     this.teamViews = [];
     this.personalViews = [];
+    this.movedViews = new Set();      // ids of private views just shared; their private copy goes in the same save
     this.viewsLoaded = { team: false, personal: false };
     this.syncedFolds = null;          // canon() of this person's collapsed folders as last saved/received
     this.foldTimer = null;
@@ -210,6 +211,12 @@ class Team {
       videoPart: (path, piece, onSent, onStart) => this.videoPart(path, piece, onSent, onStart),
       saveOrder: (az) => this.saveOrder(az),
       canDeleteView: (v) => (v.scope === "team" ? this.isOwner() : true),
+      // A private view became the team's: known at once, so it never drops out of the list in between
+      viewShared: (v) => {
+        this.personalViews = this.personalViews.filter(x => x.id !== v.id);
+        this.teamViews = [...this.teamViews.filter(x => x.id !== v.id), { ...plain(v), scope: "team", builtin: false }];
+        this.movedViews.add(v.id);
+      },
       canSaveViews: () => this.isOwner() || this.perm("devSaveViews"),
       canEditTags: () => this.isOwner() || this.perm("devEditTags"),
       canSeeTeamPage: () => this.canSeeTeamPage(),
@@ -411,7 +418,7 @@ class Team {
       this.renderCard();
     }, (err) => this.listenError(err, "extra")));
     this.unsubs.push(onSnapshot(collection(this.db, "users", this.user.uid, "views"), (snap) => {
-      this.personalViews = snap.docs.map(d => ({ ...d.data(), id: d.id, scope: "personal", builtin: false }));
+      this.personalViews = snap.docs.map(d => ({ ...d.data(), id: d.id, scope: "personal", builtin: false })).filter(v => !this.teamViews.some(t => t.id === v.id));
       this.viewsLoaded.personal = true;
       this.applyViews();
     }, (err) => { this.viewsLoaded.personal = true; this.applyViews(); this.listenError(err, "extra"); }));
@@ -1162,7 +1169,8 @@ class Team {
       const data = plain(v); delete data.id; delete data.scope;
       const ref = v.scope === "team" ? doc(collection(this.teamRef, "views"), v.id) : doc(this.db, "users", uid, "views", v.id);
       this.syncedViews.set(v.id, canon(v));
-      ops.push(b => b.set(ref, data));
+      const moved = v.scope === "team" && this.movedViews.delete(v.id);
+      ops.push(b => { b.set(ref, data); if (moved) b.delete(doc(this.db, "users", uid, "views", v.id)); });
     });
     [...this.syncedViews.keys()].filter(id => !customIds.has(id)).forEach(id => {
       const wasTeam = this.teamViews.some(v => v.id === id);
