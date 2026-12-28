@@ -74,7 +74,7 @@ function canon(value, skip) {
 }
 const TASK_SKIP = ["id", "updatedBy"];
 // The settings of a built-in sub view (Timeline, By Time, Deadlines) that the owner shares with the team.
-const BUILTIN_FIELDS = ["groupByPrimary", "groupBySecondary", "sortBy", "showCompleted", "includeSubtasks", "flatView", "selectedTagIds", "dueFilter", "hiddenGroups", "showTotal", "showPriority", "showGoals", "extraGroups", "groupOpts"];
+const BUILTIN_FIELDS = ["groupByPrimary", "groupBySecondary", "sortBy", "showCompleted", "includeSubtasks", "flatView", "selectedTagIds", "dueFilter", "hiddenGroups", "showTotal", "showPriority", "showGoals", "extraGroups", "groupOpts", "groupHides"];
 function builtinFields(v) {
   const o = {};
   BUILTIN_FIELDS.forEach(k => { o[k] = v[k] === undefined ? null : JSON.parse(JSON.stringify(v[k])); });
@@ -653,7 +653,7 @@ class Team {
     const groups = {};
     Object.entries(st.collapsedGroupKeys || {}).slice(-400).forEach(([k, v]) => { groups[k] = !!v; });
     const viewOrder = (Array.isArray(st.viewOrder) ? st.viewOrder : []).filter(x => typeof x === "string").slice(0, 200);
-    return { collapsedTaskIds: tasks, collapsedGroupKeys: groups, viewOrder, estimatePicks: Array.isArray(st.estimatePicks) ? st.estimatePicks.slice(0, 24) : null, ...(st.look ? { look: { v: st.look.v, at: st.look.at } } : {}) };
+    return { collapsedTaskIds: tasks, collapsedGroupKeys: groups, viewOrder, estimatePicks: Array.isArray(st.estimatePicks) ? st.estimatePicks.slice(0, 24) : null, ...(st.look ? { look: { v: st.look.v, at: st.look.at } } : {}), ...(st.myHides ? { myHides: plain(st.myHides) } : {}) };
   }
   applyFolds(snap) {
     if (snap.metadata.hasPendingWrites) return;
@@ -671,10 +671,11 @@ class Team {
     // The look: the newest choice of this person counts
     const look = d.look && !(st.look && st.look.at > d.look.at) ? d.look : st.look;
     if (d.look) remote.look = d.look;
+    if (d.myHides) remote.myHides = d.myHides; // what this person hides in the groups of the team's views
     const rc = canon(remote);
     this.syncedFolds = rc;
     if (canon(this.foldsOf(st)) === rc) return;
-    APP.applyRemote(x => { x.collapsedTaskIds = { ...remote.collapsedTaskIds }; x.collapsedGroupKeys = { ...remote.collapsedGroupKeys }; x.viewOrder = [...remote.viewOrder]; if (look && canon(look) !== canon(x.look || null)) { const was = APP.lookNow(); x.look = plain(look); if (APP.lookNow() !== was) APP.lookChanged(); } if (Array.isArray(remote.estimatePicks)) x.estimatePicks = [...remote.estimatePicks]; else delete x.estimatePicks; }, { soon: true });
+    APP.applyRemote(x => { if (remote.myHides && canon(remote.myHides) !== canon(x.myHides || null)) APP.takeMyHides(x, plain(remote.myHides)); x.collapsedTaskIds = { ...remote.collapsedTaskIds }; x.collapsedGroupKeys = { ...remote.collapsedGroupKeys }; x.viewOrder = [...remote.viewOrder]; if (look && canon(look) !== canon(x.look || null)) { const was = APP.lookNow(); x.look = plain(look); if (APP.lookNow() !== was) APP.lookChanged(); } if (Array.isArray(remote.estimatePicks)) x.estimatePicks = [...remote.estimatePicks]; else delete x.estimatePicks; }, { soon: true });
   }
   queueFolds(now) {
     clearTimeout(this.foldTimer);
