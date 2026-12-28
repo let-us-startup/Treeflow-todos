@@ -42,7 +42,8 @@ const { chromium, devices } = require('playwright');
   ok(!(await task('b')).status && !((await task('b')).statusDoneAt), 'Undo: Open again');
 
   // A reviewed parent leaves the lists; its open subtask stays with its time
-  await status('q', 'In review');
+  await status('q', 'In review'); ok(await p.isVisible('#subs-backdrop.open') && !(await task('q')).status, 'asked about its open subtask first'); await p.tap('#subs-backdrop [aria-label="Close"]');
+  await p.evaluate(() => { const t = window.TreeFlowApp.getState().tasks.find(t => t.id === 'q'); t.status = 'review'; t.statusDoneAt = { _: Date.now() }; window.TreeFlowApp.render(); }); await p.waitForTimeout(200); // one from before
   ok(!(await ids()).split(',').includes('q') && (await ids()).split(',').includes('q1') && /45m/.test(await todayHead()), 'parent hidden, open subtask still listed: ' + await ids());
   // Repeating: no new round until Closed
   const due = (await task('r')).dueDate;

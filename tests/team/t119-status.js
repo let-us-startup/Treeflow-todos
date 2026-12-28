@@ -19,7 +19,8 @@ const task = (p, id) => p.evaluate((id) => window.TreeFlowApp.getState().tasks.f
   await B.tap(`${row('Design review')} [title*="Edit"]`); await wait(250);
   await B.tap('#sheet-status-chip'); await wait(150);
   await B.tap('#pick-backdrop .pick-item:has-text("In review")'); await wait(150);
-  await B.tap('#btn-save-task'); await wait(400);
+  await B.tap('#btn-save-task'); await wait(400); ok(await B.isVisible('#subs-backdrop.open'), 'its subtask is asked about first'); await B.tap('#subs-backdrop [aria-label="Close"]');
+  await local(B, "const t = st.tasks.find(t => t.id === 'S'); t.statusBy = { [a]: 'review' }; t.statusDoneAt = { [a]: Date.now() };", ub); await wait(300); // one from before
   let s = await task(B, 'S');
   ok(s.statusBy && s.statusBy[ub] === 'review' && !s.statusBy[ua] && !s.status, 'dev: their own status only');
   ok(/In review/.test(await B.textContent(`${row('Design review')} .status-chip`)), 'dev sees ● In review');

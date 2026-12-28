@@ -1,0 +1,56 @@
+// The owner's priority order is everyone's; a task with open subtasks isn't done until each one is ticked by hand; 🔒 on what only you see.
+const { chromium } = require('playwright');
+const { ok, wait, until, local, direct, uidOf, shot, twoPeople, done } = require('./helpers');
+(async () => {
+  const browser = await chromium.launch(), { A, B } = await twoPeople(browser), a = await uidOf(A), b = await uidOf(B);
+  await local(A, `const d = new Date(), today = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    const T = (id, who, x) => st.tasks.push({ id, title: 'Task ' + id, parentId: null, completed: false, tagIds: [], createdAt: 1000 + st.tasks.length, updatedAt: 1, order: st.tasks.length, dueDate: null, assigneeUid: who, ...x });
+    T('p1', '${b}', { prioRank: 1, dueDate: today }); T('p2', '${a}', { prioRank: 2, dueDate: today }); T('p3', '${b}', { prioRank: 3, dueDate: today });
+    T('big', '${b}', { dueDate: today }); T('s1', null, { parentId: 'big' }); T('s2', null, { parentId: 'big' }); T('s2a', null, { parentId: 's2' }); T('his', '${a}', { parentId: 'big' }); T('aside', null, { parentId: 'big', status: 'later', laterAt: { _: 1 } });
+    T('only', '${b}', { dueDate: today }); T('his2', '${a}', { parentId: 'only' });
+    T('both', null, { dueDate: today, assigneeUid: null, assigneeUids: ['${a}', '${b}'] }); T('k1', null, { parentId: 'both' });
+    T('plain', '${b}', { dueDate: today });`);
+  await until(() => B.evaluate(() => window.TreeFlowApp.getState().tasks.length === 14)); await wait(400);
+  const go = async (p, who) => { await p.click('#mode-execute'); await wait(150); await p.click('#views-bar .view-chip:has-text("Timeline")'); await p.evaluate((w) => { const s = window.TreeFlowApp.getState(); s.focusedTaskId = null; s.personFilter = w; s.showPriority = true; s.prioShowAll = true; s.showCompleted = false; s.collapsedGroupKeys = {}; window.TreeFlowApp.render(); }, who); await wait(250); };
+  const T = (p, id) => p.evaluate((i) => window.TreeFlowApp.getState().tasks.find(t => t.id === i), id), row = (p, id) => p.locator(`#task-output .group-section .task-row[data-task-id="${id}"]`).first();
+  const lane = (p) => p.locator('#prio-lane .task-row').evaluateAll(e => e.map(x => x.dataset.taskId).join());
+  const pick = async (p, id, name) => { await row(p, id).locator('.task-checkbox').first().tap(); await wait(250); await p.locator('#pick-backdrop.open .pick-item', { hasText: name }).first().tap(); await wait(100); }, tick = (p, id) => pick(p, id, 'Closed');
+  // 1. Priority
+  await go(B, b); ok(await lane(B) === 'p1,p3', "mine only, in the owner's order: " + await lane(B)); await shot(B, 't189-prio');
+  ok(/Order set by the owner/.test(await B.innerText('#prio-lane')) && !(await B.$('#prio-sort-btn, .prio-add-btn, #prio-filter-btn, .prio-action')), 'no star, sort, add or filter');
+  await B.evaluate(() => localStorage.setItem('treeflow_prio_sort', 'due')); await go(B, b); ok(await lane(B) === 'p1,p3', 'an old sort of their own is not used');
+  const bx = await B.locator('#prio-lane .task-row').first().boundingBox(); await B.mouse.move(bx.x + 120, bx.y + 20); await B.mouse.down(); await wait(600); ok(!(await B.evaluate(() => document.body.classList.contains('prio-dragging'))), 'holding does not drag'); await B.mouse.up(); await wait(200); await go(B, b);
+  await B.tap('.fab-add'); await wait(400); ok(!/Priority/.test(await B.locator('.prop-chip').allInnerTexts().then(x => x.join())), 'no Priority in Add Task'); await B.locator('.sheet.open .sheet-grab').first().tap(); await wait(300);
+  ok(/permission-denied/.test(await direct(B, "await f.updateDoc(f.doc(T.teamRef, 'tasks', 'p1'), { prioRank: 9 });")), 'Firebase refuses it too');
+  await go(A, null); ok(await lane(A) === 'p1,p2,p3' && await A.isVisible('#prio-sort-btn') && await A.isVisible('.prio-add-btn'), 'the owner keeps everything');
+  await local(A, "st.tasks.find(t => t.id === 'p3').prioRank = 0;"); ok(await until(async () => (await lane(B)) === 'p3,p1'), "the owner's new order arrives");
+  // A team from before: switched once
+  await A.evaluate(async () => { const T = window.__tfTeam; await T.fb.updateDoc(T.teamRef, { 'settings.prioStrict': T.fb.deleteField(), 'settings.perms.devReorderPrio': true }); }); ok(await until(() => A.evaluate(() => { const s = window.__tfTeam.teamData.settings; return s.prioStrict === true && s.perms.devReorderPrio === false; })), 'an older team is switched over');
+  // 2. The pill
+  await go(B, b); const pill = row(B, 'big').locator('.subs-pill'); ok(await pill.evaluate(e => e.classList.contains('unread-shake')), 'the count shakes'); await shot(B, 't189-pill'); await go(A, null); ok(!(await row(A, 'big').locator('.subs-pill').evaluate(e => e.classList.contains('unread-shake'))), "not for someone else's task");
+  await pill.tap(); await wait(400); ok(await B.evaluate(() => window.TreeFlowApp.getState().focusedTaskId === 'big' && document.getElementById('task-output').classList.contains('subs-glow')), 'opens the page, with a light'); await shot(B, 't189-glow'); await wait(1300); ok(await B.evaluate(() => { const r = document.getElementById('task-output').getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight * .8; }), 'its subtasks are on screen');
+  await go(B, b); ok(!(await pill.evaluate(e => e.classList.contains('unread-shake'))), 'seen: no more shaking'); ok(await until(() => B.evaluate(async () => { const T = window.__tfTeam, d = await T.fb.getDoc(T.fb.doc(T.db, 'users', T.user.uid, 'prefs', 'ui')); return (d.data().subsSeen || {}).big > 0; })), 'kept for their other devices');
+  await local(A, "st.tasks.push({ id: 's3', title: 'Task s3', parentId: 'big', completed: false, tagIds: [], createdAt: Date.now(), updatedAt: 1, order: 40, dueDate: null });"); ok(await until(() => pill.evaluate(e => e.classList.contains('unread-shake'))), 'a new one: shakes again');
+  // 3. Not done until each is ticked
+  const box = '#subs-backdrop.open ', sub = (p, id) => p.locator(box + `[data-sub="${id}"]`).tap().then(() => wait(200));
+  await tick(B, 'big'); await wait(300); ok(/4 subtasks are not done yet/.test(await B.innerText(box)) && !(await T(B, 'big')).completed && !(await T(B, 's1')).completed, 'ticking the task: asked'); await shot(B, 't189-box');
+  const t = await B.innerText(box); ok(/Task his\s+\S+ · not done yet/.test(t) && !/Task aside/.test(t) && await B.isDisabled(box + '.subs-done'), "someone else's is shown, one put aside isn't: " + t.replace(/\s+/g, ' '));
+  await sub(B, 's2'); ok(/has subtasks of its own/.test(await B.innerText(box)) && !(await T(B, 's2')).completed, 'the inside ones first'); for (const x of ['s1', 's2a', 's2']) await sub(B, x); ok(/1 subtask is not done yet/.test(await B.innerText(box)) && await B.isDisabled(box + '.subs-done'), 'still one left'); await sub(B, 's1'); ok(/2 subtasks/.test(await B.innerText(box)) && !(await T(B, 's1')).completed, 'tapped again: not done'); await sub(B, 's1'); await sub(B, 's3'); ok(await B.isEnabled(box + '.subs-done'), 'all ticked'); await shot(B, 't189-all');
+  await B.tap(box + '.subs-done'); await wait(400); ok((await T(B, 'big')).completed && !(await T(B, 'his')).completed && !(await T(B, 'aside')).completed, "done; the other person's and the one put aside stay open"); ok(!(await B.$(box)), 'the box is gone');
+  await go(A, null); ok(await until(async () => (await T(A, 'big')).completed) && await A.locator('.task-row[data-task-id="his"]').count() > 0, "still in the other person's list");
+  const load = await A.evaluate((u) => window.TreeFlowApp.getState().tasks.filter(t => t.id === 'his').length, a); ok(load === 1, 'kept');
+  // In review counts too
+  await local(B, "Object.assign(st.tasks.find(t => t.id === 'only'), {});"); await go(B, b); await pick(B, 'only', 'In review'); await wait(300);
+  ok(/1 subtask is still open/.test(await B.innerText(box)) && await B.isEnabled(box + '.subs-done') && (await T(B, 'only')).status !== 'review', "In review, only someone else's left: told, not stopped"); await shot(B, 't189-others'); await B.tap(box + '.subs-done'); await wait(300); ok((await T(B, 'only')).status === 'review', 'in review');
+  await tick(B, 'plain'); await wait(250); ok((await T(B, 'plain')).completed && !(await B.$(box)), 'no subtasks: done at once');
+  // Shared: each person's own part
+  await tick(B, 'both'); await wait(300); ok(/1 subtask is not done yet/.test(await B.innerText(box)), 'shared: asked too'); await sub(B, 'k1'); await B.tap(box + '.subs-done'); await wait(300); const both = await T(B, 'both'), k1 = await T(B, 'k1'); ok(both.doneBy && both.doneBy[b] && !both.completed && !k1.completed && k1.doneBy[b] && !k1.doneBy[a], 'only their own part');
+  await go(A, a); await tick(A, 'both'); await wait(300); ok(/1 subtask is not done yet/.test(await A.innerText(box)), 'the other person is asked for theirs'); await A.tap(box + '.subs-open'); await wait(400); ok(await A.evaluate(() => window.TreeFlowApp.getState().focusedTaskId === 'both') && !(await A.$(box)), 'Open subtasks'); await go(A, a);
+  // 4. Locks
+  await A.click('#btn-more'); await wait(150); ok(await A.locator('#btn-open-samples .only-me').count() === 1 && await A.locator('#btn-open-delete-all .only-me').count() === 1 && await A.isVisible('#btn-inspect .only-me') && !(await B.$('#btn-open-samples .only-me')), '🔒 in the menu and on the inspector'); await shot(A, 't189-menu');
+  await A.locator('#btn-open-delete-all .only-me').tap(); await wait(200); ok(/Your team doesn't see this/.test(await A.innerText('#only-me-backdrop')) && !(await A.$('#only-me-backdrop .only-me-share')) && !(await A.isVisible('#delete-all-backdrop, #deleteall-backdrop').catch(() => false)), 'tapped: says so'); await A.tap('#only-me-backdrop [aria-label="Close"]'); await A.click('#team-menu-items [data-team="settings"]').catch(async () => { await A.click('#btn-more'); await A.click('#team-menu-items [data-team="settings"]'); }); await wait(250); ok(await A.locator('#team-settings-modal .cost-line .only-me').count() === 1, 'and on Running cost'); await A.tap('#team-settings-modal [aria-label="Close"]'); await wait(200);
+  await A.evaluate(() => { const s = window.TreeFlowApp.getState(); s.showGoals = true; s.tasks.find(t => t.id === 'p2').isGoal = true; s.groupHides = [{ spec: 'goals', key: 'goals', hide: ['s:open'] }]; window.TreeFlowApp.render(); }); await wait(250);
+  const line = A.locator('.left-out-line').first(); ok(/🔒/.test(await line.innerText()), 'hidden only for me: ' + await line.innerText()); await line.locator('.only-me').tap(); await wait(200); ok(/hidden only on your screen/.test(await A.innerText('#only-me-backdrop')), 'its box'); await shot(A, 't189-lock'); await A.tap('#only-me-backdrop .only-me-share'); await wait(300); ok(!/🔒/.test(await line.innerText()) && await until(() => B.evaluate(() => (window.TreeFlowApp.getState().views.find(v => v.id === 'view-timeline').groupHides || []).length === 1)), 'hidden for the team: no 🔒');
+  A.errs = A.errs.filter(x => !/404/.test(x)); // no server part here for the running cost
+  done(A, B);
+})().catch(e => { console.log('Error: ' + e.stack); process.exit(1); });

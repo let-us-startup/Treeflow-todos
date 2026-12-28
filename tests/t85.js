@@ -2,6 +2,8 @@
 const { chromium, devices } = require('playwright');
 // The checkbox opens the status sheet: pick Closed to tick, Open to untick.
 const pickToggle = async (pg) => { await pg.waitForTimeout(150); if (!(await pg.isVisible('#pick-backdrop.open'))) return; if (!/^Status/.test(await pg.textContent('#pick-backdrop .modal-title'))) return; const sel = await pg.$('#pick-backdrop .pick-item.sel .pick-name'); const cur = sel ? (await sel.textContent()).trim() : ''; await pg.tap(`#pick-backdrop .pick-item:has(.pick-name:text-is("${cur === 'Closed' ? 'Open' : 'Closed'}"))`); await pg.waitForTimeout(250); };
+// A task with open subtasks asks first: tick them all by hand, then "Mark as done"
+const tickSubs = async (p) => { await p.waitForTimeout(200); if (!(await p.isVisible('#subs-backdrop.open'))) return false; for (let i = 0; i < 20 && await p.isDisabled('#subs-backdrop .subs-done'); i++) { await p.locator('#subs-backdrop [data-sub][aria-checked="false"]').last().tap(); await p.waitForTimeout(120); } await p.tap('#subs-backdrop .subs-done'); await p.waitForTimeout(300); return true; };
 (async () => {
   const b = await chromium.launch();
   const p = await (await b.newContext({ ...devices['iPhone 13'] })).newPage();
@@ -50,7 +52,7 @@ const pickToggle = async (pg) => { await pg.waitForTimeout(150); if (!(await pg.
   await p.tap('.task-node:has-text("Gym") \.task-checkbox >> nth=0'); await p.waitForTimeout(300);
   await pickToggle(p);
   await p.tap('.task-node:has-text("Gym") \.task-checkbox >> nth=0'); await p.waitForTimeout(300);
-  await p.tap('#pick-backdrop .pick-item:has(.pick-name:text-is("Closed"))'); await p.waitForTimeout(300);
+  await p.tap('#pick-backdrop .pick-item:has(.pick-name:text-is("Closed"))'); await p.waitForTimeout(300); await tickSubs(p);
   t = await get('Gym');
   ok(t.dueDate === '2026-12-21' && t.repeatCount === 2, 'twice: Fri then Mon ' + t.dueDate);
   // Done today chip: tap, then confirm -> not done, due goes back
@@ -78,9 +80,9 @@ const pickToggle = async (pg) => { await pg.waitForTimeout(150); if (!(await pg.
   ok((await get('Gym')).dueDate === '2026-12-16', 'saving keeps the restored due date');
   await p.evaluate(() => window.TreeFlowApp && document.getElementById('btn-focus-back').click()); await p.waitForTimeout(200);
   await p.tap('.task-node:has-text("Gym") .task-checkbox >> nth=0'); await p.waitForTimeout(300);
-  await pickToggle(p);
+  await pickToggle(p); await tickSubs(p);
   await p.tap('.task-node:has-text("Gym") .task-checkbox >> nth=0'); await p.waitForTimeout(300);
-  await p.tap('#pick-backdrop .pick-item:has(.pick-name:text-is("Closed"))'); await p.waitForTimeout(300);
+  await p.tap('#pick-backdrop .pick-item:has(.pick-name:text-is("Closed"))'); await p.waitForTimeout(300); await tickSubs(p);
   // Edit: Weekends preset, then stop repeating
   const edit = async () => { await p.tap('.task-node:has-text("Gym") [title="Edit task"]'); await p.waitForTimeout(300); };
   await edit();
@@ -93,7 +95,7 @@ const pickToggle = async (pg) => { await pg.waitForTimeout(150); if (!(await pg.
   t = await get('Gym');
   ok(!t.repeatDays, 'stop repeating');
   await p.tap('.task-node:has-text("Gym") \.task-checkbox >> nth=0'); await p.waitForTimeout(300);
-  await pickToggle(p);
+  await pickToggle(p); await tickSubs(p);
   ok((await get('Gym')).completed, 'then ticking it off just completes it');
   ok(!errs.length, 'no errors ' + errs.join(';'));
   await b.close(); process.exit(fails ? 1 : 0);

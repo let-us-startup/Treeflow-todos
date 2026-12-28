@@ -123,10 +123,9 @@ const direct = (p, src) => p.evaluate(async (src) => { const T = window.__tfTeam
   await A.click('#btn-more'); await wait(150);
   await A.click('#team-menu-items [data-team="settings"]'); await wait(200);
   await A.screenshot({ path: path.resolve(__dirname, '../../screenshots/team-settings.png') });
-  await A.click('#team-settings-modal input[data-k="perms.devReorderPrio"]');
   await A.click('#team-settings-modal input[data-lock="hideDoneParents"]');
   await A.click('#team-settings-modal input[data-k="prefs.hideDoneParents"]');
-  ok(await until(() => B.evaluate(() => window.__tfTeam.teamData.settings.perms.devReorderPrio === false)), 'developer receives the permission change');
+  ok(await until(() => B.evaluate(() => window.__tfTeam.teamData.settings.perms.devReorderPrio === false)), 'only the owner sets priorities, from the start');
   ok(/permission-denied/.test(await direct(B, "await f.updateDoc(f.doc(T.teamRef, 'tasks', 'p1'), { prioRank: 1 });")), 'rules: priority change refused when turned off');
   ok(await direct(B, "await f.updateDoc(f.doc(T.teamRef, 'tasks', 'p1'), { notes: 'from dev' });") === 'allowed', 'rules: other edits still allowed');
   await local(B, "st.tasks.find(t => t.id === 'p1').prioRank = 3;");

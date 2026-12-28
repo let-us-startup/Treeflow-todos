@@ -34,8 +34,8 @@ const PERMS = [
   { key: "devSeeTeam", label: "Members can see the Team tab", sub: "When off, only you see Team and Workload", def: true },
   { key: "devDeleteOwn", label: "Members can delete tasks they created", def: true },
   { key: "devDeleteAny", label: "Members can delete anyone's tasks", def: false },
-  { key: "devReorderPrio", label: "Members can change priorities", sub: "Star and reordering the Priority lane", def: true },
-  { key: "devDoNow", label: "Members can use Do it now", sub: "When off, only you see it", def: false },
+  { key: "devReorderPrio", label: "Members can change priorities", sub: "When off, everyone follows your order and only you can star, add and reorder", def: false },
+  { key: "devDoNow", label: "Members can use Do it now", sub: "Needs “Members can change priorities” too. When off, only you see it", def: false },
   { key: "devSeeOverall", label: "Members can see Overall hours", sub: "In Workload and when picking a person. When off, only you see it", def: false },
   { key: "devAssign", label: "Members can assign tasks to anyone", sub: "When off, members can only take unassigned tasks or hand back their own", def: false },
   { key: "devSaveViews", label: "Members can save their own views", def: true },
@@ -44,7 +44,8 @@ const PERMS = [
 const DEFAULT_SETTINGS = {
   prefs: Object.fromEntries(PREFS.map(p => [p.key, p.def])),
   locks: Object.fromEntries(PREFS.map(p => [p.key, false])),
-  perms: Object.fromEntries(PERMS.map(p => [p.key, p.def]))
+  perms: Object.fromEntries(PERMS.map(p => [p.key, p.def])),
+  prioStrict: true // teams from before the owner's order became the only one: see strictPrio
 };
 const DEFAULT_CAPACITY = 30;
 
@@ -221,6 +222,7 @@ class Team {
       },
       // (the Team tab is on until it's switched off, also in teams from before the switch)
       perm: (key) => (key === "devSeeTeam" ? (this.settings().perms || {}).devSeeTeam !== false : this.perm(key)),
+      startSort: () => (this.settings().start || {}).prioSort || "manual",
       allowMembers: (key) => this.fb.updateDoc(this.teamRef, { ["settings.perms." + key]: true }).then(() => true, e => { this.writeError(e); return false; }),
       canSaveViews: () => this.isOwner() || this.perm("devSaveViews"),
       canEditTags: () => this.isOwner() || this.perm("devEditTags"),
@@ -557,7 +559,15 @@ class Team {
     }, { soon: true });
   }
 
+  // Once, for a team from before: only the owner sets priorities. It can be turned on again in Team settings.
+  strictPrio() {
+    const s = this.teamData && this.teamData.settings;
+    if (!s || s.prioStrict || !this.isOwner() || this.strictSent) return;
+    this.strictSent = true;
+    this.fb.updateDoc(this.teamRef, { "settings.prioStrict": true, "settings.perms.devReorderPrio": false }).catch(e => { this.strictSent = false; console.warn("Priority setting not saved:", e.code || e); });
+  }
   applyTeamDoc() {
+    this.strictPrio();
     const d = this.teamData, st = APP.getState(), s = this.settings();
     const tagsJson = canon(d.tagGroups || []);
     const changes = [];
@@ -615,6 +625,10 @@ class Team {
     if (tagsBtn) { tagsBtn.hidden = !owner && !this.perm("devEditTags"); }
     // Owner-only menu items
     ["btn-open-samples", "btn-open-delete-all"].forEach(id => { const el = $(id); if (el) el.hidden = !owner; });
+    [["btn-open-samples", "Sample tasks"], ["btn-open-delete-all", "Delete all tasks"], ["btn-inspect", "Inspector"]].forEach(([id, name]) => {
+      const el = $(id), tag = el && el.querySelector(".only-me");
+      if (el && owner && !tag) el.insertAdjacentHTML("beforeend", APP.ownTag(name)); else if (tag && !owner) tag.remove();
+    });
   }
 
   applyViews() {
@@ -653,7 +667,7 @@ class Team {
     const groups = {};
     Object.entries(st.collapsedGroupKeys || {}).slice(-400).forEach(([k, v]) => { groups[k] = !!v; });
     const viewOrder = (Array.isArray(st.viewOrder) ? st.viewOrder : []).filter(x => typeof x === "string").slice(0, 200);
-    return { collapsedTaskIds: tasks, collapsedGroupKeys: groups, viewOrder, estimatePicks: Array.isArray(st.estimatePicks) ? st.estimatePicks.slice(0, 24) : null, ...(st.look ? { look: { v: st.look.v, at: st.look.at } } : {}), ...(st.myHides ? { myHides: plain(st.myHides) } : {}) };
+    return { collapsedTaskIds: tasks, collapsedGroupKeys: groups, viewOrder, estimatePicks: Array.isArray(st.estimatePicks) ? st.estimatePicks.slice(0, 24) : null, ...(st.look ? { look: { v: st.look.v, at: st.look.at } } : {}), ...(st.subsSeen ? { subsSeen: Object.fromEntries(Object.entries(st.subsSeen).filter(([k]) => ids.has(k)).slice(-600)) } : {}), ...(st.myHides ? { myHides: plain(st.myHides) } : {}) };
   }
   applyFolds(snap) {
     if (snap.metadata.hasPendingWrites) return;
@@ -672,10 +686,14 @@ class Team {
     const look = d.look && !(st.look && st.look.at > d.look.at) ? d.look : st.look;
     if (d.look) remote.look = d.look;
     if (d.myHides) remote.myHides = d.myHides; // what this person hides in the groups of the team's views
+    if (d.subsSeen) remote.subsSeen = d.subsSeen;
     const rc = canon(remote);
     this.syncedFolds = rc;
     if (canon(this.foldsOf(st)) === rc) return;
-    APP.applyRemote(x => { if (remote.myHides && canon(remote.myHides) !== canon(x.myHides || null)) APP.takeMyHides(x, plain(remote.myHides)); x.collapsedTaskIds = { ...remote.collapsedTaskIds }; x.collapsedGroupKeys = { ...remote.collapsedGroupKeys }; x.viewOrder = [...remote.viewOrder]; if (look && canon(look) !== canon(x.look || null)) { const was = APP.lookNow(); x.look = plain(look); if (APP.lookNow() !== was) APP.lookChanged(); } if (Array.isArray(remote.estimatePicks)) x.estimatePicks = [...remote.estimatePicks]; else delete x.estimatePicks; }, { soon: true });
+    // Subtasks seen on any device are seen
+    const seen = { ...(st.subsSeen || {}) };
+    Object.entries(d.subsSeen || {}).forEach(([k, v]) => { if (!(seen[k] >= v)) seen[k] = v; });
+    APP.applyRemote(x => { if (Object.keys(seen).length) x.subsSeen = seen; if (remote.myHides && canon(remote.myHides) !== canon(x.myHides || null)) APP.takeMyHides(x, plain(remote.myHides)); x.collapsedTaskIds = { ...remote.collapsedTaskIds }; x.collapsedGroupKeys = { ...remote.collapsedGroupKeys }; x.viewOrder = [...remote.viewOrder]; if (look && canon(look) !== canon(x.look || null)) { const was = APP.lookNow(); x.look = plain(look); if (APP.lookNow() !== was) APP.lookChanged(); } if (Array.isArray(remote.estimatePicks)) x.estimatePicks = [...remote.estimatePicks]; else delete x.estimatePicks; }, { soon: true });
   }
   queueFolds(now) {
     clearTimeout(this.foldTimer);
@@ -1403,7 +1421,7 @@ class Team {
     const start = s.start || {}, ch = APP.startChoices();
     const pick = (key, label, items, cur) => `<label class="tset-row"><span class="tset-label">${label}</span><select class="select tset-select" data-start="${key}">${items.map(o => `<option value="${esc(o.id)}" ${o.id === cur ? "selected" : ""}>${esc(o.name)}</option>`).join("")}</select></label>`;
     const has = (list, id, other) => (list.some(o => o.id === id) ? id : other);
-    body.innerHTML = `<button type="button" class="tset-row cost-line"><span class="tset-label">💰 Running cost</span><b></b><span aria-hidden="true">›</span></button>
+    body.innerHTML = `<button type="button" class="tset-row cost-line"><span class="tset-label">💰 Running cost${APP.ownTag("Running cost")}</span><b></b><span aria-hidden="true">›</span></button>
       <div class="tset-section">When someone opens TreeFlow</div>`
       + pick("view", "Sub view", ch.views, has(ch.views, start.view, ch.fallbackView))
       + pick("prioFilter", "Priority shows", [{ id: "", name: "All" }, ...ch.filters], has(ch.filters, start.prioFilter, ""))

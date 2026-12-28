@@ -11,13 +11,13 @@ const MP4 = path.resolve(__dirname, '../fixtures/clip.mp4');
   const txt = async (sel) => (await A.locator(sel).count()) ? (await A.locator(sel).first().innerText()).replace(/\s+/g, ' ').trim() : '', BOX = '#cost-modal.open .tm-body';
   const settings = async () => { await A.click('#btn-more'); await A.click('#more-menu [data-team="settings"]'); }, shut = (id) => A.click(`#${id} [aria-label="Close"]`);
   // nothing yet
-  await settings(); ok(await until(async () => await txt('.cost-line') === '💰 Running cost ₹0 this month ›'), await txt('.cost-line'));
+  await settings(); ok(await until(async () => await txt('.cost-line') === '💰 Running cost🔒 ₹0 this month ›'), await txt('.cost-line'));
   await A.click('.cost-line'); ok(/· ₹0 .*AI steps ₹0 No recordings Counted from 27 Dec .*Storage ₹0 0 MB of 10 GB free/.test(await txt(BOX)), await txt(BOX)); await shut('cost-modal'); ok(await A.isVisible('#team-settings-modal'), 'back in the settings'); await shut('team-settings-modal');
   // one recording, through the real server code: what Google says it used is counted, and stays when the recording is deleted
   await A.evaluate(() => document.querySelector('.fab-add').click()); await wait(350); await A.fill('#task-title-input', 'Timer'); const c = A.waitForEvent('filechooser'); await A.tap('#sheet-attach-chip'); await wait(200); await A.locator('#pick-backdrop.open .pick-item').filter({ hasText: 'Screen recording' }).tap(); await (await c).setFiles(MP4);
   ok(await until(async () => /steps found/.test(await txt('#sheet-files .video-card')), 9000), 'steps written'); await A.tap('#sheet-files .video-x'); await until(() => ![...store.keys()].some(k => k.endsWith('.json'))); await A.evaluate(() => document.getElementById('task-sheet-backdrop').click()); await wait(300);
   const notes = [...store].filter(([k]) => /^main\/cost-\d{4}-\d\d-/.test(k)); ok(notes.length === 1 && notes[0][1].customMetadata.in === '4000' && notes[0][1].customMetadata.audio === '3500' && notes[0][1].customMetadata.out === '400' && notes[0][1].buf.length === 0, 'counted once: ' + JSON.stringify(notes.map(n => n[1].customMetadata)));
-  await settings(); ok(await until(async () => await txt('.cost-line') === '💰 Running cost About ₹0.21 this month ›'), await txt('.cost-line')); await shut('team-settings-modal');
+  await settings(); ok(await until(async () => await txt('.cost-line') === '💰 Running cost🔒 About ₹0.21 this month ›'), await txt('.cost-line')); await shut('team-settings-modal');
   ok(Math.abs(w.dollars('gemini-2.5-flash-lite', 1e6, 5e5, 1e6) - 0.6) < 1e-9 && w.dollars('something-new', 1e6, 0, 0) === 0.3, 'prices of other models');
   // a lot, and earlier months (as if it had been running since October)
   const now = new Date(), put = (k, size, at, meta) => store.set('main/' + k, { buf: Buffer.alloc(0), size, at, customMetadata: meta }), m = now.toISOString().slice(0, 7);

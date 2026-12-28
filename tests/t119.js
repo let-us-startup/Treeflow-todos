@@ -29,7 +29,8 @@ const { chromium, devices } = require('playwright');
   ok(await p.isVisible('#pick-backdrop .pick-link:text("Edit statuses")'), 'picker has Edit statuses →');
   await p.tap('#pick-backdrop .pick-item:has-text("In review")'); await p.waitForTimeout(150);
   ok((await p.textContent('#sheet-status-chip')).includes('In review'), 'chip shows the pick');
-  await p.tap('#btn-save-task'); await p.waitForTimeout(300);
+  await p.tap('#btn-save-task'); await p.waitForTimeout(300); ok(await p.isVisible('#subs-backdrop.open') && !(await task('a')).status, 'its subtask is asked about first'); await p.tap('#subs-backdrop [aria-label="Close"]');
+  await p.evaluate(() => { const t = window.TreeFlowApp.getState().tasks.find(t => t.id === 'a'); t.status = 'review'; t.statusDoneAt = { _: Date.now() }; window.TreeFlowApp.render(); }); await p.waitForTimeout(200); // one from before
   ok((await task('a')).status === 'review', 'saved on the task');
   ok((await p.textContent(`${row('Write spec')} .status-chip >> nth=0`)).includes('In review'), 'card shows ● In review');
   ok(!(await task('a1')).status, 'subtask keeps its own status (Open)');
