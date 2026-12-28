@@ -1,0 +1,37 @@
+// After a place is picked, the list stays and searches only inside it.
+const { chromium, devices } = require('playwright');
+const path = require('path');
+(async () => {
+  const b = await chromium.launch(); const errs = []; let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
+  const start = async (opts) => { const p = await (await b.newContext({ ...devices['iPhone 13'], colorScheme: 'dark', ...opts })).newPage(); p.setDefaultTimeout(6000); p.on('pageerror', e => errs.push(e.message)); await p.goto('file://' + path.resolve(__dirname, '../public/index.html'));
+    await p.evaluate(() => { const s = window.TreeFlowApp.getState(); s.promptTimeTag = false; let n = 0; const T = (id, title, parentId) => ({ id, title, parentId, completed: false, tagIds: [], createdAt: ++n, updatedAt: 1, order: n });
+      s.tasks = [T('app', 'App dev planning', null), T('fin', 'Finalize texts inside app', 'app'), T('men', 'Mentor support feature', 'fin'), T('mk', 'Marketing', null), T('web', 'Website', 'mk'), T('men2', 'Mentor support page', 'web'),
+        T('pa', 'Payment one', 'app'), T('pb', 'Payment two', 'app'), T('ga', 'Garden', null), T('gb', 'Garden tools', null), T('chat', 'Chat page', 'app'), T('ch1', 'Chat page send button', 'chat'),
+        T('no1', 'Notebook red', 'app'), T('no2', 'Notebook blue', 'mk'), T('no3', 'Notebook green', 'web'), T('no4', 'Notebook gray', 'fin'), T('solo', 'Zebra', 'web')]; localStorage.setItem('treeflow_state_v1', JSON.stringify(s)); });
+    await p.reload(); await p.waitForTimeout(300); await p.click('#fab-add-task'); await p.waitForTimeout(300); return p; };
+  const type = async (p, t) => { await p.fill('#task-title-input', t); await p.waitForTimeout(260); }, loc = (p) => p.innerText('#loc-trigger-text'), shot = (p, n) => p.screenshot({ path: path.resolve(__dirname, '../screenshots/' + n + '.png') });
+  // Each card: its lines, > per level; folded ones in brackets with their path
+  const cards = (p) => p.$$eval('#loc-tree .loc-card', c => c.map(x => x.querySelector('.loc-fold') ? '[' + x.querySelector('.loc-fold-path').textContent + ' ' + x.querySelector('.loc-best-name').textContent + ']' : [...x.children].map(r => '>'.repeat(+r.style.getPropertyValue('--lv')) + r.querySelector('.loc-up-name, .loc-best-name').textContent).join(',')).join(' | '));
+  const again = async (p) => { await p.evaluate(() => { document.getElementById('task-title-input').value = ''; }); await p.keyboard.press('Escape'); await p.waitForTimeout(250); await p.click('#fab-add-task'); await p.waitForTimeout(300); };
+  const at = (p) => p.textContent('.loc-up.now .loc-up-name'), head = (p) => p.textContent('#loc-ups-head'), name = (p) => p.inputValue('#task-title-input'), hits = (p) => p.$$eval('#loc-tree .loc-best .loc-best-name', e => e.map(x => x.textContent).join()), tap = async (p, s) => { await p.click(s); await p.waitForTimeout(260); };
+  let p = await start(); await type(p, 'Mentor support bug');
+  await tap(p, '#loc-tree .loc-up-name[data-id="app"]');
+  ok(await loc(p) === 'App dev planning' && await at(p) === 'App dev planning ✓' && await head(p) === 'Inside App dev planning', 'picked: stays, ticked'); ok(await hits(p) === '→ Mentor support feature' && await p.textContent('.loc-fold-path') === 'Finalize texts inside app', 'only what is inside, with the way to it: ' + await hits(p)); await shot(p, 't182-inside');
+  await tap(p, '#loc-best'); ok(await loc(p) === 'Mentor support feature' && await name(p) === 'Bug' && await at(p) === 'Mentor support feature ✓' && await p.isVisible('.loc-none'), 'deeper: its words leave the name, nothing further inside'); await shot(p, 't182-deeper');
+  await type(p, 'Bug on start'); await tap(p, '#loc-tree .loc-up-name[data-id="fin"]'); ok(await loc(p) === 'Finalize texts inside app' && await name(p) === 'Mentor support bug on start', 'back up: the words come back: ' + await name(p)); ok(await hits(p) === '→ Mentor support feature', 'and it searches there');
+  await tap(p, '#loc-best'); await tap(p, '#loc-all'); ok(await head(p) === 'Put it in' && await loc(p) === 'Mentor support feature' && await p.isVisible('#loc-tree .loc-best[data-id="men2"]') && !(await p.isVisible('#loc-all')), 'Everywhere: the other place too, the pick stays'); await shot(p, 't182-everywhere');
+  await tap(p, '#loc-tree .loc-best[data-id="men2"]'); ok(await loc(p) === 'Mentor support page' && await name(p) === 'Bug on start' && await head(p) === 'Inside Mentor support page', 'and it can be picked: ' + await name(p));
+  await tap(p, '#name-trim-undo'); ok(await name(p) === 'Mentor support bug on start' && await loc(p) === 'Mentor support page', 'Undo still gives the words back');
+  await tap(p, '#loc-no'); ok(!(await p.isVisible('#loc-suggest')), '✕ hides it'); await type(p, 'Mentor support'); ok(!(await p.isVisible('#loc-suggest')), 'for this task');
+  // Two picks deep: each gives back its own words
+  p = await start(); await type(p, 'Chat page crash button'); await tap(p, '#loc-tree .loc-best[data-id="chat"]'); const n1 = await name(p); if (await p.isVisible('#loc-best')) await tap(p, '#loc-best'); ok(await loc(p) === 'Chat page send button' && await name(p) === 'Crash', n1 + ' → ' + await name(p));
+  await tap(p, '#loc-tree .loc-up-name[data-id="chat"]'); ok(await name(p) === n1, 'one up: ' + await name(p)); await tap(p, '#loc-tree .loc-up-name[data-id="app"]'); ok(await name(p) === 'Chat page crash button', 'two up: the whole name');
+  // More, only inside
+  p = await start(); await type(p, 'Notebook page'); await tap(p, '#loc-trigger'); await p.fill('#loc-dd-search', 'app dev'); await p.waitForTimeout(100); await tap(p, '#loc-dd-list .loc-opt:has(mark) .loc-opt-name'); ok(await head(p) === 'Inside App dev planning' && (await p.$$('#loc-tree .loc-best')).length === 2 && !(await p.isVisible('#loc-more')), 'picked in the In box: the same: ' + await hits(p));
+  await p.evaluate(() => { const s = window.TreeFlowApp.getState(); s.tasks.push({ ...s.tasks[0], id: 'no5', title: 'Notebook pink', parentId: 'app' }); }); await type(p, 'Notebook pages'); ok(await p.innerText('#loc-more') === '+1 more', 'one more'); await tap(p, '#loc-more');
+  ok(await p.$$eval('#loc-dd-list .loc-opt:has(mark)', e => e.map(x => x.textContent).filter(x => /Notebook/.test(x)).length) === 3 && !/green|blue/.test(await p.innerText('#loc-dd-list')), 'and only from inside');
+  await p.fill('#loc-dd-search', 'Notebook'); await p.waitForTimeout(100); ok(/green/.test(await p.innerText('#loc-dd-list')), 'typing there searches everything');
+  for (const [n, o] of [['320', { viewport: { width: 320, height: 568 } }], ['desk', { viewport: { width: 1440, height: 900 }, isMobile: false }], ['light', { colorScheme: 'light' }]]) { p = await start(o); await type(p, 'Mentor support bug'); await tap(p, '#loc-tree .loc-up-name[data-id="fin"]'); await shot(p, 't182-' + n);
+    ok(await p.evaluate(() => { const f = document.getElementById('task-form'), a = document.getElementById('loc-all').getBoundingClientRect(), h = document.getElementById('loc-ups-head').getBoundingClientRect(), x = document.getElementById('loc-no').getBoundingClientRect(); return f.scrollWidth <= f.clientWidth && h.right <= a.left && a.right <= x.left + 1; }), n + ': fits'); }
+  ok(!errs.length, 'no errors ' + errs.join(' | ')); await b.close(); process.exit(fails ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

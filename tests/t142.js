@@ -18,20 +18,20 @@ const path = require('path');
   const pick = async (sel, q) => { await p.tap('#loc-trigger'); await p.waitForTimeout(120); if (q) { await p.fill('#loc-dd-search', q); await p.waitForTimeout(100); } await p.tap(sel); await p.waitForTimeout(250); };
   await open(); await type('Local notification sound'); ok(await p.isVisible('#loc-best'), 'not chosen yet: suggests');
   await p.tap('#loc-best'); await p.waitForTimeout(250);
-  await type('Chat page sound not playing'); ok(await quiet() && await loc() === 'Local notification', 'suggestion tapped: quiet for any new name, place kept');
+  await type('Chat page sound not playing'); ok(!(await p.isVisible('#loc-best')) && await p.isVisible('.loc-none') && await loc() === 'Local notification', 'suggestion tapped: nothing from other places for a new name, place kept');
   await p.screenshot({ path: path.resolve(__dirname, '../screenshots/loc-quiet.png') });
-  await p.tap('#btn-clear-title'); await type('Tasks page scroll'); ok(await quiet() && await loc() === 'Local notification', 'name cleared: still quiet, place kept');
+  await p.tap('#btn-clear-title'); await type('Tasks page scroll'); ok(!(await p.isVisible('#loc-best')) && await loc() === 'Local notification', 'name cleared: still nothing from elsewhere, place kept');
   await pick('#loc-dd-list .loc-opt:has(mark) .loc-opt-name', 'Tasks'); ok(await loc() === 'Tasks page', 'the button still searches');
   await p.tap('#btn-save-task'); await p.waitForTimeout(300); if (await p.isVisible('.tbx-close')) { await p.tap('.tbx-close'); await p.waitForTimeout(150); }
   ok(await p.evaluate(() => window.TreeFlowApp.getState().tasks.some(t => t.title === 'Scroll' && t.parentId === 't')), 'created in the chosen place');
   await open(); await type('Chat page bug'); ok(await p.isVisible('#loc-best'), 'next task: suggests again');
   await pick('#loc-dd-list .loc-opt .loc-opt-name:text-is("Top level")'); ok(await loc() === 'Top level', 'Top level picked');
-  await type('Chat page mute'); ok(await quiet(), 'Top level counts as chosen too');
+  await type('Chat page mute'); ok(await p.isVisible('#loc-best') && await loc() === 'Top level', 'Top level: searches everywhere, the place stays');
   // The draft remembers the choice
   await p.evaluate(() => document.getElementById('task-sheet-backdrop').click()); await p.waitForTimeout(300);
   await p.reload(); await p.waitForTimeout(300); await open();
-  ok(await p.inputValue('#task-title-input') === 'Chat page mute' && await quiet(), 'draft reopened: still quiet');
-  await type('Local notification off'); ok(await quiet(), 'and stays quiet while typing');
+  ok(await p.inputValue('#task-title-input') === 'Chat page mute' && await loc() === 'Top level', 'draft reopened: same place');
+  await type('Local notification off'); ok(await loc() === 'Top level', 'and it stays while typing');
   await p.tap('#btn-draft-discard'); await p.waitForTimeout(200); await type('Chat page mute'); ok(await p.isVisible('#loc-best'), 'draft thrown away: suggests again');
   ok(!errs.length, 'no errors ' + errs.join(' | '));
   await b.close(); process.exit(fails ? 1 : 0);

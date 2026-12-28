@@ -31,7 +31,7 @@ const path = require('path');
   ok(await loc() === 'Shorebird upgrade' && await p.inputValue('#task-title-input') === 'Slow', 'one tap sets the place, its words leave the name');
   ok(await p.evaluate(() => document.activeElement.id) === 'task-title-input', 'still typing in the name');
   await type('the log in page is slow');
-  ok(!(await p.isVisible('#loc-suggest')), 'place chosen: a different name brings no new suggestion');
+  ok(/^Shorebird upgrade/.test(await p.textContent('.loc-up.now .loc-up-name')) && await loc() === 'Shorebird upgrade', 'place chosen: it stays, with a tick, whatever the name');
   await p.tap('#btn-draft-discard').catch(() => {});
   await p.keyboard.press('Escape'); await p.waitForTimeout(200);
   await p.evaluate(() => localStorage.removeItem('treeflow_draft_create')); await p.reload(); await p.waitForTimeout(300);
@@ -70,7 +70,7 @@ const path = require('path');
     ok(await vis('#loc-best') === '→Login page' || await loc() === 'Login page', n + ' task in a row: ' + await sug() + ' in ' + await loc());
     await p.tap('#loc-trigger'); await p.waitForTimeout(100); await p.fill('#loc-dd-search', 'planning'); await p.waitForTimeout(80);
     await p.tap('#loc-dd-list .loc-opt:has-text("App dev") .loc-opt-name'); await p.waitForTimeout(260);
-    ok(await vis('#loc-best') === '-', 'just picked by hand: not second-guessed');
+    ok(await loc() === 'App dev planning' && (await vis('#loc-best') === '-' || await p.isVisible('.loc-up.now')), 'picked by hand: it stays, only places inside it are offered');
     await p.tap('#btn-save-task'); await p.waitForTimeout(300); if (await p.isVisible('.tbx-close')) { await p.tap('.tbx-close'); await p.waitForTimeout(150); }
   }
   await p.tap('#fab-add-task'); await p.waitForTimeout(250); await p.tap('#loc-trigger'); await p.waitForTimeout(100); await p.fill('#loc-dd-search', 'planning'); await p.waitForTimeout(80);
