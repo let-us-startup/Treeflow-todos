@@ -35,7 +35,7 @@ const path = require('path');
   ok(await box() && s.f === 'n' && s.v === 'view-tree', "box with the parent's page, not the new task's: " + s.f);
   ok(await p.textContent('#focused-root-container').then(t => t.includes('Local notification')), 'the existing task page is what shows');
   ok(await seen('Sound not playing in chat') === 'ok', 'scrolled to the new task, lit up: ' + await seen('Sound not playing in chat'));
-  ok((await p.textContent('#tbx-title')).trim() === '✓ Task created' && !(await p.isVisible('.toast.show')), 'title says so, no second message');
+  ok((await p.textContent('#tbx-title')).trim() === '✓ Added to Local notification' && !(await p.isVisible('.toast.show')), 'title says so, no second message');
   const g = await p.evaluate(() => { const f = document.querySelector('.tbx-frame').getBoundingClientRect(), r = document.querySelector('#task-output .task-row').getBoundingClientRect(); return f.left >= 8 && f.right <= innerWidth - 8 && r.left >= f.left && r.right <= f.right && document.documentElement.scrollWidth <= innerWidth; });
   ok(g, 'the page fits inside the box');
   ok(!(await p.isVisible('.top-chrome')) && await p.isVisible('#fab-add-task') && await p.isVisible('.inspect-fab'), 'no app bar inside; Add Task and the inspector stay');

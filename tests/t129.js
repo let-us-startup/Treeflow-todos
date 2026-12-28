@@ -24,8 +24,8 @@ const { chromium, devices } = require('playwright');
   await p.tap('#btn-search-toggle'); await p.waitForTimeout(150);
   ok(!(await visible('#btn-search-parents')), 'nothing typed: no "Show parents"');
   await search('zebra');
-  ok(await shown() === 'f,m,t', 'Plan: only the matches (name, notes, tag), no parents or subtasks: ' + await shown());
-  ok(/1 completed task hidden · Show/.test(await p.textContent('#hidden-done-note')), 'a hidden completed match is offered at the end');
+  ok(await shown() === 'd,f,m,t', 'Plan: only the matches (name, notes, tag), no parents or subtasks: ' + await shown());
+  ok(await p.$$eval('#task-output .task-row', e => e[e.length - 1].dataset.taskId) === 'd', 'a finished match comes last');
   ok(await p.$$eval('#task-output .task-children', e => e.length) === 0, 'flat: nothing nested');
   ok(/Website.*Auth/s.test(await p.textContent('[data-task-id="f"] .row-path')), 'a match shows its path');
   ok(await p.$eval('[data-task-id="f"] .task-title-btn', e => e.textContent + '|' + [...e.querySelectorAll('mark')].map(m => m.textContent)) === 'Fix Zebra bug (v1.0)|Zebra', 'name: matched text highlighted');
@@ -34,32 +34,33 @@ const { chromium, devices } = require('playwright');
   await p.screenshot({ path: require('path').resolve(__dirname, '../screenshots/search-flat.png') });
   // Show parents
   await p.tap('#btn-search-parents'); await p.waitForTimeout(200);
-  ok(await shown() === 'a,f,m,t,w', 'Show parents: Website and Auth too, even though folded: ' + await shown());
+  ok(await shown() === 'a,d,f,m,t,w', 'Show parents: Website and Auth too, even though folded: ' + await shown());
   ok(await p.$$eval('.search-context', e => e.map(x => x.dataset.taskId).sort().join()) === 'a,w', 'only the parents are dimmed');
   await p.screenshot({ path: require('path').resolve(__dirname, '../screenshots/search-parents.png') });
   await p.tap('#search-clear'); await p.waitForTimeout(200);
   ok(await p.$$eval('mark, .search-context', e => e.length) === 0 && await shown() === 'm,t,w', 'cleared: normal list, still folded as before: ' + await shown());
   await p.tap('#btn-search-toggle'); await search('zebra');
-  ok(await shown() === 'f,m,t', 'next search is flat again');
+  ok(await shown() === 'd,f,m,t', 'next search is flat again');
   // Text with special characters is taken literally
   await search('(v1.0)');
   ok(await shown() === 'f' && await p.textContent('[data-task-id="f"] mark') === '(v1.0)', 'special characters are plain text');
   await search('nothing here');
   ok(/No matching tasks/.test(await p.textContent('#task-output')), 'no match: says so');
   // Execute (grouped, with Priority) and Recent
-  await search('zebra');
-  await p.tap('#mode-execute'); await p.waitForTimeout(250);
+  await p.tap('#mode-execute'); await p.waitForTimeout(250); ok(!(await visible('#search-bar')), 'a tab leaves the search');
+  await p.tap('#btn-search-toggle'); await search('zebra');
   for (const c of await p.$$eval('#views-bar .view-chip', e => e.map(x => x.textContent.trim()))) {
     await p.locator('#views-bar .view-chip', { hasText: c }).first().tap(); await p.waitForTimeout(200);
     const r = await p.evaluate(() => ({ ids: [...document.querySelectorAll('#task-output .task-row')].map(e => e.dataset.taskId), groups: document.querySelectorAll('#task-output .group-header, #prio-lane').length }));
     ok(r.groups === 0 && r.ids.includes('f') && new Set(r.ids).size === r.ids.length && r.ids.every(i => 'dfmt'.includes(i)), `Execute "${c}": one flat list, each match once: ${r.ids}`);
   }
-  await p.tap('#mode-recent'); await p.waitForTimeout(250);
+  await p.tap('#mode-recent'); await p.waitForTimeout(250); await p.tap('#btn-search-toggle'); await search('zebra');
   const acts = await p.$$eval('.act-row', e => e.map(x => x.dataset.actTask)); ok(acts.every(i => 'dfmt'.includes(i)), 'Activity: only the matches: ' + acts);
-  // Inside a task: only what's in it
-  await p.tap('#mode-plan'); await p.waitForTimeout(200);
+  // From Activity the search goes along. A parent opens as a normal page, and back is the search again
+  await p.tap('#mode-plan'); await p.waitForTimeout(200); ok(await shown() === 'd,f,m,t', 'Plan searches the same words: ' + await shown());
   await p.tap('[data-task-id="f"] .row-path-btn >> nth=0'); await p.waitForTimeout(300);
-  ok(await shown() === 'f' || /(^|,)f(,|$)/.test(await shown()) && !/[mt]/.test(await shown()), 'inside Website: only its matches: ' + await shown());
+  ok(/a/.test(await shown()) && /o/.test(await shown()) && !(await visible('#search-bar')), 'inside Website: all of it: ' + await shown());
+  await p.tap('#btn-focus-back'); await p.waitForTimeout(300); ok(await shown() === 'd,f,m,t' && await p.inputValue('#search-input') === 'zebra', 'back: the search again');
   ok(!errs.length, 'no page errors ' + errs.join(' | '));
   await b.close();
   process.exit(fails ? 1 : 0);
