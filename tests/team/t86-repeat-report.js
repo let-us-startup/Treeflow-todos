@@ -6,7 +6,7 @@ const rowSel = (title) => `#task-output .task-row:has(.task-title-btn:text-is("$
 const menu = async (p, item) => { await p.click('#btn-more'); await wait(150); await p.click(`#team-menu-items [data-team="${item}"]`); await wait(250); };
 
 // The checkbox opens the status sheet: pick Closed to tick, Open to untick.
-const pickToggle = async (pg) => { await pg.waitForTimeout(150); if (!(await pg.isVisible('#pick-backdrop.open'))) return; if (!/^Status/.test(await pg.textContent('#pick-backdrop .modal-title'))) return; const sel = await pg.$('#pick-backdrop .pick-item.sel .pick-name'); const cur = sel ? (await sel.textContent()).trim() : ''; await pg.tap(`#pick-backdrop .pick-item:has(.pick-name:text-is("${cur === 'Closed' ? 'Open' : 'Closed'}"))`); await pg.waitForTimeout(250); };
+const pickToggle = async (pg) => { await pg.waitForTimeout(150); if (!(await pg.isVisible('#pick-backdrop.open'))) return; if (!/^Status/.test(await pg.textContent('#pick-backdrop .modal-title'))) return; const sel = await pg.$('#pick-backdrop .pick-item.sel .pick-name'); const cur = sel ? (await sel.textContent()).trim() : ''; const today = await pg.$('#pick-done-today'); await pg.tap(`#pick-backdrop .pick-item:has(.pick-name:text-is("${cur === 'Closed' || cur === 'Done for today' ? 'Open' : today ? 'Done for today' : 'Closed'}"))`); await pg.waitForTimeout(250); };
 (async () => {
   const browser = await chromium.launch();
   const { A, B } = await twoPeople(browser);
@@ -22,8 +22,8 @@ const pickToggle = async (pg) => { await pg.waitForTimeout(150); if (!(await pg.
   // done today hides it in Plan (completed tasks are hidden there now): show them, then tick again
   await until(async () => !(await A.locator(rowSel('Standup notes')).count())); // the screen has caught up
   await A.click('#btn-done-toggle'); await wait(300);
-  await A.click(rowSel('Standup notes') + ' .task-checkbox'); await wait(400);
-  await A.tap('#pick-backdrop .pick-item:has(.pick-name:text-is("Closed"))'); await wait(300); // done today: Closed again = next round
+  // The owner did the next round (days are one apart in life; here the same day)
+  await local(A, `const t = st.tasks.find(x => x.id === 'R'); t.doneLog = [...t.doneLog, { at: Date.now(), by: a, spentMs: 0, estMin: 15 }]; t.updatedAt = Date.now();`, await uidOf(A));
   ok(await until(async () => ((await task(B, 'Standup notes')).doneLog || []).length === 2), 'second round (owner) syncs back');
   await menu(A, 'reports');
   const rp = await A.innerText('#reports-backdrop .rp-body');

@@ -1,7 +1,7 @@
 // Repeating tasks: pick weekdays in the sheet; ticking one off moves it to its next day.
 const { chromium, devices } = require('playwright');
 // The checkbox opens the status sheet: pick Closed to tick, Open to untick.
-const pickToggle = async (pg) => { await pg.waitForTimeout(150); if (!(await pg.isVisible('#pick-backdrop.open'))) return; if (!/^Status/.test(await pg.textContent('#pick-backdrop .modal-title'))) return; const sel = await pg.$('#pick-backdrop .pick-item.sel .pick-name'); const cur = sel ? (await sel.textContent()).trim() : ''; await pg.tap(`#pick-backdrop .pick-item:has(.pick-name:text-is("${cur === 'Closed' ? 'Open' : 'Closed'}"))`); await pg.waitForTimeout(250); };
+const pickToggle = async (pg) => { await pg.waitForTimeout(150); if (!(await pg.isVisible('#pick-backdrop.open'))) return; if (!/^Status/.test(await pg.textContent('#pick-backdrop .modal-title'))) return; const sel = await pg.$('#pick-backdrop .pick-item.sel .pick-name'); const cur = sel ? (await sel.textContent()).trim() : ''; const today = await pg.$('#pick-done-today'); await pg.tap(`#pick-backdrop .pick-item:has(.pick-name:text-is("${cur === 'Closed' || cur === 'Done for today' ? 'Open' : today ? 'Done for today' : 'Closed'}"))`); await pg.waitForTimeout(250); };
 // A task with open subtasks asks first: tick them all by hand, then "Mark as done"
 const tickSubs = async (p) => { await p.waitForTimeout(200); if (!(await p.isVisible('#subs-backdrop.open'))) return false; for (let i = 0; i < 20 && await p.isDisabled('#subs-backdrop .subs-done'); i++) { await p.locator('#subs-backdrop [data-sub][aria-checked="false"]').last().tap(); await p.waitForTimeout(120); } await p.tap('#subs-backdrop .subs-done'); await p.waitForTimeout(300); return true; };
 (async () => {
@@ -45,16 +45,19 @@ const tickSubs = async (p) => { await p.waitForTimeout(200); if (!(await p.isVis
   t = await get('Gym');
   ok(!(await get('Stretch')).completed, 'its subtasks open again');
   ok(!t.completed && t.dueDate === '2026-12-18', 'ticked off: still open, next due Fri ' + t.dueDate);
-  ok((await p.textContent('#toast')).includes('next'), 'toast: ' + (await p.textContent('#toast')).trim());
+  ok(/Done for today · back Fri/.test(await p.textContent('#toast')), 'toast: ' + (await p.textContent('#toast')).trim());
   await p.tap('#toast button'); await p.waitForTimeout(200);
   t = await get('Gym');
   ok(t.dueDate === '2026-12-16' && !t.repeatCount && (await get('Stretch')).completed, 'Undo puts it back');
   await p.tap('.task-node:has-text("Gym") \.task-checkbox >> nth=0'); await p.waitForTimeout(300);
   await pickToggle(p);
   await p.tap('.task-node:has-text("Gym") \.task-checkbox >> nth=0'); await p.waitForTimeout(300);
-  await p.tap('#pick-backdrop .pick-item:has(.pick-name:text-is("Closed"))'); await p.waitForTimeout(300); await tickSubs(p);
+  ok(/Comes back Fri/.test(await p.textContent('#pick-done-today')) && await p.$eval('#pick-done-today', e => e.classList.contains('sel')), 'done for today is marked');
+  await p.tap('#pick-done-today'); await p.waitForTimeout(300);
   t = await get('Gym');
-  ok(t.dueDate === '2026-12-21' && t.repeatCount === 2, 'twice: Fri then Mon ' + t.dueDate);
+  ok(t.dueDate === '2026-12-18' && t.repeatCount === 1, 'tapping it again does nothing ' + t.dueDate);
+  // a second round, as if it was done the next time
+  await p.evaluate(() => { const g = window.TreeFlowApp.getState().tasks.find(x => x.title === 'Gym'); g.doneLog.push({ at: g.doneLog[0].at + 1000, spentMs: 0, prevDue: '2026-12-18', prevStart: '' }); g.dueDate = '2026-12-21'; g.repeatCount = 2; window.TreeFlowApp.render(); }); await p.waitForTimeout(200);
   // Done today chip: tap, then confirm -> not done, due goes back
   const chip = '.task-node:has-text("Gym") .repeat-done >> nth=0';
   ok(await p.isVisible(chip), 'row shows ✓ Done today');
@@ -81,8 +84,6 @@ const tickSubs = async (p) => { await p.waitForTimeout(200); if (!(await p.isVis
   await p.evaluate(() => window.TreeFlowApp && document.getElementById('btn-focus-back').click()); await p.waitForTimeout(200);
   await p.tap('.task-node:has-text("Gym") .task-checkbox >> nth=0'); await p.waitForTimeout(300);
   await pickToggle(p); await tickSubs(p);
-  await p.tap('.task-node:has-text("Gym") .task-checkbox >> nth=0'); await p.waitForTimeout(300);
-  await p.tap('#pick-backdrop .pick-item:has(.pick-name:text-is("Closed"))'); await p.waitForTimeout(300); await tickSubs(p);
   // Edit: Weekends preset, then stop repeating
   const edit = async () => { await p.tap('.task-node:has-text("Gym") [title="Edit task"]'); await p.waitForTimeout(300); };
   await edit();
