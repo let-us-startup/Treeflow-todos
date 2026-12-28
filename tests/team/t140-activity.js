@@ -38,8 +38,8 @@ const { ok, wait, until, local, direct, uidOf, shot, twoPeople, done } = require
   ok(await has(A, /^Scroll bug \/ Fixed on old phones <b>too<\/b> \/ Dev/), 'comment shows in Activity');
   await shot(A, 'activity-team');
   await A.tap('[data-act-type="comment"]'); await wait(150);
-  ok((await list(A)).length === 1, 'Comments only');
-  await A.tap('.act-row'); await until(() => A.isVisible('#comments-page .st-comment'));
+  ok(await A.locator('.cm-row').count() === 1 && !(await list(A)).length, 'Comments only');
+  await A.tap('.cm-row'); await until(() => A.isVisible('#comments-page .st-comment'));
   await A.fill('#comments-page textarea', 'Great, thanks'); await A.press('#comments-page textarea', 'Enter');
   await until(async () => (await A.$$('#comments-page .st-comment')).length === 2);
   const chat = await A.$$eval('#comments-page .st-list > *', e => e.map(x => (x.classList.contains('mine') ? 'mine: ' : '') + x.innerText.replace(/\s*\n\s*/g, ' / ')));

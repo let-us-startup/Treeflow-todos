@@ -240,6 +240,9 @@ class Team {
       recentStop: () => { if (this.recent) { this.recent.unsub(); this.recent = null; } },
       saveLook: (look) => this.fb.updateDoc(this.teamRef, { "settings.look": look }).catch(e => this.writeError(e)),
       unread: (t) => this.unread(t),
+      lastWords: (t) => this.lastWords(t),
+      markAllRead: (ids) => this.markAllRead(ids),
+      ago: (ms) => this.ago(ms),
       openComments: (id) => { if (this.remoteTasks.has(id)) this.openCommentsPage(id); },
       members: () => (this.teamData && this.teamData.members) || {},
       user: () => this.user
@@ -876,6 +879,31 @@ class Team {
     if (!l || !this.seen || !(t.commentCount > 0) || l.by === me || (this.seen.get(t.id) || 0) >= l.at) return false;
     return t.createdBy === me || APP.effectivePeople(t).includes(me);
   }
+  // The latest comment on a task: { text, by, byName, at }. null: being read, the screen is drawn again when it's here
+  lastWords(t) {
+    const key = t.id + "/" + (t.lastComment ? t.lastComment.id : "n" + t.commentCount), all = this.words = this.words || new Map();
+    if (all.has(key)) return all.get(key);
+    all.set(key, null);
+    const { getDocs, collection, query, orderBy, limitToLast } = this.fb;
+    const redraw = () => { clearTimeout(this.wordsTimer); this.wordsTimer = setTimeout(() => { if (APP.activityShown()) APP.render(); }, 30); };
+    getDocs(query(collection(this.teamRef, "tasks", t.id, "comments"), orderBy("at", "asc"), limitToLast(1))).then(s => {
+      if (s.docs.length) { all.set(key, s.docs[0].data()); redraw(); }
+    }).catch(err => { console.warn("Comments:", err.code || err); setTimeout(() => { all.delete(key); redraw(); }, 15000); });
+    return null;
+  }
+  // Gives back what undoes it
+  markAllRead(ids) {
+    const save = (seen) => {
+      Object.entries(seen).forEach(([id, at]) => this.seen.set(id, at));
+      this.fb.setDoc(this.fb.doc(this.db, "users", this.user.uid, "prefs", "seen"), { seen }, { merge: true }).catch(err => console.warn("Read comments not saved:", err.code || err));
+      this.renderCard();
+      APP.render();
+    };
+    const was = {}, now = {};
+    ids.forEach(id => { const l = (this.remoteTasks.get(id) || {}).lastComment; if (l) { was[id] = this.seen.get(id) || 0; now[id] = l.at; } });
+    save(now);
+    return () => save(was);
+  }
   markRead(feed) {
     if (document.visibilityState !== "visible" || !feed.comments.length || !this.seen) return;
     const id = feed.taskId, at = Math.max(...feed.comments.map(c => c.at));
@@ -900,7 +928,7 @@ class Team {
     const n = Math.max(f.comments.length, (this.remoteTasks.get(f.taskId) || {}).commentCount || 0);
     const t = this.remoteTasks.get(f.taskId), news = this.unread(t), fresh = (c) => news && c.by !== this.user.uid && c.at > (this.seen.get(f.taskId) || 0) && c.at >= t.lastComment.at;
     el.innerHTML = `<span class="cc-head"><span>💬 ${f.comments.length ? `${n} comment${n === 1 ? "" : "s"}` : "Add a comment"}</span><i aria-hidden="true">›</i></span>`
-      + f.comments.map(c => `<span class="cc-row${fresh(c) ? " unread-shake" : ""}">${this.avatarOf(c)}<span class="cc-text"><b>${esc(this.nameOf(c.by, c.byName).split(" ")[0])}</b> ${esc(c.text)}</span><span class="cc-when">${esc(this.ago(c.at))}</span></span>`).join("");
+      + f.comments.map(c => `<span class="cc-row${fresh(c) ? " unread" : ""}">${this.avatarOf(c)}<span class="cc-text"><b>${esc(this.nameOf(c.by, c.byName).split(" ")[0])}</b> ${esc(c.text)}</span><span class="cc-when">${esc(this.ago(c.at))}</span></span>`).join("");
     el.hidden = false;
     el.onclick = () => this.openCommentsPage(f.taskId);
   }
