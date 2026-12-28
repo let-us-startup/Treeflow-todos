@@ -169,7 +169,7 @@ class Team {
     this.syncedBuiltins = new Map();  // built-in view id -> canon() of the team's settings for it
     this.teamViews = [];
     this.personalViews = [];
-    this.movedViews = new Set();      // ids of private views just shared; their private copy goes in the same save
+    this.movedViews = new Set();      // ids of views just shared or made private again; the copy they had goes in the same save
     this.viewsLoaded = { team: false, personal: false };
     this.syncedFolds = null;          // canon() of this person's collapsed folders as last saved/received
     this.foldTimer = null;
@@ -219,6 +219,12 @@ class Team {
       viewShared: (v) => {
         this.personalViews = this.personalViews.filter(x => x.id !== v.id);
         this.teamViews = [...this.teamViews.filter(x => x.id !== v.id), { ...plain(v), scope: "team", builtin: false }];
+        this.movedViews.add(v.id);
+      },
+      // And back: only the owner's again
+      viewUnshared: (v) => {
+        this.teamViews = this.teamViews.filter(x => x.id !== v.id);
+        this.personalViews = [...this.personalViews.filter(x => x.id !== v.id), { ...plain(v), scope: "personal", builtin: false }];
         this.movedViews.add(v.id);
       },
       // (the Team tab is on until it's switched off, also in teams from before the switch)
@@ -1227,8 +1233,8 @@ class Team {
       const data = plain(v); delete data.id; delete data.scope;
       const ref = v.scope === "team" ? doc(collection(this.teamRef, "views"), v.id) : doc(this.db, "users", uid, "views", v.id);
       this.syncedViews.set(v.id, canon(v));
-      const moved = v.scope === "team" && this.movedViews.delete(v.id);
-      ops.push(b => { b.set(ref, data); if (moved) b.delete(doc(this.db, "users", uid, "views", v.id)); });
+      const moved = owner && this.movedViews.delete(v.id), was = v.scope === "team" ? doc(this.db, "users", uid, "views", v.id) : doc(collection(this.teamRef, "views"), v.id);
+      ops.push(b => { b.set(ref, data); if (moved) b.delete(was); });
     });
     [...this.syncedViews.keys()].filter(id => !customIds.has(id)).forEach(id => {
       const wasTeam = this.teamViews.some(v => v.id === id);
