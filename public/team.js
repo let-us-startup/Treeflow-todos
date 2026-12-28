@@ -835,7 +835,7 @@ class Team {
 
   // And its files, unless a task still has them
   dropFilesLater(files) {
-    setTimeout(() => { const kept = new Set(APP.getState().tasks.flatMap(t => (t.files || []).map(f => f.id))); files.forEach(f => { if (!kept.has(f.id)) this.videoCall("DELETE", "/" + f.id, null, "/api/file").catch(() => {}); }); }, 60000);
+    setTimeout(() => { const kept = new Set(APP.getState().tasks.flatMap(t => (t.files || []).map(f => f.id))); files.forEach(f => { if (f.type !== "link" && !kept.has(f.id)) this.videoCall("DELETE", "/" + f.id, null, "/api/file").catch(() => {}); }); }, 60000);
   }
 
   // ---------- activity log: teams/{t}/activity ----------

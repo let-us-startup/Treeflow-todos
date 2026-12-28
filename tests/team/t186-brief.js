@@ -19,7 +19,12 @@ const MP4 = path.resolve(__dirname, '../fixtures/clip.mp4');
   const card = () => A.locator('#sheet-files .video-card').innerText().catch(() => '');
   // Ready before Create, with words of my own
   ai.brief = B1; await open('Timer'); await A.fill('#task-desc-input', 'My own note'); await attach();
-  ok(await until(async () => /everything you explained as the description/.test(await card()), 9000), 'says what will happen'); await A.tap('#btn-save-task'); await wait(500);
+  ok(await until(async () => /everything you explained is in the description/.test(await card()), 9000), 'says what will happen');
+  const D = '#task-desc-input', val = () => A.inputValue(D), high = () => A.$eval(D, e => e.clientHeight);
+  ok(/^My own note\n\nGoal\nMake the timer[\s\S]*paused$/.test(await val()), 'in the box before Create, below my own words'); ok(await high() < 90, 'a few lines: ' + await high()); await shot(A, 't186-box'); await A.tap(D); await wait(150); ok(await high() > 120, 'a tap shows more'); await A.evaluate(() => document.activeElement.blur());
+  await A.tap('#sheet-files .video-x'); await wait(250); ok(await val() === 'My own note' && await A.getAttribute(D, 'placeholder') === 'Add description', 'without the recording: only my own words'); await attach(); await until(async () => /Goal/.test(await val()), 9000);
+  await A.evaluate(() => document.getElementById('task-sheet-backdrop').click()); await wait(350); await open(); ok((await val()).split('Goal').length === 2, 'closed and opened: there once');
+  await A.tap('#btn-save-task'); await wait(500);
   let d = await desc(A, 'Timer'); ok(/^My own note\n\nGoal\nMake the timer[\s\S]*paused$/.test(d), 'below my own note: ' + d.slice(0, 40)); ok(await until(async () => await desc(B, 'Timer') === d), 'the team has it');
   await go(A, 'Timer'); const box = '.focused-root-card .brief-box ', h = () => A.$eval(box + '.focused-root-desc', e => e.clientHeight);
   ok(/Written from the recording/.test(await A.innerText(box)) && await A.isVisible(box + '.brief-more') && await h() < 70, 'on the card: three lines'); await shot(A, 't186-card');
@@ -37,6 +42,9 @@ const MP4 = path.resolve(__dirname, '../fixtures/clip.mp4');
   let free; ai.hold = new Promise(r => { free = r; }); await open('Colours'); await attach(); await until(async () => /Listening/.test(await card())); await wait(300); await A.tap('#btn-save-task'); await wait(500); ok(await desc(A, 'Colours') === '', 'not there yet'); free(); ai.hold = null;
   ok(await until(async () => /Make the Start button green/.test(await desc(B, 'Colours')), 15000) && !/Ask first|Make a button/.test(await desc(B, 'Colours')), 'the corrected one, once');
   const look = ai.calls.filter(c => /:generateContent/.test(c.u)).pop(); ok(/Which button\?/.test(JSON.stringify(look.parts)) && look.body.generationConfig.responseSchema.required.includes('brief'), 'the look got the first one to correct');
+  // Changed or removed in the box: it stays that way
+  ai.look = ai.lookBrief = null; ai.brief = B1; ai.answer = [Step('One', '0:01'), Step('Two', '0:02')]; await open('Mine'); await attach(); await until(async () => /Goal/.test(await val()), 9000); await A.fill(D, 'Only this'); await A.tap('#btn-save-task'); await wait(2500); ok(await desc(A, 'Mine') === 'Only this', 'changed: ' + await desc(A, 'Mine'));
+  await open('Gone'); await attach(); await until(async () => /Goal/.test(await val()), 9000); await A.fill(D, ''); await A.tap('#btn-save-task'); await wait(2500); ok(await desc(A, 'Gone') === '', 'removed: stays empty');
   // None from the AI: nothing changes
   ai.brief = ai.look = ai.lookBrief = null; ai.answer = [Step('One', '0:01'), Step('Two', '0:02')]; await open('Plain'); await attach(); await until(async () => /2 steps found/.test(await card()), 9000); await A.tap('#btn-save-task'); await wait(600); ok(await desc(A, 'Plain') === '', 'no brief: no description');
   done(A, B);
