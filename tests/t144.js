@@ -38,7 +38,7 @@ const path = require('path');
   ok((await p.textContent('#tbx-title')).trim() === '✓ Task created' && !(await p.isVisible('.toast.show')), 'title says so, no second message');
   const g = await p.evaluate(() => { const f = document.querySelector('.tbx-frame').getBoundingClientRect(), r = document.querySelector('#task-output .task-row').getBoundingClientRect(); return f.left >= 8 && f.right <= innerWidth - 8 && r.left >= f.left && r.right <= f.right && document.documentElement.scrollWidth <= innerWidth; });
   ok(g, 'the page fits inside the box');
-  ok(!(await p.isVisible('.top-chrome')) && !(await p.isVisible('#fab-add-task')) && await p.isVisible('.inspect-fab'), 'no app bar inside; the inspector stays');
+  ok(!(await p.isVisible('.top-chrome')) && await p.isVisible('#fab-add-task') && await p.isVisible('.inspect-fab'), 'no app bar inside; Add Task and the inspector stay');
   await p.screenshot({ path: path.resolve(__dirname, '../screenshots/task-box.png') });
   // It's the real page: tick a task, go inside one and back
   await p.evaluate(() => window.scrollTo(0, 0)); await p.waitForTimeout(150);
