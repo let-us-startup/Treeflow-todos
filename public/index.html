@@ -2813,7 +2813,7 @@
     .cost-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
     .cost-row small { display: block; margin-top: 3px; font-size: 12px; line-height: 1.45; color: var(--text-secondary); }
     .cost-bill { padding: 12px 0; margin: -12px 0; color: var(--accent); text-decoration: none; white-space: nowrap; font-weight: 600; font-size: 13px; }
-    .cost-own { color: var(--text-secondary); font-size: 13px; }
+    .cost-main > .cost-bill { display: table; margin: 0 0 -12px; padding: 8px 12px 12px 0; }
     .cost-bar { height: 6px; margin-top: 8px; border-radius: 3px; background: var(--bg-surface-3); overflow: hidden; }
     .cost-bar i { display: block; height: 100%; min-width: 3px; border-radius: 3px; background: var(--accent); }
     .tset-select { width: auto; max-width: 58%; flex-shrink: 0; }
@@ -7764,7 +7764,7 @@
         if (nextCompleted) {
           // Its finished subtasks are closed with it; someone else's, and those put aside, stay as they are
           const descIds = getDescendantIds(taskId, state.tasks), l = openSubs(target, null);
-          [...l.others, ...l.aside].forEach(t => descIds.delete(t.id));
+          [...l.others, ...l.aside, ...state.tasks.filter(ownerEnds)].forEach(t => descIds.delete(t.id));
           state.tasks.forEach(t => {
             if (descIds.has(t.id)) {
               t.completed = true;
@@ -7966,6 +7966,7 @@
         if (statusPicked(task, who) === id) return;
         const rep = repeatDaysOf(task).length > 0 && !task.completed;
         // A repeating task: Closed ends it, once its subtasks are done. Done for today doesn't ask: they all come back.
+        if (rep && id === "closed" && ownerEnds(task)) { showToast("Only the owner can end a shared repeating task"); return; }
         if (rep && id === "closed") { if (!subsHold(task, null, () => setStatus(task, id, uid))) endRepeating(task, own ? who : null); return; }
         if (id === "today" && !rep) id = "closed";
         const now = Date.now(), prev = statusOf(task, who), wasDone = isDoneNow(task, own ? who : null);
@@ -8078,17 +8079,19 @@
         if (teamOn() && isShared(task) && (viewUid() !== myUid() || !effectivePeople(task).includes(myUid()))) { openWhoWhere(task); return; }
         openStatusPicker(task, viewUid());
       }
+      // A repeating task that several people share: Closed would end it for all of them, so only the owner can
+      const ownerEnds = (task) => teamOn() && !teamApi().isOwner() && !task.completed && repeatDaysOf(task).length > 0 && isShared(task);
       function openStatusPicker(task, uid, onPick) {
         task = state.tasks.find(t => t.id === task.id) || task;
-        const cur = onPick ? onPick.current : statusPicked(task, uid), rep = repeatDaysOf(task).length > 0 && !task.completed;
+        const cur = onPick ? onPick.current : statusPicked(task, uid), rep = repeatDaysOf(task).length > 0 && !task.completed, noEnd = ownerEnds(task);
         const m = teamOn() && isShared(task) && uid && uid !== myUid() ? memberOf(uid) : null;
         const short = task.title ? (task.title.length > 30 ? task.title.slice(0, 30) + "…" : task.title) : "";
         openPickList({
           title: m ? `${firstName(m)}'s status` : short ? `Status · ${short}` : "Status",
           items: [...(rep ? [DONE_TODAY] : []), ...statusList()].map(s => ({
             id: s.id === "today" ? "pick-done-today" : "",
-            html: `${s.id === "today" ? `<span class="today-tick" aria-hidden="true">✓</span>` : statusDot(s)}<span class="pick-main"><span class="pick-name">${escapeHtml(s.name)}</span>${s.id === "today" ? `<span class="pick-sub">Comes back ${escapeHtml(backWord(statusOf(task, uid) === "closed" && task.dueDate > daysFromNowISO(0) ? task.dueDate : roundAfter(task)))}</span>` : rep && s.id === "closed" ? `<span class="pick-sub">Ends it${teamOn() && isShared(task) ? " for everyone" : ""}, won't repeat again</span>` : ""}${s.id !== "today" && s.done && s.id !== "closed" ? `<span class="pick-sub">Counts as done</span>` : ""}${s.later ? `<span class="pick-sub">Not now: out of Execute, back on its due date</span>` : ""}${s.id === "closed" && !rep ? `<span class="pick-sub">Done</span>` : ""}</span>`,
-            selected: s.id === cur,
+            html: `${s.id === "today" ? `<span class="today-tick" aria-hidden="true">✓</span>` : statusDot(s)}<span class="pick-main"><span class="pick-name">${escapeHtml(s.name)}</span>${s.id === "today" ? `<span class="pick-sub">Comes back ${escapeHtml(backWord(statusOf(task, uid) === "closed" && task.dueDate > daysFromNowISO(0) ? task.dueDate : roundAfter(task)))}</span>` : rep && s.id === "closed" ? `<span class="pick-sub">${noEnd ? "Only the owner can end it" : `Ends it${teamOn() && isShared(task) ? " for everyone" : ""}, won't repeat again`}</span>` : ""}${s.id !== "today" && s.done && s.id !== "closed" ? `<span class="pick-sub">Counts as done</span>` : ""}${s.later ? `<span class="pick-sub">Not now: out of Execute, back on its due date</span>` : ""}${s.id === "closed" && !rep ? `<span class="pick-sub">Done</span>` : ""}</span>${noEnd && s.id === "closed" ? `<span aria-hidden="true">🔒</span>` : ""}`,
+            selected: s.id === cur, disabled: noEnd && s.id === "closed", disabledTip: "Only the owner can end it",
             onClick: () => { if (onPick) onPick(s.id); else setStatus(task, s.id, uid); }
           })),
           footer: { label: "Edit statuses →", onClick: openStatusEditor }
@@ -8377,7 +8380,7 @@
         task.updatedAt = now;
         task.statusLast = teamOn() ? { at: now, id: "closed", by: myUid() } : { at: now, id: "closed" };
         // Its subtasks are closed with it; someone else's, and those put aside, stay as they were
-        const keep = new Set([...l.others, ...l.aside].map(t => t.id));
+        const keep = new Set([...l.others, ...l.aside, ...state.tasks.filter(ownerEnds)].map(t => t.id));
         state.tasks.forEach(t => {
           if (!descIds.has(t.id)) return;
           const w = was(t);

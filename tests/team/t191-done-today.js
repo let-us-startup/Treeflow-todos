@@ -42,11 +42,21 @@ const { ok, wait, until, local, uidOf, shot, twoPeople, done } = require('./help
   // Shared: each person's own day; Closed ends it for everyone
   await set(`st.tasks.push(T('r', { dueDate: D.t0, repeatDays: ${ALL}, assigneeUid: null, assigneeUids: [b, me] }), T('k', { parentId: 'r', assigneeUid: null }));`);
   await until(async () => !!(await get('k', B))); await B.evaluate(() => { const s = window.TreeFlowApp.getState(); s.showCompleted = true; document.getElementById('mode-plan').click(); window.TreeFlowApp.render(); }); await wait(250);
-  await status('r', B); ok(/Ends it for everyone/.test(await B.innerText('#pick-backdrop')), 'shared: says for everyone'); await pick('Done for today', B); t = await get('r', B);
+  await status('r', B); await pick('Done for today', B); t = await get('r', B);
   ok(!(await box(B)) && t.doneBy && t.doneBy[ub] && !t.doneBy[ua] && t.dueDate === D.t0, 'their part of today only: ' + await toast(B));
   ok(await until(async () => ((await get('r')) || {}).doneBy), 'reaches the owner'); await status('r'); await pick('Done for today'); t = await get('r'); ok(t.dueDate === D.t1 && !t.doneBy && t.doneLog.length === 2, 'both done: next round tomorrow');
-  await until(async () => (await get('r', B)).dueDate === D.t1); await status('r', B); await pick('Closed', B); ok(await box(B), 'Closed asks'); await B.click('#subs-backdrop [data-sub="k"]'); await B.click('#subs-backdrop .subs-done'); await wait(300);
-  ok(await until(async () => (await get('r')).completed), 'ended for everyone, also from a teammate');
+  // Only the owner ends a shared one
+  const item = (p) => p.locator('#pick-backdrop .pick-item').filter({ hasText: 'Closed' });
+  await until(async () => (await get('r', B)).dueDate === D.t1); await status('r', B); ok(await item(B).isDisabled() && /Closed Only the owner can end it 🔒/.test((await item(B).innerText()).replace(/\s+/g, ' ')), 'teammate: Closed is locked'); await shot(B, 't191-locked');
+  await item(B).click({ force: true }).catch(() => {}); await wait(200); ok(!(await get('r', B)).completed, 'nothing happens'); await B.click('#pick-backdrop [aria-label="Close"]');
+  await B.click('#task-output .task-row[data-task-id="r"] [title="Edit task"]'); await wait(300); await B.click('#sheet-status-chip'); await wait(200); ok(await item(B).isDisabled(), 'also in the sheet'); await B.click('#pick-backdrop [aria-label="Close"]'); await B.evaluate(() => document.getElementById('task-sheet-backdrop').click()); await wait(300);
+  await status('r'); ok(!(await item(A).isDisabled()) && /Ends it for everyone/.test(await item(A).innerText()), 'owner: open to them'); await pick('Closed'); ok(await box(), 'Closed asks'); await A.click('#subs-backdrop [data-sub="k"]'); await A.click('#subs-backdrop .subs-done'); await wait(300);
+  ok(await until(async () => (await get('r', B)).completed), 'ended for everyone');
+  // Their own repeating task, and a parent over a shared repeating one
+  await set(`st.tasks.push(T('o', { assigneeUid: b, dueDate: D.t0, repeatDays: ${ALL} }), T('top', { assigneeUid: b }), T('s', { parentId: 'top', assigneeUid: null, assigneeUids: [b, me], dueDate: D.t1, repeatDays: ${ALL}, doneLog: [{ at: n - 1, by: b }, { at: n, by: me, prevDue: D.t0 }] }));`);
+  await until(async () => !!(await get('s', B))); await B.evaluate(() => { const s = window.TreeFlowApp.getState(); s.showCompleted = true; document.getElementById('mode-plan').click(); window.TreeFlowApp.render(); }); await wait(250);
+  await status('o', B); ok(/Ends it, won't repeat/.test(await item(B).innerText())); await pick('Closed', B); ok((await get('o', B)).completed, 'a teammate can end a task that is only theirs');
+  await status('top', B); await pick('Closed', B); ok((await get('top', B)).completed && !(await get('s', B)).completed, 'closing the parent leaves the shared repeating one going');
   // 🎯
   await set(`st.tasks.push(T('g', { isGoal: true, title: 'Hit 1,000 users with a title long enough for two lines on a small phone screen' }), T('c', { parentId: 'g' }), T('d', { parentId: 'c' }));`);
   const icon = (sel) => A.$eval(sel, e => getComputedStyle(e, '::before').content.includes('🎯')); const tt = (id) => `#task-output .task-row[data-task-id="${id}"] .task-title-btn`;
