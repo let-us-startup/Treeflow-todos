@@ -174,6 +174,8 @@ class Team {
     this.comments = [];
     this.card = null;                 // newest comments on the open task's card: { taskId, comments, loaded, unsub }
     this.page = null;                 // the comments page, same shape
+    this.seen = null;                 // task id -> time of the newest comment this person has read (null: not loaded yet)
+    this.reading = new Set();         // the feeds of comments on screen in full
     this.commentDrafts = new Map();   // task id -> a comment typed on the page but not sent
   }
 
@@ -222,6 +224,7 @@ class Team {
       recentLog: () => this.recentLog(),
       recentStop: () => { if (this.recent) { this.recent.unsub(); this.recent = null; } },
       saveLook: (look) => this.fb.updateDoc(this.teamRef, { "settings.look": look }).catch(e => this.writeError(e)),
+      unread: (t) => this.unread(t),
       openComments: (id) => { if (this.remoteTasks.has(id)) this.openCommentsPage(id); },
       members: () => (this.teamData && this.teamData.members) || {},
       user: () => this.user
@@ -230,6 +233,7 @@ class Team {
     onAuthStateChanged(this.auth, (user) => this.onUser(user));
     window.addEventListener("treeflow:sheet", (e) => this.onSheet(e.detail || {}));
     window.addEventListener("treeflow:card", (e) => this.onCard((e.detail || {}).taskId || null));
+    document.addEventListener("visibilitychange", () => this.reading.forEach(f => this.markRead(f)));
     window.addEventListener("online", () => this.renderHeader());
     window.addEventListener("offline", () => this.renderHeader());
   }
@@ -398,6 +402,14 @@ class Team {
     }, (err) => { this.viewsLoaded.team = true; this.applyViews(); this.listenError(err, "extra"); }));
     // This person's collapsed folders and time chips, shared across their devices
     this.unsubs.push(onSnapshot(this.fb.doc(this.db, "users", this.user.uid, "prefs", "ui"), (snap) => this.applyFolds(snap), (err) => this.listenError(err, "extra")));
+    // Which comments they have read, on any of their devices
+    this.unsubs.push(onSnapshot(this.fb.doc(this.db, "users", this.user.uid, "prefs", "seen"), (snap) => {
+      const got = (snap.exists() && snap.data().seen) || {}, was = this.seen || new Map();
+      this.seen = new Map(Object.entries(got));
+      was.forEach((at, id) => { if (at > (this.seen.get(id) || 0)) this.seen.set(id, at); });
+      if (this.ready) setTimeout(() => APP.applyRemote(() => {}, { soon: true }), 0);
+      this.renderCard();
+    }, (err) => this.listenError(err, "extra")));
     this.unsubs.push(onSnapshot(collection(this.db, "users", this.user.uid, "views"), (snap) => {
       this.personalViews = snap.docs.map(d => ({ ...d.data(), id: d.id, scope: "personal", builtin: false }));
       this.viewsLoaded.personal = true;
@@ -425,6 +437,7 @@ class Team {
     this.unsubs = [];
     if (this.recent) { this.recent.unsub(); this.recent = null; }
     this.ready = false;
+    this.seen = null;
     this.remoteTasks.clear();
     this.synced.clear();
     this.syncedViews.clear();
@@ -820,6 +833,21 @@ class Team {
     }, (err) => { console.warn("Comments:", err.code || err); feed.loaded = true; onChange(); });
     return feed;
   }
+  // Someone else wrote on a task that is yours (assigned to you or made by you), and you haven't opened its comments since
+  unread(t) {
+    const l = t && t.lastComment, me = this.user && this.user.uid;
+    if (!l || !this.seen || !(t.commentCount > 0) || l.by === me || (this.seen.get(t.id) || 0) >= l.at) return false;
+    return t.createdBy === me || APP.effectivePeople(t).includes(me);
+  }
+  markRead(feed) {
+    if (document.visibilityState !== "visible" || !feed.comments.length || !this.seen) return;
+    const id = feed.taskId, at = Math.max(...feed.comments.map(c => c.at));
+    if ((this.seen.get(id) || 0) >= at || feed.comments.every(c => c.by === this.user.uid)) return;
+    this.seen.set(id, at);
+    this.fb.setDoc(this.fb.doc(this.db, "users", this.user.uid, "prefs", "seen"), { seen: { [id]: at } }, { merge: true }).catch(err => console.warn("Read comments not saved:", err.code || err));
+    this.renderCard();
+    APP.applyRemote(() => {}, { soon: true });
+  }
   stopCard() { if (this.card) { this.card.unsub(); this.card = null; } }
   onCard(taskId) {
     if (!this.ready || !taskId || !this.remoteTasks.has(taskId)) { this.stopCard(); return; }
@@ -833,8 +861,9 @@ class Team {
     const el = $("focused-root-comments"), f = this.card;
     if (!el || !f || !f.loaded) return;
     const n = Math.max(f.comments.length, (this.remoteTasks.get(f.taskId) || {}).commentCount || 0);
+    const t = this.remoteTasks.get(f.taskId), news = this.unread(t), fresh = (c) => news && c.by !== this.user.uid && c.at > (this.seen.get(f.taskId) || 0) && c.at >= t.lastComment.at;
     el.innerHTML = `<span class="cc-head"><span>💬 ${f.comments.length ? `${n} comment${n === 1 ? "" : "s"}` : "Add a comment"}</span><i aria-hidden="true">›</i></span>`
-      + f.comments.map(c => `<span class="cc-row">${this.avatarOf(c)}<span class="cc-text"><b>${esc(this.nameOf(c.by, c.byName).split(" ")[0])}</b> ${esc(c.text)}</span><span class="cc-when">${esc(this.ago(c.at))}</span></span>`).join("");
+      + f.comments.map(c => `<span class="cc-row${fresh(c) ? " unread-shake" : ""}">${this.avatarOf(c)}<span class="cc-text"><b>${esc(this.nameOf(c.by, c.byName).split(" ")[0])}</b> ${esc(c.text)}</span><span class="cc-when">${esc(this.ago(c.at))}</span></span>`).join("");
     el.hidden = false;
     el.onclick = () => this.openCommentsPage(f.taskId);
   }
@@ -867,13 +896,14 @@ class Team {
   }
   // Every comment of a task, with what happened to it (events) in between
   chatFeed(taskId, onChange) {
-    const { onSnapshot, collection, query, where } = this.fb, feed = this.commentFeed(taskId, 0, () => setTimeout(onChange, 0)), stopComments = feed.unsub;
+    const { onSnapshot, collection, query, where } = this.fb, feed = this.commentFeed(taskId, 0, () => { this.markRead(feed); setTimeout(onChange, 0); }), stopComments = feed.unsub;
+    this.reading.add(feed);
     feed.events = [];
     const stopEvents = onSnapshot(query(collection(this.teamRef, "activity"), where("taskId", "==", taskId)), (snap) => {
       feed.events = snap.docs.map(d => d.data()).filter(e => e.type !== "comment");
       setTimeout(onChange, 0);
     }, (err) => console.warn("Activity:", err.code || err));
-    feed.unsub = () => { stopComments(); stopEvents(); };
+    feed.unsub = () => { this.reading.delete(feed); stopComments(); stopEvents(); };
     return feed;
   }
   recentLog() {
@@ -935,9 +965,9 @@ class Team {
     if (!this.remoteTasks.has(taskId)) { APP.toast("Save the task first, then comment"); return; }
     const { writeBatch, doc, collection, increment } = this.fb;
     const b = writeBatch(this.db);
-    const ref = doc(collection(this.teamRef, "tasks", taskId, "comments"));
-    b.set(ref, { text: text.slice(0, 2000), by: this.user.uid, byName: this.user.displayName || this.user.email, at: Date.now() });
-    b.update(doc(this.teamRef, "tasks", taskId), { commentCount: increment(1) });
+    const ref = doc(collection(this.teamRef, "tasks", taskId, "comments")), at = Date.now();
+    b.set(ref, { text: text.slice(0, 2000), by: this.user.uid, byName: this.user.displayName || this.user.email, at });
+    b.update(doc(this.teamRef, "tasks", taskId), { commentCount: increment(1), lastComment: { id: ref.id, at, by: this.user.uid } });
     ta.value = ""; ta.style.height = "auto";
     this.writeActivity([{ id: ref.id, type: "comment", taskId, title: String(this.remoteTasks.get(taskId).title || "").slice(0, 500), text: text.slice(0, 500) }]);
     try { await b.commit(); } catch (err) { ta.value = text; this.writeError(err); }
@@ -947,7 +977,8 @@ class Team {
     const { writeBatch, doc, increment } = this.fb;
     const b = writeBatch(this.db);
     b.delete(doc(this.teamRef, "tasks", taskId, "comments", id));
-    if (this.remoteTasks.has(taskId)) b.update(doc(this.teamRef, "tasks", taskId), { commentCount: increment(-1) });
+    const t = this.remoteTasks.get(taskId);
+    if (t) b.update(doc(this.teamRef, "tasks", taskId), { commentCount: increment(-1), ...(t.lastComment && t.lastComment.id === id ? { lastComment: null } : {}) });
     this.fb.deleteDoc(doc(this.teamRef, "activity", id)).catch(() => {});
     try { await b.commit(); } catch (err) { this.writeError(err); }
   }
