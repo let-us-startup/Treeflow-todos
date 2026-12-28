@@ -76,7 +76,7 @@ const task = (p, id) => p.evaluate((id) => window.TreeFlowApp.getState().tasks.f
   // Overall hours in the people pickers: owner only (with 🔒); teammates see Today / Tomorrow / This week
   const labels = (pg) => pg.$$eval('#pick-backdrop .pick-item:nth-child(2) .sg-l', els => els.map(e => e.textContent.trim()).join(','));
   await A.tap('#person-filter-chip'); await wait(250);
-  ok(/^Overall 🔒,Today,Tomorrow,This week/.test(await labels(A)), 'owner sees Overall 🔒: ' + await labels(A));
+  ok(/^Overall ?🔒,Today,Tomorrow,This week/.test(await labels(A)), 'owner sees Overall 🔒: ' + await labels(A));
   await A.tap('#pick-backdrop .icon-btn'); await wait(150);
   await B.tap('#person-filter-chip'); await wait(250);
   ok(await labels(B) === 'Today,Tomorrow,This week', 'teammate: no Overall: ' + await labels(B));

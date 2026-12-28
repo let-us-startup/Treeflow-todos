@@ -34,7 +34,9 @@ const PERMS = [
   { key: "devSeeTeam", label: "Members can see the Team tab", sub: "When off, only you see Team and Workload", def: true },
   { key: "devDeleteOwn", label: "Members can delete tasks they created", def: true },
   { key: "devDeleteAny", label: "Members can delete anyone's tasks", def: false },
-  { key: "devReorderPrio", label: "Members can change priorities", sub: "Star, Do it now and reordering the Priority lane", def: true },
+  { key: "devReorderPrio", label: "Members can change priorities", sub: "Star and reordering the Priority lane", def: true },
+  { key: "devDoNow", label: "Members can use Do it now", sub: "When off, only you see it", def: false },
+  { key: "devSeeOverall", label: "Members can see Overall hours", sub: "In Workload and when picking a person. When off, only you see it", def: false },
   { key: "devAssign", label: "Members can assign tasks to anyone", sub: "When off, members can only take unassigned tasks or hand back their own", def: false },
   { key: "devSaveViews", label: "Members can save their own views", def: true },
   { key: "devEditTags", label: "Members can edit tags", def: false }
@@ -217,6 +219,9 @@ class Team {
         this.teamViews = [...this.teamViews.filter(x => x.id !== v.id), { ...plain(v), scope: "team", builtin: false }];
         this.movedViews.add(v.id);
       },
+      // (the Team tab is on until it's switched off, also in teams from before the switch)
+      perm: (key) => (key === "devSeeTeam" ? (this.settings().perms || {}).devSeeTeam !== false : this.perm(key)),
+      allowMembers: (key) => this.fb.updateDoc(this.teamRef, { ["settings.perms." + key]: true }).then(() => true, e => { this.writeError(e); return false; }),
       canSaveViews: () => this.isOwner() || this.perm("devSaveViews"),
       canEditTags: () => this.isOwner() || this.perm("devEditTags"),
       canSeeTeamPage: () => this.canSeeTeamPage(),
@@ -1410,7 +1415,7 @@ class Team {
           ${sw("prefs." + p.key, s.prefs && p.key in s.prefs ? s.prefs[p.key] : p.def)}</div>`).join("")
       + `<div class="tset-section">Permissions</div>`
       + PERMS.map(p => `<div class="tset-row"><div class="tset-label">${esc(p.label)}${p.sub ? `<small>${esc(p.sub)}</small>` : ""}</div>${sw("perms." + p.key, s.perms && p.key in s.perms ? s.perms[p.key] : p.def)}</div>`).join("")
-      + `<p class="data-note" style="margin-top:12px">Changes apply to everyone within a second or two. Firebase also enforces them, except the Team tab, which is only hidden from view.</p>`;
+      + `<p class="data-note" style="margin-top:12px">Changes apply to everyone within a second or two. Firebase also enforces them, except Do it now, Overall hours and the Team tab, which are only hidden from view.</p>`;
     body.querySelector(".cost-line").addEventListener("click", () => this.openCost());
     this.drawCost();
     const { updateDoc } = this.fb;
