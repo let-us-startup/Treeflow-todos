@@ -14,7 +14,7 @@ const { chromium, devices } = require('playwright');
   });
   await p.reload(); await p.waitForTimeout(300);
   await p.tap('#top-modes [data-mode="plan"]'); await p.waitForTimeout(200);
-  const where = () => p.textContent('#loc-trigger-text').then(t => t.trim());
+  const where = () => p.textContent('#loc-trigger-text').then(t => t.replace(/^.*›/, '').trim());
   const closeSheet = async () => { await p.evaluate(() => document.getElementById('task-sheet-backdrop').click()); await p.waitForTimeout(250); };
   const open = async (title) => { await p.tap(`#task-output .task-node:has-text("${title}") .task-title-btn >> nth=0`); await p.waitForTimeout(300); };
   const back = async () => { await p.tap('#btn-focus-back'); await p.waitForTimeout(300); };

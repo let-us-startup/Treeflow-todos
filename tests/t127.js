@@ -19,7 +19,7 @@ const path = require('path');
   const vis = async (id) => (await p.isVisible(id)) ? (id === '#loc-best' ? '→' : '') + (await p.textContent(id === '#loc-best' ? '#loc-best .loc-best-name' : id)).trim() : '-';
   const sug = async () => await vis('#loc-best') + ' ' + await vis('#loc-more');
   const type = async (t) => { await p.fill('#task-title-input', t); await p.waitForTimeout(260); };
-  const loc = async () => (await p.textContent('#loc-trigger-text')).trim();
+  const loc = async () => (await p.textContent('#loc-trigger-text')).replace(/^.*›/, '').trim();
   await p.tap('#fab-add-task'); await p.waitForTimeout(250);
   ok(await sug() === '- -', 'empty title: nothing');
   await type('Fix the thing now please'); ok(!/→Fix/.test(await sug()), 'common words alone suggest nothing useful: ' + await sug());

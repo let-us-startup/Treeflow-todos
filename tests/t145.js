@@ -11,7 +11,7 @@ const path = require('path');
   await p.evaluate(() => { const s = window.TreeFlowApp.getState(); const T = (id, title, parentId) => ({ id, title, parentId, completed: false, tagIds: [], createdAt: 1, updatedAt: 1 });
     s.tasks = [T('a', 'App dev', null), T('n', 'Local notification', 'a'), T('c', 'Chat page', 'a'), T('o', 'The state of play', 'a'), T('e', 'Chat page colours', 'a')]; localStorage.setItem('treeflow_state_v1', JSON.stringify(s)); });
   await p.reload(); await p.waitForTimeout(300);
-  const name = () => p.inputValue('#task-title-input'), loc = async () => (await p.textContent('#loc-trigger-text')).trim();
+  const name = () => p.inputValue('#task-title-input'), loc = async () => (await p.textContent('#loc-trigger-text')).replace(/^.*›/, '').trim();
   const note = async () => (await p.isVisible('#name-trim')) ? (await p.textContent('#name-trim-text')).trim() : '-';
   const start = async (t) => {
     if (await p.isVisible('#task-sheet.open')) { await p.fill('#task-title-input', ''); await p.evaluate(() => document.getElementById('task-sheet-backdrop').click()); await p.waitForTimeout(250); }

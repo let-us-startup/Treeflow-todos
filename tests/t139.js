@@ -24,7 +24,7 @@ const path = require('path');
   ok(await name() === '' && await p.inputValue('#task-desc-input') === '' && await p.evaluate(() => document.activeElement.id) === 'task-title-input', 'name is free, cursor there');
   ok(await rows() === '0:Scroll bug | 1:Reproduce | 1:Fix', 'first subtask, the others under it: ' + await rows());
   ok(/★.*📝/.test(await p.textContent('#sub-list .sub-row >> nth=0 >> .sub-meta')) && !(await p.$('#sheet-chips .prio-on')), 'its details went with it: ' + await p.textContent('#sub-list .sub-row >> nth=0 >> .sub-meta'));
-  ok((await p.textContent('#loc-trigger-text')).trim() === 'App' && !(await p.isVisible(M)) && await p.isDisabled('#btn-save-task'), 'place stays; main task needs a name');
+  ok((await p.textContent('#loc-trigger-text')).replace(/^.*›/, '').trim() === 'App' && !(await p.isVisible(M)) && await p.isDisabled('#btn-save-task'), 'place stays; main task needs a name');
   await p.screenshot({ path: path.resolve(__dirname, '../screenshots/move-to-sub-after.png') });
   await p.tap('#name-trim-undo'); await p.waitForTimeout(150);
   ok(await name() === 'Scroll bug' && await p.inputValue('#task-desc-input') === 'on old phones' && !!(await p.$('#sheet-chips .prio-on')) && await rows() === '0:Reproduce | 0:Fix', 'Undo puts everything back: ' + await rows());

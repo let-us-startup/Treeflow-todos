@@ -16,7 +16,7 @@ const path = require('path');
   });
   await p.reload(); await p.waitForTimeout(300);
   const name = () => p.inputValue('#task-title-input');
-  const loc = async () => (await p.textContent('#loc-trigger-text')).trim();
+  const loc = async () => (await p.textContent('#loc-trigger-text')).replace(/^.*›/, '').trim();
   const note = async () => (await p.isVisible('#name-trim')) ? (await p.textContent('#name-trim-text')) : '-';
   const open = async (t) => {
     await p.evaluate(() => { const g = document.getElementById('task-sheet'); if (g.classList.contains('open')) document.getElementById('task-sheet-backdrop').click(); Object.keys(localStorage).filter(k => /draft/i.test(k)).forEach(k => localStorage.removeItem(k)); });

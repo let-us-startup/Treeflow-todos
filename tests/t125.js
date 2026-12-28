@@ -19,7 +19,7 @@ const { chromium, devices } = require('playwright');
   await p.tap('#mode-execute'); await p.waitForTimeout(200);
   await p.evaluate(() => [...document.querySelectorAll('#views-bar .view-chip')].find(c => c.textContent.startsWith('Deadlines')).click()); await p.waitForTimeout(150);
   await p.evaluate(() => [...document.querySelectorAll('#views-bar .view-chip')].find(c => c.textContent.startsWith('Timeline')).click()); await p.waitForTimeout(250);
-  const loc = () => p.textContent('#loc-trigger-text');
+  const loc = () => p.textContent('#loc-trigger-text').then(t => t.replace(/^.*›/, '').trim());
   const closeSheet = async () => { await p.keyboard.press('Escape'); await p.waitForTimeout(250); };
   await p.tap('#fab-add-task'); await p.waitForTimeout(250);
   ok((await loc()).trim() === 'Top level', 'nothing opened yet: Top level');

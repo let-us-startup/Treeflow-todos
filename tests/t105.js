@@ -15,7 +15,7 @@ const { chromium, devices } = require('playwright');
   });
   await p.reload(); await p.waitForTimeout(300);
   const get = (title) => p.evaluate((t) => window.TreeFlowApp.getState().tasks.find(x => x.title === t), title);
-  const where = () => p.textContent('#loc-trigger-text').then(t => t.trim());
+  const where = () => p.textContent('#loc-trigger-text').then(t => t.replace(/^.*›/, '').trim());
   await p.tap('#fab-add-task'); await p.waitForTimeout(250);
   await p.fill('#task-title-input', 'Add invoice PDF');
   await p.fill('#task-desc-input', 'From the billing page');

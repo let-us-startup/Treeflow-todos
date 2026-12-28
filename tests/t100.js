@@ -32,7 +32,7 @@ const { chromium, devices } = require('playwright');
   await p.tap('#task-output .task-node:has-text("Inside done") .task-title-btn >> nth=0'); await p.waitForTimeout(300);
   const editBtn = p.locator('#focused-root-edit-btn');
   if (await editBtn.count()) { await editBtn.tap(); await p.waitForTimeout(300);
-    ok((await p.textContent('#loc-trigger-text')).includes('Done project'), 'current place shown: ' + (await p.textContent('#loc-trigger-text')).trim());
+    ok((await p.textContent('#loc-trigger-text')).includes('Done project'), 'current place shown: ' + (await p.textContent('#loc-trigger-text')).replace(/^.*›/, '').trim());
     await p.tap('#loc-trigger'); await p.waitForTimeout(150);
     n = await names(); console.log('edit tree:', n.join(' | '));
     ok(n.includes('Done project'), 'its done parent stays so the current place is visible');

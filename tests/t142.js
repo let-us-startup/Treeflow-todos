@@ -14,7 +14,7 @@ const path = require('path');
   const open = async () => { await p.tap('#fab-add-task'); await p.waitForTimeout(250); };
   const type = async (t) => { await p.fill('#task-title-input', t); await p.waitForTimeout(230); };
   const quiet = async () => !(await p.isVisible('#loc-suggest')) && !(await p.isVisible('#loc-best')) && !(await p.isVisible('#loc-more'));
-  const loc = async () => (await p.textContent('#loc-trigger-text')).trim();
+  const loc = async () => (await p.textContent('#loc-trigger-text')).replace(/^.*›/, '').trim();
   const pick = async (sel, q) => { await p.tap('#loc-trigger'); await p.waitForTimeout(120); if (q) { await p.fill('#loc-dd-search', q); await p.waitForTimeout(100); } await p.tap(sel); await p.waitForTimeout(250); };
   await open(); await type('Local notification sound'); ok(await p.isVisible('#loc-best'), 'not chosen yet: suggests');
   await p.tap('#loc-best'); await p.waitForTimeout(250);

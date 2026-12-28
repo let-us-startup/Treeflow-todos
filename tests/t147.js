@@ -11,7 +11,7 @@ const path = require('path');
   await p.evaluate(() => { const s = window.TreeFlowApp.getState(); s.promptTimeTag = false; const T = (id, title) => ({ id, title, parentId: null, completed: false, tagIds: [], createdAt: 1, updatedAt: 1 });
     s.tasks = [T('t', 'Tasks page'), T('n', 'Notifications'), T('c', 'Chat page')]; localStorage.setItem('treeflow_state_v1', JSON.stringify(s)); });
   await p.reload(); await p.waitForTimeout(300);
-  const loc = async () => (await p.textContent('#loc-trigger-text')).trim();
+  const loc = async () => (await p.textContent('#loc-trigger-text')).replace(/^.*›/, '').trim();
   const closeBox = async () => { if (await p.isVisible('.tbx-close')) { await p.tap('.tbx-close'); await p.waitForTimeout(250); } };
   const open = async () => { await p.evaluate(() => document.getElementById('fab-add-task').click()); await p.waitForTimeout(250); };
   const create = async (t) => { await p.fill('#task-title-input', t); await p.tap('#btn-save-task'); await p.waitForTimeout(350); await closeBox(); };
