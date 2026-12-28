@@ -429,7 +429,7 @@ async function see(env, api, key, id, steps, brief, up) {
 }
 const about = (s, i) => `Step ${i + 1}, at ${Math.floor(s.at / 60)}:${String(s.at % 60).padStart(2, "0")}: ${JSON.stringify(s.text)}. They said: ${JSON.stringify(s.said || "")}`;
 
-async function ask(env, api, key, parts, responseSchema, more, how) {
+export async function ask(env, api, key, parts, responseSchema, more, how) {
   const body = `{"contents":[{"role":"user","parts":${parts}}],"generationConfig":${JSON.stringify({ temperature: 0.2, responseMimeType: "application/json", responseSchema, ...more })}}`;
   let res;
   for (const model of env.GEMINI_MODEL ? [env.GEMINI_MODEL] : MODELS) {
@@ -439,9 +439,9 @@ async function ask(env, api, key, parts, responseSchema, more, how) {
   if (!res.ok) throw new Error("answer " + res.status + " " + (await res.text()).slice(0, 300));
   return res;
 }
-const words = (d) => { const c = (d.candidates || [])[0]; return ((c && c.content && c.content.parts) || []).filter((p) => !p.thought).map((p) => p.text || "").join(""); };
-const line = (t) => String(t || "").replace(/\s+/g, " ").trim().slice(0, 300);
-function base64(bytes) {
+export const words = (d) => { const c = (d.candidates || [])[0]; return ((c && c.content && c.content.parts) || []).filter((p) => !p.thought).map((p) => p.text || "").join(""); };
+export const line = (t) => String(t || "").replace(/\s+/g, " ").trim().slice(0, 300);
+export function base64(bytes) {
   if (bytes.toBase64) return bytes.toBase64();
   let s = "";
   for (let i = 0; i < bytes.length; i += 32766) s += btoa(String.fromCharCode.apply(null, bytes.subarray(i, i + 32766))); // (a multiple of 3)
