@@ -7,7 +7,7 @@ A hierarchical task planner in a single HTML file. No build step and no server: 
 - **Plan / Execute / Recent** views; Execute has Timeline, By Time, Deadlines and saved views
 - Priority lane with "Do it now", press-and-hold reorder (Priority lane and Plan)
 - Start and due dates, time estimates with roll-ups ("5 pending · 4h left · Total 5h")
-- Swipe left to delete, right to copy (with undo)
+- Swipe left to delete, right to copy (with undo); deleted tasks stay in Trash (⋯ menu) for 3 days
 - Search and filters, tag groups
 - Export/import JSON backups, ClickUp CSV import
 - Mobile-first bottom-sheet editor, built-in inspector for change requests

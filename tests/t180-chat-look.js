@@ -72,7 +72,7 @@ const pick = async (p, id) => { await p.click('#' + id); await wait(120); };
     ok(/From your message/.test(await p.innerText('.chat-list')), 'where it came from');
     await shot(p, 't180-made-' + W);
     // delete a message
-    await p.locator('.chat-msg .chat-b').click({ button: 'right', position: { x: 6, y: 6 } });
+    await p.locator('.chat-msg .chat-b').click({ button: 'right', position: { x: 6, y: 6 } }); await wait(300);
     await pick(p, 'msg-delete'); await pick(p, 'msg-delete-yes');
     ok(await p.locator('.chat-msg').count() === 0 && (await state(p, "st.tasks.find(t => t.id === 'pay').msgs.length")) === 1, 'message deleted');
     // tabs

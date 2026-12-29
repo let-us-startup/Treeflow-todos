@@ -560,13 +560,19 @@ class Team {
       this.remoteTasks.set(id, t);
       this.synced.set(id, canon(t, TASK_SKIP));
     });
-    const tasks = [...this.remoteTasks.values()].map(t => ({ ...t }));
+    const { tasks, trash } = this.sorted();
     if (this.sheetTaskId) setTimeout(() => this.renderSheetTeam(), 0);
     APP.applyRemote(st => {
-      st.tasks = tasks;
+      st.tasks = tasks; st.trash = trash;
       const ids = new Set(tasks.map(t => t.id));
       if (st.focusedTaskId && !ids.has(st.focusedTaskId)) { st.focusedTaskId = null; st.focusHistory = []; }
     }, { soon: true });
+  }
+
+  // Deleted tasks stay in the collection for 3 days, marked with trashedAt: the app keeps them apart, in state.trash
+  sorted() {
+    const all = [...this.remoteTasks.values()].map(t => ({ ...t }));
+    return { all, tasks: all.filter(t => !t.trashedAt), trash: all.filter(t => t.trashedAt) };
   }
 
   // Once, for a team from before: only the owner sets priorities. It can be turned on again in Team settings.
@@ -828,14 +834,15 @@ class Team {
       x.send(piece);
     });
   }
+  withTrash() { const st = APP.getState(); return [...st.tasks, ...(st.trash || [])]; }
   // A deleted task's video goes too, once there's no undoing it any more
   dropVideoLater(id) {
-    setTimeout(() => { if (!APP.getState().tasks.some(t => t.video && t.video.id === id)) this.videoCall("DELETE", "/" + id).catch(() => {}); }, 60000);
+    setTimeout(() => { if (!this.withTrash().some(t => t.video && t.video.id === id)) this.videoCall("DELETE", "/" + id).catch(() => {}); }, 60000);
   }
 
   // And its files, unless a task still has them
   dropFilesLater(files) {
-    setTimeout(() => { const kept = new Set(APP.getState().tasks.flatMap(t => (t.files || []).map(f => f.id))); files.forEach(f => { if (f.type !== "link" && !kept.has(f.id)) this.videoCall("DELETE", "/" + f.id, null, "/api/file").catch(() => {}); }); }, 60000);
+    setTimeout(() => { const kept = new Set(this.withTrash().flatMap(t => (t.files || []).map(f => f.id))); files.forEach(f => { if (f.type !== "link" && !kept.has(f.id)) this.videoCall("DELETE", "/" + f.id, null, "/api/file").catch(() => {}); }); }, 60000);
   }
 
   // ---------- activity log: teams/{t}/activity ----------
@@ -1060,7 +1067,7 @@ class Team {
     APP.toast("Preparing backup…");
     try {
       const tasksSnap = await getDocs(collection(this.teamRef, "tasks"));
-      const tasks = tasksSnap.docs.map(d => fromDoc({ ...d.data(), id: d.id }));
+      const tasks = tasksSnap.docs.map(d => fromDoc({ ...d.data(), id: d.id })).filter(t => !t.trashedAt);
       const viewsSnap = await getDocs(collection(this.teamRef, "views"));
       const views = viewsSnap.docs.map(d => ({ ...d.data(), id: d.id, builtin: false, scope: "team" }));
       const comments = {};
@@ -1097,10 +1104,11 @@ class Team {
     const { doc, collection, writeBatch } = this.fb;
 
     // 1) Deletions the owner hasn't allowed: put the tasks back.
-    const localIds = new Set(st.tasks.map(t => t.id));
+    const trash = Array.isArray(st.trash) ? st.trash : [], every = [...st.tasks, ...trash];
+    const localIds = new Set(every.map(t => t.id)), binned = new Set(trash.filter(t => { const r = this.remoteTasks.get(t.id); return r && !r.trashedAt; }).map(t => t.id)); // binned: just now
     const deleted = [...this.synced.keys()].filter(id => !localIds.has(id));
-    if (deleted.length && !owner) {
-      const blocked = deleted.filter(id => {
+    if ((deleted.length || binned.size) && !owner) {
+      const blocked = [...deleted, ...binned].filter(id => {
         const t = this.remoteTasks.get(id);
         if (this.perm("devDeleteAny")) return false;
         return !(this.perm("devDeleteOwn") && t && t.createdBy === uid);
@@ -1149,13 +1157,13 @@ class Team {
 
     const ops = [], changes = [];
     const tasksCol = collection(this.teamRef, "tasks");
-    st.tasks.forEach(t => {
+    every.forEach(t => {
       const prev = this.synced.get(t.id);
       if (!prev) { t.createdBy = uid; }
       const c = canon(t, TASK_SKIP);
       if (c === prev) return;
       t.updatedBy = uid;
-      if (prev) changes.push({ prev: { ...JSON.parse(prev), id: t.id }, next: t });
+      if (prev && (!t.trashedAt || binned.has(t.id))) { const was = { ...JSON.parse(prev), id: t.id }; if (!was.trashedAt) changes.push({ prev: was, next: t.trashedAt ? null : t }); }
       const data = plain(t);
       delete data.id;
       if (prev) {
@@ -1167,7 +1175,7 @@ class Team {
       ops.push(b => b.set(doc(tasksCol, t.id), data));
     });
     deleted.forEach(id => { const { video: v, files } = JSON.parse(this.synced.get(id)); if (v && v.id) this.dropVideoLater(v.id); if (Array.isArray(files) && files.length) this.dropFilesLater(files); });
-    deleted.forEach(id => { changes.push({ prev: { ...JSON.parse(this.synced.get(id)), id }, next: null }); this.synced.delete(id); ops.push(b => b.delete(doc(tasksCol, id))); });
+    deleted.forEach(id => { const was = { ...JSON.parse(this.synced.get(id)), id }; if (!was.trashedAt) changes.push({ prev: was, next: null }); this.synced.delete(id); ops.push(b => b.delete(doc(tasksCol, id))); });
 
     // 3) Tags
     const tagsJson = canon(st.tagGroups || []);
@@ -1256,10 +1264,10 @@ class Team {
   }
 
   restoreFromRemote() {
-    const tasks = [...this.remoteTasks.values()].map(t => ({ ...t }));
+    const { all, tasks, trash } = this.sorted();
     this.synced.clear();
-    tasks.forEach(t => this.synced.set(t.id, canon(t, TASK_SKIP)));
-    APP.applyRemote(st => { st.tasks = tasks; });
+    all.forEach(t => this.synced.set(t.id, canon(t, TASK_SKIP)));
+    APP.applyRemote(st => { st.tasks = tasks; st.trash = trash; });
   }
 
   writeError(err) {
