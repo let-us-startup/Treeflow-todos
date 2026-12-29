@@ -61,7 +61,7 @@ const path = require('path');
   // a tap opens the task, as a tree; Back returns
   await p.tap('.act-row:has-text("Finished today")'); await p.waitForTimeout(250);
   ok(await p.evaluate(() => window.TreeFlowApp.getState().focusedTaskId) === 't1' && !(await p.$('.act-day')), 'a tap opens the task');
-  await p.tap('#btn-focus-back'); await p.waitForTimeout(250); await p.tap('#btn-focus-back'); await p.waitForTimeout(250); // up through its parent
+  await p.tap('#btn-focus-back'); await p.waitForTimeout(250); // straight back, not through its parent
   ok(!!(await p.$('.act-day')), 'Back returns to Activity');
   // older days
   ok(!/Old idea/.test(await p.textContent('#task-output')), 'last 7 days first');
