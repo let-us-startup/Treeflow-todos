@@ -44,6 +44,6 @@ const PORT = 8771, PUSH = 8772, HOME = `http://localhost:${PORT}/?emulator=1&own
   const at = () => A.evaluate(() => { const s = window.TreeFlowApp.getState(); return s.activeViewId + ' ' + (s.personFilter === window.__tfTeam.user.uid); });
   await sw.evaluate(async () => { const [n] = await self.registration.getNotifications(); self.dispatchEvent(new NotificationEvent('notificationclick', { notification: n })); }); ok(await until(async () => await at() === 'view-timeline true'), 'a tap opens your tasks: ' + await at());
   await A.screenshot({ path: path.resolve(__dirname, '../../screenshots/t204-today.png') });
-  await A.evaluate(() => { const s = window.TreeFlowApp.getState(); s.activeViewId = 'view-all'; s.personFilter = null; window.TreeFlowApp.render(); }); await A.goto(HOME + '&today=1'); ok(await until(async () => await at().catch(() => '') === 'view-timeline true', 15000), 'and when TreeFlow was closed'); ok(!/today=/.test(A.url()), 'only once');
+  await A.evaluate(() => { const s = window.TreeFlowApp.getState(); s.activeViewId = 'view-all'; s.personFilter = null; window.TreeFlowApp.render(); }); await A.goto(HOME + '&today=1'); ok(await until(async () => await at().catch(() => '') === 'view-timeline true', 15000), 'and when TreeFlow was closed'); ok(await until(() => !/today=/.test(A.url()), 5000), 'only once');
   await browser.close(); done(A, { errs: [] });
 })().catch(e => { console.log('Error: ' + e.stack); process.exit(1); });

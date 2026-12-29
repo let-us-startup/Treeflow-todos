@@ -56,6 +56,7 @@ On the hosted site, TreeFlow is a shared team space: sign in with Google, invite
   - invites people by email, sets each person's weekly capacity, and removes people;
   - controls **Team settings**: preferences, each with an optional 🔒 lock for everyone, and member permissions (delete own/any tasks, change priorities, save views, edit tags).
 - **🔒 = only you see it.** Everything only the owner sees or can change carries it (`ownerMark`, `lockTag`), also the Claude label on a task. Not on ☆ (its menu has it) and not on “Save for team” buttons, which share with everyone.
+- **When done, move to** (task box → More, owner only): the status a task has to go to when it's finished (`doneTo` on the task). A teammate can't choose another Done status for it (`doneToStops`), and can be asked to call whoever made it, with one Microsoft Teams meeting link for the team (`settings.meetLink`). The app guides them; `firestore.rules` doesn't enforce it.
 - **Views:** the owner saves views for 👥 Team or 🔒 Only me. Members' views are always their own.
 - **Assigning:** tap the 👤 chip on a row, or Assign in the task sheet. Subtasks without their own person follow their parent.
   - The picker shows each person's hours due in the next 7 days against their weekly hours.

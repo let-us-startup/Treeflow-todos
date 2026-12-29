@@ -258,6 +258,9 @@ class Team {
       deleteMessage: (id, message) => this.deleteComment(message, id, true),
       recentLog: () => this.recentLog(),
       recentStop: () => { if (this.recent) { this.recent.unsub(); this.recent = null; } },
+      // The Microsoft Teams meeting for "When done, move to … and call": one link for the whole team
+      meetLink: () => String((this.teamData && this.teamData.settings && this.teamData.settings.meetLink) || ""),
+      saveMeetLink: (url) => this.fb.updateDoc(this.teamRef, { "settings.meetLink": url }).then(() => true, e => { this.writeError(e); return false; }),
       saveLook: (look) => this.fb.updateDoc(this.teamRef, { "settings.look": look }).catch(e => this.writeError(e)),
       unread: (t) => this.unread(t),
       lastWords: (t) => this.lastWords(t),
