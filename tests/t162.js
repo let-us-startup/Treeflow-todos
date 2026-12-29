@@ -18,7 +18,7 @@ const path = require('path');
     await type(p, 'Garden work'); ok(!(await p.isVisible('#loc-suggest')), 'still hidden while typing on'); await p.screenshot({ path: path.resolve(__dirname, '../screenshots/t162-after.png') });
     await p.tap('#loc-trigger'); await p.waitForTimeout(200); ok(await p.isVisible('#loc-dropdown'), 'the place can still be picked by hand'); await p.tap('#loc-trigger'); await p.waitForTimeout(150);
     await p.tap('#btn-save-task'); await p.waitForTimeout(500); if (await p.$('.tbx-close')) { await p.tap('.tbx-close'); await p.waitForTimeout(300); } await p.tap('#fab-add-task'); await p.waitForTimeout(300); await type(p, 'Prep these again'); ok(await p.isVisible('#loc-best') && await p.isVisible('#loc-no'), 'the next task: suggestions again');
-    await p.tap('#loc-best'); await p.waitForTimeout(300); ok(/(^|›)Prep these$/.test(await p.textContent('#loc-trigger-text')) && await p.isVisible('.loc-up.now'), 'tapping the place picks it, the list stays');
+    await p.tap('#loc-best'); await p.waitForTimeout(300); ok(/(^|›)Prep these$/.test(await p.textContent('#loc-trigger-text')) && !(await p.isVisible('#loc-suggest')), 'tapping the place picks it, the list goes away');
   }
   ok(!errs.length, 'no errors ' + errs.join(' | ')); await b.close(); process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

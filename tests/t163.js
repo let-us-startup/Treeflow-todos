@@ -15,7 +15,7 @@ const path = require('path');
   let p = await start();
   await open(p, 'Mentor support bug'); ok(await ups(p) === 'App dev planning,Finalize texts inside app' && /^Mentor/.test(await p.textContent('#loc-best .loc-best-name')), 'parents, one line each: ' + await ups(p)); await shot(p, 't163-lines');
   const sizes = await p.$$eval('#loc-tree button', e => e.filter(x => x.offsetParent).map(x => x.getBoundingClientRect()).map(r => [r.width, r.height])); ok(sizes.length === 6 && sizes.every(([w, h]) => w >= 40 && h >= 35), 'big enough to tap ' + JSON.stringify(sizes));
-  await p.tap('#loc-tree .loc-up-name[data-id="fin"]'); await p.waitForTimeout(200); ok(await loc(p) === 'Finalize texts inside app' && await name(p) === 'Mentor support bug' && await p.isVisible('#loc-suggest'), 'a parent: goes there, the name and the list stay'); await drop(p);
+  await p.tap('#loc-tree .loc-up-name[data-id="fin"]'); await p.waitForTimeout(200); ok(await loc(p) === 'Finalize texts inside app' && await name(p) === 'Mentor support bug' && !(await p.isVisible('#loc-suggest')), 'a parent: goes there, the name stays, the list goes away'); await drop(p);
   await open(p, 'Mentor support bug'); await p.tap('#loc-best'); await p.waitForTimeout(200); ok(/^Mentor/.test(await loc(p)) && await name(p) !== 'Mentor support bug', 'the match itself: its words leave the name, as before'); await drop(p);
   // Look inside
   await open(p, 'Mentor support bug'); await p.tap('#loc-tree .loc-look[data-id="fin"]'); await p.waitForTimeout(250);

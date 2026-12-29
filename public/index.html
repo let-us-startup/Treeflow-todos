@@ -15300,6 +15300,7 @@
         updateSaveEnabled();
         setNameTrim({ from, to: r.name, removed: r.removed, cleared: !r.name, place: id, prev });
         inp.setSelectionRange(r.name.length, r.name.length);
+        modalState.locQuiet = r.name;
       }
       // ✕ beside the name: start over, with Undo until something is typed
       function clearTaskName() {
@@ -15351,6 +15352,7 @@
         const prev = nameTrim && nameTrim.prev;
         if (nameTrim && (nameTrim.cleared || inp.value.startsWith(nameTrim.to))) inp.value = nameBefore(nameTrim, inp.value);
         setNameTrim(prev || null);
+        if (modalState.locQuiet != null) modalState.locQuiet = inp.value.trim(); // not typing: the list stays away
         updateSaveEnabled();
         inp.focus();
       }
@@ -15390,7 +15392,7 @@
         else html = opened(best) + folded(second);
         return { html, shown, tree: Boolean(second) || upsOf(best).length > 0 };
       }
-      // A place was picked: it stays with its parents above it (tap one to go back up), and only matches inside it are under it
+      // Typing after a place was picked: the place with its parents above it (tap one to go back up), and only matches inside it are under it
       function insideLines(here, list) {
         const shown = new Set(), chain = getAncestorChain(here), cut = locUpsAll === here ? 0 : Math.max(0, chain.length - 3), first = cut ? 1 : 0, at = chain.length - cut + first;
         const lookBtn = (t, id) => `<button type="button"${id ? ` id="${id}"` : ""} class="loc-look" data-id="${escapeHtml(t.id)}" aria-label="Look inside ${escapeHtml(t.title)}" title="Look inside">${LOOK_ICON}</button>`;
@@ -15512,10 +15514,12 @@
       function updateLocSuggest() {
         clearTimeout(suggestTimer);
         suggestTimer = setTimeout(() => {
-          const on = isTaskSheetOpen() && modalState && modalState.mode === "create" && !modalState.draft && !modalState.suggestOff;
+          const typed = document.getElementById("task-title-input").value.trim();
+          if (modalState && modalState.locQuiet != null && modalState.locQuiet !== typed) modalState.locQuiet = null; // typing again: it searches again, first in the picked place
+          const on = isTaskSheetOpen() && modalState && modalState.mode === "create" && !modalState.draft && !modalState.suggestOff && modalState.locQuiet == null;
           const found = on ? suggestSearch() : { list: [], within: null }, { list, here, within } = found;
           const others = list.filter(x => x.t.id !== here);
-          const inside = within && (others.length || modalState.locListed) ? insideLines(within, others) : null; // picked from this list: it stays
+          const inside = within && (others.length || (modalState.locListed && typed.length >= 3)) ? insideLines(within, others) : null;
           // Already in the best one: only the list is offered
           const best = !within && others.length && (list[0].t.id !== here || modalState.locPicked) ? others[0].t : null;
           const moreBtn = document.getElementById("loc-more");
@@ -15847,7 +15851,7 @@
           rows: subRows().map(r => ({ text: r.querySelector(".sub-input").value, level: subLevel(r), draft: r._draft || null, at: r._at || undefined, made: r._made || undefined })).filter(r => r.text.trim() || r.draft)
         };
       }
-      const sheetKey = (sn) => JSON.stringify([{ ...sn.ms, locPicked: undefined, peoplePicked: undefined, suggestOff: undefined, locAll: undefined, locListed: undefined, locWithin: undefined }, sn.title.trim(), sn.desc.trim(), sn.rows]);
+      const sheetKey = (sn) => JSON.stringify([{ ...sn.ms, locPicked: undefined, peoplePicked: undefined, suggestOff: undefined, locAll: undefined, locListed: undefined, locQuiet: undefined, locWithin: undefined }, sn.title.trim(), sn.desc.trim(), sn.rows]);
       function readSheetDraft(kind) { try { return JSON.parse(localStorage.getItem(SHEET_DRAFT_KEYS[kind]) || "null"); } catch (_) { return null; } }
       function clearSheetDraft(kind, taskId) {
         const d = readSheetDraft(kind);
@@ -16599,6 +16603,8 @@
         modalState.selectedParentId = id || null;
         modalState.locPicked = true; // decided: from now on only places inside it are suggested
         modalState.locAll = false;
+        modalState.locQuiet = document.getElementById("task-title-input").value.trim(); // the list goes away until the name changes
+        document.getElementById("loc-suggest").hidden = true;
         updateLocSuggest();
         renderLocTrigger();
         renderTaskModalTags(); // the person chip can follow the new parent
