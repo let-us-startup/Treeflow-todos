@@ -35,7 +35,7 @@ const openIt = (ph, b) => {
   await A.evaluate(() => window.__tfTeam.user.displayName);
   const B = await open(DEV, 'Dev_Eloper'), a = await uidOf(A), b = await uidOf(B); await until(() => A.evaluate(() => Object.keys(window.__tfTeam.teamData.members).length === 2));
   // The one question
-  ok(await until(() => B.isVisible('#push-ask .push-yes'), 12000), 'asked once, a moment after opening'); ok(/Tell you on this phone\?/.test(await B.innerText('#push-ask')), 'its words');
+  ok(await until(() => B.isVisible('#push-ask .push-yes'), 12000), 'asked once, a moment after opening'); ok(/Get notifications on this phone\?[\s\S]*a task for today[\s\S]*tags you in a comment, like @Dev_Eloper or @all[\s\S]*even when TreeFlow is closed/.test(await B.innerText('#push-ask')), 'its words');
   await B.screenshot({ path: path.resolve(__dirname, '../../screenshots/push-ask.png') });
   await B.tap('#push-ask .push-yes'); ok(await until(async () => [...store.keys()].some(k => k.startsWith(`push/${b}/`))), 'Turn on: this phone is kept'); ok(await B.evaluate(() => window.__key) === 65, "signed up with the server's key");
   await B.reload(); await until(() => B.evaluate(() => window.__tfTeam && window.__tfTeam.ready), 15000); await wait(5000); ok(!(await B.isVisible('#push-ask')), 'never asked again');
@@ -46,23 +46,28 @@ const openIt = (ph, b) => {
   const got = B.ph.got, next = async (n) => { await until(() => got.length >= n, 9000); return got[n - 1] || {}; };
   // Given a task
   await local(A, `st.tasks.push({ id: 'inv', title: 'Check the invoice page', parentId: null, completed: false, tagIds: [], createdAt: 1, updatedAt: 1, order: 1, assigneeUids: [a], assigneeUid: a, dueDate: new Date().toLocaleDateString('en-CA') });`, b);
-  let n = await next(1); ok(n.title === 'New task from Olivia_Owner' && n.body === 'Check the invoice page · Due today' && n.task === 'inv', JSON.stringify(n)); ok(/^vapid t=[\w-]+\.[\w-]+\.[\w-]+, k=/.test(heads[0].authorization) && heads[0]['content-encoding'] === 'aes128gcm' && Number(heads[0].ttl) > 0, 'signed');
+  let n = await next(1); ok(n.title === 'New task from Olivia_Owner' && n.body === 'Check the invoice page' && n.task === 'inv', JSON.stringify(n)); ok(/^vapid t=[\w-]+\.[\w-]+\.[\w-]+, k=/.test(heads[0].authorization) && heads[0]['content-encoding'] === 'aes128gcm' && Number(heads[0].ttl) > 0, 'signed');
   const [, jwt, key] = heads[0].authorization.match(/t=(\S+), k=(\S+)/), raw = Buffer.from(key, 'base64url'), pub = crypto.createPublicKey({ format: 'jwk', key: { kty: 'EC', crv: 'P-256', x: u64(raw.subarray(1, 33)), y: u64(raw.subarray(33)) } }), [x, y, z] = jwt.split('.');
   ok(crypto.verify('sha256', Buffer.from(x + '.' + y), { key: pub, dsaEncoding: 'ieee-p1363' }, Buffer.from(z, 'base64url')) && JSON.parse(Buffer.from(y, 'base64url')).aud === `http://localhost:${PUSH}`, 'the signature is right'); ok(!/@/.test(Buffer.from(y, 'base64url')), 'nobody\'s email in it');
   // Several at once make one; my own and an undone one make none
-  await local(A, `['P', 'Q', 'R', 'S'].forEach((t, i) => st.tasks.push({ id: t, title: t, parentId: null, completed: false, tagIds: [], createdAt: 2 + i, updatedAt: 1, order: 2 + i, assigneeUids: [t === 'S' ? a[0] : a[1]], assigneeUid: t === 'S' ? a[0] : a[1] })); st.tasks.push({ id: 'U', title: 'U', parentId: null, completed: false, tagIds: [], createdAt: 9, updatedAt: 1, order: 9, assigneeUids: [a[1]], assigneeUid: a[1] });`, [a, b]);
+  await local(A, `['P', 'Q', 'R', 'S'].forEach((t, i) => st.tasks.push({ id: t, title: t, parentId: null, completed: false, tagIds: [], createdAt: 2 + i, updatedAt: 1, order: 2 + i, dueDate: new Date().toLocaleDateString('en-CA'), assigneeUids: [t === 'S' ? a[0] : a[1]], assigneeUid: t === 'S' ? a[0] : a[1] })); st.tasks.push({ id: 'U', title: 'U', parentId: null, completed: false, tagIds: [], createdAt: 9, updatedAt: 1, order: 9, dueDate: new Date().toLocaleDateString('en-CA'), assigneeUids: [a[1]], assigneeUid: a[1] });`, [a, b]);
   await wait(1000); await local(A, `const t = st.tasks.find(t => t.id === 'U'); t.assigneeUids = [a]; t.assigneeUid = a;`, a); n = await next(2); ok(n.title === '3 new tasks from Olivia_Owner' && n.body === 'P, Q, R', 'three at once: ' + JSON.stringify(n));
   // A comment, and its answer to someone without notifications
-  await A.evaluate(() => window.__tfTeam.addComment({ value: 'Use the new logo here please', style: {} }, 'inv')); n = await next(3); ok(n.title === 'Olivia_Owner on “Check the invoice page”' && n.body === 'Use the new logo here please' && n.comments, JSON.stringify(n));
+  await A.evaluate(() => window.__tfTeam.addComment({ value: '@Dev_Eloper Use the new logo here please', style: {} }, 'inv')); n = await next(3); ok(n.title === 'Olivia_Owner on “Check the invoice page”' && n.body === '@Dev_Eloper Use the new logo here please' && n.comments, JSON.stringify(n));
   await wait(6500); ok(got.length === 3, 'nothing else came');
+  // Only for today, only when tagged
+  await A.evaluate(() => window.__tfTeam.addComment({ value: 'For nobody, me@all.com', style: {} }, 'inv')); await local(A, `const day = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString('en-CA'); };
+    [['later', day(1)], ['nodate', ''], ['moved', day(3)]].forEach(([id, due], i) => st.tasks.push({ id, title: id, parentId: null, completed: false, tagIds: [], createdAt: 40 + i, updatedAt: 1, order: 40 + i, dueDate: due, assigneeUids: [a], assigneeUid: a }));`, b);
+  await wait(6500); ok(got.length === 3, 'none for tomorrow, no date, or a comment without a tag');
+  await local(A, `st.tasks.find(t => t.id === 'moved').dueDate = new Date().toLocaleDateString('en-CA');`); await wait(6500); n = got[3] || {}; ok(got.length === 4 && n.body === 'moved', 'moved to today: told then ' + JSON.stringify(n)); got.splice(3, 1);
   // The settings
   await B.evaluate(() => window.__tfTeam.openPush()); await wait(200); ok(await B.$$eval('#push-modal [data-push]', e => e.map(x => x.dataset.push + x.checked).join()) === 'ontrue,tasktrue,commenttrue,donefalse,quiettrue', 'the five switches'); await B.screenshot({ path: path.resolve(__dirname, '../../screenshots/push-settings.png') });
   await B.tap('#push-modal .push-test'); n = await next(4); ok(/work on this device/.test(n.body), 'a test to this phone'); await B.locator('#push-modal [data-push="comment"]').uncheck({ force: true }); await wait(500); await B.locator('#push-modal [data-push="done"]').check({ force: true }); await wait(500); zone(at(12));
-  await A.evaluate(() => window.__tfTeam.addComment({ value: 'Not wanted', style: {} }, 'inv')); await wait(6500); ok(got.length === 4, 'comments off: none comes');
+  await A.evaluate(() => window.__tfTeam.addComment({ value: '@all Not wanted', style: {} }, 'inv')); await wait(6500); ok(got.length === 4, 'comments off: none comes');
   await local(B, `st.tasks.push({ id: 'mine', title: 'Made by Dev', parentId: null, completed: false, tagIds: [], createdAt: 20, updatedAt: 1, order: 20, assigneeUids: [a], assigneeUid: a });`, a); await until(() => A.evaluate(() => window.TreeFlowApp.getState().tasks.some(t => t.id === 'mine')));
   await A.evaluate(() => { const s = window.TreeFlowApp.getState(), st = window.__tfTeam; const t = s.tasks.find(t => t.id === 'mine'); t.completed = true; t.completedAt = Date.now(); st.onLocalSave(); }); n = await next(5); ok(n.title === 'Olivia_Owner finished a task' && n.body === 'Made by Dev', 'finished: ' + JSON.stringify(n));
   // Night: kept, then in the morning
-  zone(at(23)); const give = (i) => local(A, `st.tasks.push({ id: 'n' + a[0], title: 'Night ' + a[0], parentId: null, completed: false, tagIds: [], createdAt: 30, updatedAt: 1, order: 30, assigneeUids: [a[1]], assigneeUid: a[1] });`, [i, b]);
+  zone(at(23)); const give = (i) => local(A, `st.tasks.push({ id: 'n' + a[0], title: 'Night ' + a[0], parentId: null, completed: false, tagIds: [], createdAt: 30, updatedAt: 1, order: 30, dueDate: new Date().toLocaleDateString('en-CA'), assigneeUids: [a[1]], assigneeUid: a[1] });`, [i, b]);
   await give(1); const held = () => [...store.keys()].filter(k => k.startsWith('push-held/')).length; ok(await until(() => held() === 1, 9000) && got.length === 5, 'at night it waits'); await w.morning(env); ok(held() === 1 && got.length === 5, 'still night: still waits');
   zone(at(8)); await w.morning(env); ok(got.length === 6 && got[5].body === 'Night 1' && !held(), 'comes in the morning'); await w.morning(env); ok(got.length === 6, 'once');
   // Nobody outside the team, no other addresses
@@ -72,7 +77,7 @@ const openIt = (ph, b) => {
   // The real service worker shows it, a tap opens the task
   await B.evaluate(() => { document.querySelectorAll('.modal-backdrop.open').forEach(m => m.classList.remove('open')); return navigator.serviceWorker.ready; }); const sw = B.context().serviceWorkers()[0];
   await sw.evaluate(async (d) => { self.dispatchEvent(new PushEvent('push', { data: JSON.stringify(d) })); }, got[2]);
-  const shown = await until(() => sw.evaluate(async () => (await self.registration.getNotifications()).map(x => x.title + ' | ' + x.body + ' | ' + x.data.task)[0])); ok(shown === 'Olivia_Owner on “Check the invoice page” | Use the new logo here please | inv', 'shown: ' + shown);
+  const shown = await until(() => sw.evaluate(async () => (await self.registration.getNotifications()).map(x => x.title + ' | ' + x.body + ' | ' + x.data.task)[0])); ok(shown === 'Olivia_Owner on “Check the invoice page” | @Dev_Eloper Use the new logo here please | inv', 'shown: ' + shown);
   await sw.evaluate(async () => { const [n] = await self.registration.getNotifications(); self.dispatchEvent(new NotificationEvent('notificationclick', { notification: n })); });
   ok(await until(() => B.evaluate(() => window.TreeFlowApp.getState().focusedTaskId === 'inv' && document.querySelector('#comments-page.open .cp-task') && /invoice/.test(document.querySelector('#comments-page .cp-task').textContent))), 'a tap opens the task at its comments');
   await B.goto(HOME + '&open=P'); ok(await until(() => B.evaluate(() => window.TreeFlowApp.getState().focusedTaskId === 'P'), 15000), 'and when TreeFlow was closed'); ok(!/open=/.test(B.url()), 'only once');

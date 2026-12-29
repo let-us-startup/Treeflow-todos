@@ -758,7 +758,7 @@ class Team {
     this.commentsLoaded = false;
     box.hidden = false;
     box.innerHTML = `<div class="st-meta"></div><div class="st-head">Comments</div><div class="st-list"><div class="st-empty">Loading…</div></div>
-      <div class="st-new"><textarea class="input" rows="1" maxlength="2000" placeholder="Write a comment" aria-label="Write a comment"></textarea><button type="button" class="btn btn-primary">Send</button></div>`;
+      <div class="st-new"><textarea class="input" rows="1" maxlength="2000" placeholder="Comment, @ to tag" aria-label="Write a comment"></textarea><button type="button" class="btn btn-primary">Send</button></div>`;
     this.wireComposer(box, () => this.sheetTaskId);
     const { onSnapshot, collection, query, orderBy } = this.fb;
     this.commentUnsub = onSnapshot(query(collection(this.teamRef, "tasks", taskId, "comments"), orderBy("at", "asc")), (snap) => {
@@ -810,19 +810,79 @@ class Team {
   renderCommentList(list, comments, taskId) {
     const owner = this.isOwner(), me = this.user.uid;
     list.innerHTML = comments.length ? comments.map(c => {
-      return `<div class="st-comment" data-id="${esc(c.id)}">${this.avatarOf(c)}<div class="st-body"><div class="st-who"><b>${esc(this.nameOf(c.by, c.byName))}</b> · ${esc(this.ago(c.at))}${(c.by === me || owner) ? ` <button type="button" class="st-del" aria-label="Delete comment">Delete</button>` : ""}</div><div class="st-text">${esc(c.text)}</div></div></div>`;
+      return `<div class="st-comment" data-id="${esc(c.id)}">${this.avatarOf(c)}<div class="st-body"><div class="st-who"><b>${esc(this.nameOf(c.by, c.byName))}</b> · ${esc(this.ago(c.at))}${(c.by === me || owner) ? ` <button type="button" class="st-del" aria-label="Delete comment">Delete</button>` : ""}</div><div class="st-text">${this.tagHtml(c.text)}</div></div></div>`;
     }).join("") : `<div class="st-empty">No comments yet.</div>`;
     list.querySelectorAll(".st-del").forEach(b => b.addEventListener("click", () => this.deleteComment(b.closest(".st-comment").dataset.id, taskId)));
   }
   // The comment box in the task sheet and on the comments page
   wireComposer(box, taskIdOf) {
-    const ta = box.querySelector("textarea"), send = () => this.addComment(ta, taskIdOf());
-    ta.addEventListener("input", () => { ta.style.height = "auto"; ta.style.height = Math.min(140, ta.scrollHeight) + "px"; });
+    const ta = box.querySelector("textarea"), send = () => { list.hidden = true; this.addComment(ta, taskIdOf()); };
+    // "@": the people to tag, above the box
+    const list = document.createElement("div");
+    list.className = "tag-list"; list.hidden = true;
+    list.setAttribute("role", "listbox"); list.setAttribute("aria-label", "Tag someone");
+    box.querySelector(".st-new").appendChild(list);
+    const typed = () => { const m = /(?:^|\s)@([^@\n]{0,40})$/.exec(ta.value.slice(0, ta.selectionStart)); return m && ta.selectionStart === ta.selectionEnd ? m[1] : null; };
+    const look = () => {
+      const q = typed(), found = q === null ? [] : this.tagChoices(q, taskIdOf());
+      list.hidden = !found.length;
+      list.innerHTML = found.map((c, i) => `<button type="button" role="option" tabindex="-1" aria-selected="${!i}" data-tag="${esc(c.name)}">${c.uid ? this.avatarOf({ by: c.uid }) : `<span class="team-avatar">@</span>`}<span><b>${esc(c.uid ? c.name : "@all")}</b>${c.uid ? "" : "<small>Everyone in the team</small>"}</span></button>`).join("");
+    };
+    const pick = (b) => {
+      const at = ta.selectionStart, from = at - typed().length, after = ta.value.slice(at);
+      ta.value = ta.value.slice(0, from) + b.dataset.tag + " " + after.replace(/^ /, "");
+      ta.focus();
+      ta.setSelectionRange(from + b.dataset.tag.length + 1, from + b.dataset.tag.length + 1);
+      ta.dispatchEvent(new Event("input"));
+      list.hidden = true;
+    };
+    list.addEventListener("pointerdown", (e) => e.preventDefault()); // (the keyboard stays open)
+    list.addEventListener("mousedown", (e) => e.preventDefault());
+    list.addEventListener("click", (e) => { const b = e.target.closest("[data-tag]"); if (b && typed() !== null) pick(b); });
+    ta.addEventListener("blur", () => { list.hidden = true; });
+    ta.addEventListener("click", look);
+    ta.addEventListener("input", () => { ta.style.height = "auto"; ta.style.height = Math.min(140, ta.scrollHeight) + "px"; if (document.activeElement === ta) look(); else list.hidden = true; });
     ta.addEventListener("keydown", (e) => {
+      if (!list.hidden && e.key === "Escape") { e.preventDefault(); e.stopPropagation(); list.hidden = true; return; }
+      if (!list.hidden && ["ArrowDown", "ArrowUp", "Enter", "Tab"].includes(e.key) && !e.shiftKey && !e.isComposing) {
+        const all = [...list.children], now = all.findIndex(b => b.getAttribute("aria-selected") === "true");
+        e.preventDefault(); e.stopPropagation();
+        if (e.key === "Enter" || e.key === "Tab") return pick(all[now]);
+        const next = (now + (e.key === "ArrowDown" ? 1 : -1) + all.length) % all.length;
+        all.forEach((b, i) => b.setAttribute("aria-selected", String(i === next)));
+        return all[next].scrollIntoView({ block: "nearest" });
+      }
       // Enter sends the comment (Shift+Enter: new line) instead of saving the task
       if (e.key === "Enter") { e.stopPropagation(); if (!e.shiftKey) { e.preventDefault(); send(); } }
     });
     box.querySelector(".st-new .btn").addEventListener("click", send);
+  }
+  // Who fits what was typed after "@": the task's own people first, "all" for everyone
+  tagChoices(q, taskId) {
+    const me = this.user.uid, t = this.remoteTasks.get(taskId), own = t ? [...APP.effectivePeople(t), t.createdBy] : [];
+    q = q.toLowerCase();
+    const fits = (n) => n.toLowerCase().startsWith(q) || (q && n.toLowerCase().split(/\s+/).some(w => w.startsWith(q)));
+    const people = Object.entries(this.teamData.members || {}).filter(([uid]) => uid !== me).map(([uid, m]) => ({ uid, name: String(m.name || m.email || "").trim() })).filter(c => c.name && fits(c.name))
+      .sort((a, b) => own.includes(b.uid) - own.includes(a.uid) || a.name.localeCompare(b.name));
+    return people.concat("all".startsWith(q) && Object.keys(this.teamData.members || {}).length > 1 ? [{ uid: null, name: "all" }] : []);
+  }
+  // The tags in a comment: [{ at, end, uids }]. "@all", a full name, or a first name that only one person has
+  tagsIn(text) {
+    const members = Object.entries(this.teamData.members || {}), names = new Map();
+    const add = (n, uid) => { n = n.toLowerCase(); names.set(n, [...(names.get(n) || []), uid]); };
+    members.forEach(([uid, m]) => { const n = String(m.name || m.email || "").trim(); if (n) add(n, uid); });
+    const firsts = new Map();
+    members.forEach(([uid, m]) => { const f = String(m.name || "").trim().split(/\s+/)[0].toLowerCase(); if (f) firsts.set(f, [...(firsts.get(f) || []), uid]); });
+    firsts.forEach((uids, f) => { if (uids.length === 1 && !names.has(f)) names.set(f, uids); });
+    names.set("all", members.map(([uid]) => uid));
+    const any = [...names.keys()].sort((a, b) => b.length - a.length).map(n => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+    return [...String(text || "").matchAll(new RegExp(`(^|[^\\p{L}\\p{N}_@.])@(${any})(?![\\p{L}\\p{N}_])`, "giu"))]
+      .map(m => ({ at: m.index + m[1].length, end: m.index + m[0].length, uids: names.get(m[2].toLowerCase()) || [] }));
+  }
+  tagHtml(text) {
+    let from = 0, out = "";
+    this.tagsIn(text).forEach(g => { out += esc(text.slice(from, g.at)) + `<b class="at-tag">${esc(text.slice(g.at, g.end))}</b>`; from = g.end; });
+    return out + esc(String(text || "").slice(from));
   }
 
   // ---------- videos on tasks: worker/video.js, with this person's sign-in ----------
@@ -909,10 +969,11 @@ class Team {
     }, (err) => { console.warn("Comments:", err.code || err); feed.loaded = true; onChange(); });
     return feed;
   }
-  // Someone else wrote on a task that is yours (assigned to you or made by you), and you haven't opened its comments since
+  // Someone else tagged you, or wrote on a task that is yours (assigned to you or made by you), and you haven't opened its comments since
   unread(t) {
     const l = t && t.lastComment, me = this.user && this.user.uid;
     if (!l || !this.seen || !(t.commentCount > 0) || l.by === me || (this.seen.get(t.id) || 0) >= l.at) return false;
+    if (l.tags && l.tags[me] > (this.seen.get(t.id) || 0)) return true;
     return t.createdBy === me || APP.effectivePeople(t).includes(me);
   }
   // The latest comment on a task: { text, by, byName, at }. null: being read, the screen is drawn again when it's here
@@ -979,9 +1040,9 @@ class Team {
       pg.setAttribute("aria-label", "Comments");
       pg.innerHTML = `<div class="cp-head"><button type="button" class="btn" aria-label="Back">←</button><div class="cp-titles"><h3>Comments &amp; activity</h3><div class="cp-task"></div></div></div>
         <div class="st-list"></div>
-        <div class="st-new"><textarea class="input" rows="1" maxlength="2000" placeholder="Write a comment" aria-label="Write a comment"></textarea><button type="button" class="btn btn-primary">Send</button></div>`;
+        <div class="st-new"><textarea class="input" rows="1" maxlength="2000" placeholder="Comment, @ to tag" aria-label="Write a comment"></textarea><button type="button" class="btn btn-primary">Send</button></div>`;
       pg.querySelector(".cp-head .btn").addEventListener("click", () => this.closeCommentsPage());
-      document.addEventListener("keydown", (e) => { if (e.key === "Escape" && this.page) { e.stopPropagation(); this.closeCommentsPage(); } }, true);
+      document.addEventListener("keydown", (e) => { if (e.key !== "Escape" || !this.page) return; e.stopPropagation(); const l = pg.querySelector(".tag-list"); if (!l.hidden) l.hidden = true; else this.closeCommentsPage(); }, true);
       this.wireComposer(pg, () => this.page && this.page.taskId);
       document.body.appendChild(pg);
     }
@@ -1046,7 +1107,7 @@ class Team {
       day = d;
       if (e) return head + `<div class="ch-event">${esc(this.nameOf(e.by, e.byName).split(" ")[0])} ${esc(words(e))} · ${esc(time(at))}</div>`;
       const mine = c.by === me;
-      return head + `<div class="st-comment${mine ? " mine" : ""}" data-id="${esc(c.id)}">${this.avatarOf(c)}<div class="st-body"><div class="st-who">${mine ? "" : `<b>${esc(this.nameOf(c.by, c.byName))}</b> · `}${esc(time(at))}${mine || owner ? ` <button type="button" class="st-del" aria-label="Delete comment" title="Delete">✕</button>` : ""}</div><div class="st-text">${esc(c.text)}</div></div></div>`;
+      return head + `<div class="st-comment${mine ? " mine" : ""}" data-id="${esc(c.id)}">${this.avatarOf(c)}<div class="st-body"><div class="st-who">${mine ? "" : `<b>${esc(this.nameOf(c.by, c.byName))}</b> · `}${esc(time(at))}${mine || owner ? ` <button type="button" class="st-del" aria-label="Delete comment" title="Delete">✕</button>` : ""}</div><div class="st-text">${this.tagHtml(c.text)}</div></div></div>`;
     }).join("") + (f.comments.length ? "" : `<div class="st-empty">No comments yet.</div>`);
     list.querySelectorAll(".st-del").forEach(b => b.addEventListener("click", () => this.deleteComment(b.closest(".st-comment").dataset.id, f.taskId)));
   }
@@ -1066,14 +1127,16 @@ class Team {
     if (!this.remoteTasks.has(taskId)) { APP.toast("Save the task first, then comment"); return; }
     const { writeBatch, doc, collection, increment } = this.fb;
     const b = writeBatch(this.db);
-    const ref = doc(collection(this.teamRef, "tasks", taskId, "comments")), at = Date.now();
+    const ref = doc(collection(this.teamRef, "tasks", taskId, "comments")), at = Date.now(), tagged = [...new Set(this.tagsIn(text).flatMap(g => g.uids))].filter(u => u !== this.user.uid);
+    const tags = { ...((this.remoteTasks.get(taskId).lastComment || {}).tags || {}) }; // who was tagged, and when: kept when others write after it
+    tagged.forEach(u => { tags[u] = at; });
     b.set(ref, { text: text.slice(0, 2000), by: this.user.uid, byName: this.user.displayName || this.user.email, at });
-    b.update(doc(this.teamRef, "tasks", taskId), { commentCount: increment(1), lastComment: { id: ref.id, at, by: this.user.uid } });
+    b.update(doc(this.teamRef, "tasks", taskId), { commentCount: increment(1), lastComment: { id: ref.id, at, by: this.user.uid, ...(Object.keys(tags).length ? { tags } : {}) } });
     ta.value = ""; ta.style.height = "auto";
     this.writeActivity([{ id: ref.id, type: "comment", taskId, title: String(this.remoteTasks.get(taskId).title || "").slice(0, 500), text: text.slice(0, 500) }]);
     try { await b.commit(); } catch (err) { ta.value = text; this.writeError(err); return; }
-    const t = this.remoteTasks.get(taskId); // whoever sees it as new: the task's people and who made it
-    if (t) this.tell([...APP.effectivePeople(t), t.createdBy].map(u => ({ u, kind: "comment", task: taskId, title: t.title, text })));
+    const t = this.remoteTasks.get(taskId); // only who is tagged; the others see the dot in TreeFlow
+    if (t) this.tell(tagged.map(u => ({ u, kind: "comment", task: taskId, title: t.title, text })));
   }
   async deleteComment(id, taskId, sure) {
     if (!taskId || (!sure && !confirm("Delete this comment?"))) return;
@@ -1295,11 +1358,11 @@ class Team {
   }
 
   // ---------- notifications: worker/push.js sends them, sw.js shows them ----------
-  // What a saved change means for others: they were given a task, or a task they made is finished
+  // What a saved change means for others: they have a task for today (or overdue) that they weren't told about, or a task they made is finished
   newsOf(t, was) {
     const people = (x) => (x && Array.isArray(x.assigneeUids) && x.assigneeUids.length ? x.assigneeUids : x && x.assigneeUid ? [x.assigneeUid] : []);
     const before = people(was), out = [], over = APP.finished(t);
-    if (!over) people(t).filter(u => !before.includes(u)).forEach(u => out.push({ u, kind: "task", task: t.id, title: t.title, text: APP.dueWords(t.dueDate) }));
+    if (!over && APP.dueToday(t)) people(t).filter(u => !before.includes(u) || !APP.dueToday(was)).forEach(u => out.push({ u, kind: "task", task: t.id, title: t.title }));
     if (over && was && !APP.finished(was)) out.push({ u: t.createdBy, kind: "done", task: t.id, title: t.title });
     return out;
   }
@@ -1319,14 +1382,14 @@ class Team {
     if (!all.length || !this.user || !location.protocol.startsWith("http")) return;
     all.forEach(n => {
       const t = tasks.get(n.task);
-      if (!t || (n.kind === "task" && (APP.finished(t) || !APP.effectivePeople(t).includes(n.u))) || (n.kind === "done" && !APP.finished(t))) return; // undone since
+      if (!t || (n.kind === "task" && (APP.finished(t) || !APP.dueToday(t) || !APP.effectivePeople(t).includes(n.u))) || (n.kind === "done" && !APP.finished(t))) return; // undone since
       if (n.kind === "done" && t.parentId && all.some(x => x.kind === "done" && x.u === n.u && x.task === t.parentId)) return; // finished along with its parent
       const key = n.kind === "comment" ? `c ${n.task} ${n.text}` : `${n.kind} ${n.u}`, g = groups.get(key) || { kind: n.kind, to: new Set(), tasks: new Map(), text: n.text || "" };
       g.to.add(n.u); g.tasks.set(n.task, t); groups.set(key, g);
     });
     const items = [...groups.values()].map(g => {
-      const list = [...g.tasks.values()], one = list.length === 1, due = g.kind === "task" && one ? APP.dueWords(list[0].dueDate) : "";
-      return { kind: g.kind, to: [...g.to], n: list.length, task: list[0].id, title: list.slice(0, 3).map(t => t.title).join(", ") + (list.length > 3 ? "…" : ""), text: g.kind === "comment" ? g.text : due };
+      const list = [...g.tasks.values()];
+      return { kind: g.kind, to: [...g.to], n: list.length, task: list[0].id, title: list.slice(0, 3).map(t => t.title).join(", ") + (list.length > 3 ? "…" : ""), text: g.kind === "comment" ? g.text : "" };
     });
     if (!items.length) return;
     try { await fetch("/api/push", { method: "POST", keepalive: true, headers: { Authorization: "Bearer " + await this.user.getIdToken(), "Content-Type": "application/json" }, body: JSON.stringify({ items: items.slice(0, 20) }) }); } catch (_) { /* no internet: they see it in TreeFlow */ }
@@ -1402,9 +1465,9 @@ class Team {
     try { await this.pushOn(this.pushChoice()); return true; } catch (err) { console.warn("Notifications:", err); APP.toast("Couldn't turn them on. Check your internet and try again."); return false; }
   }
   askPush() {
-    const bd = this.modal("push-ask", `Tell you on this ${DEVICE}?`), body = bd.querySelector(".tm-body"), stop = () => { try { localStorage.setItem(PUSH_ASKED, "1"); } catch (_) {} };
+    const bd = this.modal("push-ask", `Get notifications on this ${DEVICE}?`), body = bd.querySelector(".tm-body"), stop = () => { try { localStorage.setItem(PUSH_ASKED, "1"); } catch (_) {} };
     stop(); // asked once, whatever the answer
-    body.innerHTML = `<p class="data-note" style="font-size:14px">When someone gives you a task or comments on yours, even when TreeFlow is closed.</p><div class="push-acts"><button type="button" class="btn push-no">Not now</button><button type="button" class="btn btn-primary push-yes">Turn on</button></div>`;
+    body.innerHTML = `<div class="push-why"><p>This ${DEVICE} will alert you when:</p><ul><li>someone gives you a task for <b>today</b></li><li>someone tags you in a comment, like <b>@${esc(String((this.teamData.members[this.user.uid] || {}).name || "you").trim().split(/\s+/)[0])}</b> or <b>@all</b></li></ul><p>You get them even when TreeFlow is closed.</p></div><div class="push-acts"><button type="button" class="btn push-no">Not now</button><button type="button" class="btn btn-primary push-yes">Turn on</button></div>`;
     const close = () => bd.classList.remove("open");
     body.querySelector(".push-no").addEventListener("click", () => { close(); APP.toast("You can turn them on later: ⋯ › Notifications"); });
     body.querySelector(".push-yes").addEventListener("click", async (e) => { e.currentTarget.disabled = true; const ok = await this.turnOnPush(); close(); if (ok) APP.toast("Notifications are on"); });
@@ -1421,7 +1484,7 @@ class Team {
     if (Notification.permission === "denied") return note("They are blocked for this site. Open the browser's site settings, allow notifications for TreeFlow, then come back here.");
     const row = (k, on, label, sub) => `<label class="tset-row push-set"><span class="tset-label">${label}<small>${sub}</small></span><span class="switch"><input type="checkbox" data-push="${k}" ${on ? "checked" : ""} /><span></span></span></label>`;
     body.innerHTML = row("on", c.on, `On this ${DEVICE}`, "Each phone or computer has its own switch")
-      + (c.on ? row("task", c.task, "A task is given to you", "Who gave it, and when it is due") + row("comment", c.comment, "A comment on your task", "Tap it to answer")
+      + (c.on ? row("task", c.task, "You get a task for today", "Not for later tasks or tasks without a date") + row("comment", c.comment, "Someone tags you in a comment", "With @your name or @all")
         + row("done", c.done, "A task you gave is finished", "Who finished it") + row("quiet", c.quiet, "Quiet at night", "9 pm to 8 am: they wait until morning")
         + `<button type="button" class="btn push-test">Send me a test</button>` : "");
     body.querySelectorAll("[data-push]").forEach(inp => inp.addEventListener("change", async () => {
