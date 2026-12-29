@@ -56,7 +56,7 @@ export function tidyTask(text, today) {
   const all = (l, n) => { const seen = new Set(); return (Array.isArray(l) ? l : []).map(line).filter((x) => x && !seen.has(x.toLowerCase()) && seen.add(x.toLowerCase())).slice(0, n); };
   const subs = all(a.subtasks, 50), min = Math.round(Number(a.minutes)), due = String(a.due || "");
   return {
-    title, description: briefOf(JSON.stringify(a)).slice(0, 9000),
+    title, description: briefOf(JSON.stringify(a), 9000),
     subtasks: subs.length > 1 ? subs : [], who: all(a.who, 10),
     due: /^\d{4}-\d\d-\d\d$/.test(due) && due >= today && Date.parse(due) ? due : "", minutes: min > 0 && min <= 6000 ? min : 0,
   };
