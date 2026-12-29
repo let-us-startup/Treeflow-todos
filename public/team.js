@@ -156,6 +156,8 @@ async function start() {
   new Team(fb).init();
 }
 
+// The box to write a comment in: 🔒 makes it private
+const COMMENT_BOX = `<div class="pv-note" role="status" hidden>🔒 Only you will see this</div><div class="pv-box"><textarea class="input" rows="1" maxlength="2000" placeholder="Comment, @ to tag" aria-label="Write a comment"></textarea><button type="button" class="pv-lock" aria-pressed="false" aria-label="Private comment" title="Private: only you will see it"><span>🔒</span></button></div><button type="button" class="btn btn-primary">Send</button>`;
 class Team {
   constructor(fb) {
     this.fb = fb;
@@ -184,7 +186,9 @@ class Team {
     this.page = null;                 // the comments page, same shape
     this.seen = null;                 // task id -> time of the newest comment this person has read (null: not loaded yet)
     this.reading = new Set();         // the feeds of comments on screen in full
-    this.commentDrafts = new Map();   // task id -> a comment typed on the page but not sent
+    this.commentDrafts = new Map();   // task id -> a comment typed on the page but not sent: { text, lock }
+    this.privates = new Map();        // task id -> this person's private comments on it, oldest first
+    this.feeds = new Set();           // the comment feeds that are open, to show a new private comment in
   }
 
   init() {
@@ -253,6 +257,7 @@ class Team {
       lastWords: (t) => this.lastWords(t),
       markAllRead: (ids) => this.markAllRead(ids),
       ago: (ms) => this.ago(ms),
+      privateNotes: (id) => this.privates.get(id) || [],
       openComments: (id) => { if (this.remoteTasks.has(id)) this.openCommentsPage(id); },
       members: () => (this.teamData && this.teamData.members) || {},
       user: () => this.user
@@ -440,6 +445,15 @@ class Team {
       if (this.ready) setTimeout(() => APP.applyRemote(() => {}, { soon: true }), 0);
       this.renderCard();
     }, (err) => this.listenError(err, "extra")));
+    // Their private comments (🔒), kept in their own space: the rules let nobody else read it
+    this.unsubs.push(onSnapshot(collection(this.db, "users", this.user.uid, "private"), (snap) => {
+      const by = this.user.uid, all = snap.docs.map(d => ({ ...d.data(), id: d.id, by, private: true })).sort((x, y) => x.at - y.at);
+      this.privates = new Map();
+      all.forEach(c => { if (!this.privates.has(c.taskId)) this.privates.set(c.taskId, []); this.privates.get(c.taskId).push(c); });
+      this.feeds.forEach(f => { if (f.loaded) f.mix(); });
+      this.renderSheetTeam();
+      if (this.ready) setTimeout(() => APP.render(), 0);
+    }, (err) => this.listenError(err, "extra")));
     this.unsubs.push(onSnapshot(collection(this.db, "users", this.user.uid, "views"), (snap) => {
       this.personalViews = snap.docs.map(d => ({ ...d.data(), id: d.id, scope: "personal", builtin: false })).filter(v => !this.teamViews.some(t => t.id === v.id));
       this.viewsLoaded.personal = true;
@@ -483,6 +497,7 @@ class Team {
     this.stopActivity();
     this.closeCommentsPage();
     this.commentDrafts.clear();
+    this.privates.clear();
     this.viewsLoaded = { team: false, personal: false };
     const box = document.getElementById("team-menu-items");
     if (box) box.remove();
@@ -758,7 +773,7 @@ class Team {
     this.commentsLoaded = false;
     box.hidden = false;
     box.innerHTML = `<div class="st-meta"></div><div class="st-head">Comments</div><div class="st-list"><div class="st-empty">Loading…</div></div>
-      <div class="st-new"><textarea class="input" rows="1" maxlength="2000" placeholder="Comment, @ to tag" aria-label="Write a comment"></textarea><button type="button" class="btn btn-primary">Send</button></div>`;
+      <div class="st-new">${COMMENT_BOX}</div>`;
     this.wireComposer(box, () => this.sheetTaskId);
     const { onSnapshot, collection, query, orderBy } = this.fb;
     this.commentUnsub = onSnapshot(query(collection(this.teamRef, "tasks", taskId, "comments"), orderBy("at", "asc")), (snap) => {
@@ -801,28 +816,38 @@ class Team {
     } else meta.innerHTML = "";
     const list = box.querySelector(".st-list");
     if (!this.commentsLoaded) return;
-    this.renderCommentList(list, this.comments, this.sheetTaskId);
+    this.renderCommentList(list, this.withPrivate(this.comments, this.sheetTaskId), this.sheetTaskId);
   }
   avatarOf(c) {
     const m = this.teamData.members[c.by] || { name: c.byName };
     return `<span class="team-avatar">${m.photo ? `<img src="${esc(m.photo)}" alt="" referrerpolicy="no-referrer" />` : esc(initials(m.name || c.byName, m.email))}</span>`;
   }
+  // The words of a comment; a private one says so, and its "@" tags nobody
+  commentHtml(c) { return `<div class="st-text">${c.private ? esc(c.text) : this.tagHtml(c.text)}</div>${c.private ? `<div class="pv-mark">🔒 Only you</div>` : ""}`; }
+  withPrivate(comments, taskId) {
+    const own = this.privates.get(taskId);
+    return own ? comments.concat(own).sort((x, y) => x.at - y.at) : comments;
+  }
   renderCommentList(list, comments, taskId) {
     const owner = this.isOwner(), me = this.user.uid;
     list.innerHTML = comments.length ? comments.map(c => {
-      return `<div class="st-comment" data-id="${esc(c.id)}">${this.avatarOf(c)}<div class="st-body"><div class="st-who"><b>${esc(this.nameOf(c.by, c.byName))}</b> · ${esc(this.ago(c.at))}${(c.by === me || owner) ? ` <button type="button" class="st-del" aria-label="Delete comment">Delete</button>` : ""}</div><div class="st-text">${this.tagHtml(c.text)}</div></div></div>`;
+      return `<div class="st-comment" data-id="${esc(c.id)}">${this.avatarOf(c)}<div class="st-body"><div class="st-who"><b>${esc(this.nameOf(c.by, c.byName))}</b> · ${esc(this.ago(c.at))}${(c.by === me || owner) ? ` <button type="button" class="st-del" aria-label="Delete comment">Delete</button>` : ""}</div>${this.commentHtml(c)}</div></div>`;
     }).join("") : `<div class="st-empty">No comments yet.</div>`;
     list.querySelectorAll(".st-del").forEach(b => b.addEventListener("click", () => this.deleteComment(b.closest(".st-comment").dataset.id, taskId)));
   }
   // The comment box in the task sheet and on the comments page
   wireComposer(box, taskIdOf) {
-    const ta = box.querySelector("textarea"), send = () => { list.hidden = true; this.addComment(ta, taskIdOf()); };
+    const lock = box.querySelector(".pv-lock"), locked = () => lock.getAttribute("aria-pressed") === "true";
+    const ta = box.querySelector("textarea"), send = () => { list.hidden = true; if (locked()) this.addPrivate(ta, taskIdOf()); else this.addComment(ta, taskIdOf()); };
+    lock.addEventListener("pointerdown", (e) => e.preventDefault()); // (the keyboard stays open)
+    lock.addEventListener("mousedown", (e) => e.preventDefault());
+    lock.addEventListener("click", () => { this.setLock(box, !locked()); ta.focus(); look(); });
     // "@": the people to tag, above the box
     const list = document.createElement("div");
     list.className = "at-list"; list.hidden = true;
     list.setAttribute("role", "listbox"); list.setAttribute("aria-label", "Tag someone");
     box.querySelector(".st-new").appendChild(list);
-    const typed = () => { const m = /(?:^|\s)@([^@\n]{0,40})$/.exec(ta.value.slice(0, ta.selectionStart)); return m && ta.selectionStart === ta.selectionEnd ? m[1] : null; };
+    const typed = () => { if (locked()) return null; const m = /(?:^|\s)@([^@\n]{0,40})$/.exec(ta.value.slice(0, ta.selectionStart)); return m && ta.selectionStart === ta.selectionEnd ? m[1] : null; };
     const look = () => {
       const q = typed(), found = q === null ? [] : this.tagChoices(q, taskIdOf());
       list.hidden = !found.length;
@@ -856,6 +881,12 @@ class Team {
       if (e.key === "Enter") { e.stopPropagation(); if (!e.shiftKey) { e.preventDefault(); send(); } }
     });
     box.querySelector(".st-new .btn").addEventListener("click", send);
+  }
+  // 🔒 on or off in a comment box
+  setLock(box, on) {
+    box.querySelector(".pv-lock").setAttribute("aria-pressed", String(on));
+    box.querySelector(".pv-note").hidden = !on;
+    box.querySelector("textarea").placeholder = on ? "Private comment" : "Comment, @ to tag";
   }
   // Who fits what was typed after "@": the task's own people first, "all" for everyone
   tagChoices(q, taskId) {
@@ -961,12 +992,16 @@ class Team {
   // Live comments of a task, oldest first; `last` limits it to the newest few.
   commentFeed(taskId, last, onChange) {
     const { onSnapshot, collection, query, orderBy, limitToLast } = this.fb;
-    const feed = { taskId, comments: [], loaded: false };
-    feed.unsub = onSnapshot(query(collection(this.teamRef, "tasks", taskId, "comments"), orderBy("at", "asc"), ...(last ? [limitToLast(last)] : [])), (snap) => {
-      feed.comments = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    // team: what everyone sees; comments: with this person's private ones among them
+    const feed = { taskId, team: [], comments: [], loaded: false };
+    feed.mix = () => { const all = this.withPrivate(feed.team, taskId); feed.comments = last ? all.slice(-last) : all; onChange(); };
+    this.feeds.add(feed);
+    const stop = onSnapshot(query(collection(this.teamRef, "tasks", taskId, "comments"), orderBy("at", "asc"), ...(last ? [limitToLast(last)] : [])), (snap) => {
+      feed.team = snap.docs.map(d => ({ id: d.id, ...d.data() }));
       feed.loaded = true;
-      onChange();
-    }, (err) => { console.warn("Comments:", err.code || err); feed.loaded = true; onChange(); });
+      feed.mix();
+    }, (err) => { console.warn("Comments:", err.code || err); feed.loaded = true; feed.mix(); });
+    feed.unsub = () => { this.feeds.delete(feed); stop(); };
     return feed;
   }
   // Someone else tagged you, or wrote on a task that is yours (assigned to you or made by you), and you haven't opened its comments since
@@ -1002,9 +1037,9 @@ class Team {
     return () => save(was);
   }
   markRead(feed) {
-    if (document.visibilityState !== "visible" || !feed.comments.length || !this.seen) return;
-    const id = feed.taskId, at = Math.max(...feed.comments.map(c => c.at));
-    if ((this.seen.get(id) || 0) >= at || feed.comments.every(c => c.by === this.user.uid)) return;
+    if (document.visibilityState !== "visible" || !feed.team.length || !this.seen) return;
+    const id = feed.taskId, at = Math.max(...feed.team.map(c => c.at));
+    if ((this.seen.get(id) || 0) >= at || feed.team.every(c => c.by === this.user.uid)) return;
     this.seen.set(id, at);
     this.fb.setDoc(this.fb.doc(this.db, "users", this.user.uid, "prefs", "seen"), { seen: { [id]: at } }, { merge: true }).catch(err => console.warn("Read comments not saved:", err.code || err));
     this.renderCard();
@@ -1022,10 +1057,10 @@ class Team {
   renderCard() {
     const el = $("focused-root-comments"), f = this.card;
     if (!el || !f || !f.loaded) return;
-    const n = Math.max(f.comments.length, (this.remoteTasks.get(f.taskId) || {}).commentCount || 0);
+    const n = Math.max(f.team.length, (this.remoteTasks.get(f.taskId) || {}).commentCount || 0) + (this.privates.get(f.taskId) || []).length;
     const t = this.remoteTasks.get(f.taskId), news = this.unread(t), fresh = (c) => news && c.by !== this.user.uid && c.at > (this.seen.get(f.taskId) || 0) && c.at >= t.lastComment.at;
     el.innerHTML = `<span class="cc-head"><span>💬 ${f.comments.length ? `${n} comment${n === 1 ? "" : "s"}` : "Add a comment"}</span><i aria-hidden="true">›</i></span>`
-      + f.comments.map(c => `<span class="cc-row${fresh(c) ? " unread" : ""}">${this.avatarOf(c)}<span class="cc-text"><b>${esc(this.nameOf(c.by, c.byName).split(" ")[0])}</b> ${esc(c.text)}</span><span class="cc-when">${esc(this.ago(c.at))}</span></span>`).join("");
+      + f.comments.map(c => `<span class="cc-row${fresh(c) ? " unread" : ""}">${this.avatarOf(c)}<span class="cc-text"><b>${esc(this.nameOf(c.by, c.byName).split(" ")[0])}</b> ${c.private ? "🔒 " : ""}${esc(c.text)}</span><span class="cc-when">${esc(this.ago(c.at))}</span></span>`).join("");
     el.hidden = false;
     el.onclick = () => this.openCommentsPage(f.taskId);
   }
@@ -1040,7 +1075,7 @@ class Team {
       pg.setAttribute("aria-label", "Comments");
       pg.innerHTML = `<div class="cp-head"><button type="button" class="btn" aria-label="Back">←</button><div class="cp-titles"><h3>Comments &amp; activity</h3><div class="cp-task"></div></div></div>
         <div class="st-list"></div>
-        <div class="st-new"><textarea class="input" rows="1" maxlength="2000" placeholder="Comment, @ to tag" aria-label="Write a comment"></textarea><button type="button" class="btn btn-primary">Send</button></div>`;
+        <div class="st-new">${COMMENT_BOX}</div>`;
       pg.querySelector(".cp-head .btn").addEventListener("click", () => this.closeCommentsPage());
       document.addEventListener("keydown", (e) => { if (e.key !== "Escape" || !this.page) return; e.stopPropagation(); const l = pg.querySelector(".at-list"); if (!l.hidden) l.hidden = true; else this.closeCommentsPage(); }, true);
       this.wireComposer(pg, () => this.page && this.page.taskId);
@@ -1051,7 +1086,9 @@ class Team {
     pg.querySelector(".cp-task").textContent = t.title || "";
     pg.querySelector(".st-list").innerHTML = `<div class="st-empty">Loading…</div>`;
     const ta = pg.querySelector("textarea");
-    ta.value = this.commentDrafts.get(taskId) || "";
+    const draft = this.commentDrafts.get(taskId) || { text: "", lock: false }; // (a private one stays private)
+    ta.value = draft.text;
+    this.setLock(pg, draft.lock);
     pg.classList.add("open");
     ta.dispatchEvent(new Event("input"));
     const page = this.page = this.chatFeed(taskId, () => { if (this.page === page) this.renderCommentsPage(); });
@@ -1107,14 +1144,14 @@ class Team {
       day = d;
       if (e) return head + `<div class="ch-event">${esc(this.nameOf(e.by, e.byName).split(" ")[0])} ${esc(words(e))} · ${esc(time(at))}</div>`;
       const mine = c.by === me;
-      return head + `<div class="st-comment${mine ? " mine" : ""}" data-id="${esc(c.id)}">${this.avatarOf(c)}<div class="st-body"><div class="st-who">${mine ? "" : `<b>${esc(this.nameOf(c.by, c.byName))}</b> · `}${esc(time(at))}${mine || owner ? ` <button type="button" class="st-del" aria-label="Delete comment" title="Delete">✕</button>` : ""}</div><div class="st-text">${this.tagHtml(c.text)}</div></div></div>`;
+      return head + `<div class="st-comment${mine ? " mine" : ""}" data-id="${esc(c.id)}">${this.avatarOf(c)}<div class="st-body"><div class="st-who">${mine ? "" : `<b>${esc(this.nameOf(c.by, c.byName))}</b> · `}${esc(time(at))}${mine || owner ? ` <button type="button" class="st-del" aria-label="Delete comment" title="Delete">✕</button>` : ""}</div>${this.commentHtml(c)}</div></div>`;
     }).join("") + (f.comments.length ? "" : `<div class="st-empty">No comments yet.</div>`);
     list.querySelectorAll(".st-del").forEach(b => b.addEventListener("click", () => this.deleteComment(b.closest(".st-comment").dataset.id, f.taskId)));
   }
   closeCommentsPage() {
     if (!this.page) return;
     const pg = $("comments-page"), text = pg.querySelector("textarea").value;
-    if (text.trim()) this.commentDrafts.set(this.page.taskId, text); else this.commentDrafts.delete(this.page.taskId);
+    if (text.trim()) this.commentDrafts.set(this.page.taskId, { text, lock: pg.querySelector(".pv-lock").getAttribute("aria-pressed") === "true" }); else this.commentDrafts.delete(this.page.taskId);
     this.page.unsub();
     this.page = null;
     pg.classList.remove("open");
@@ -1138,8 +1175,21 @@ class Team {
     const t = this.remoteTasks.get(taskId); // only who is tagged; the others see the dot in TreeFlow
     if (t) this.tell(tagged.map(u => ({ u, kind: "comment", task: taskId, title: t.title, text })));
   }
+  // A private comment: only in this person's own space, so no count on the task, nothing in the activity, nobody told
+  async addPrivate(ta, taskId) {
+    const text = ta.value.trim();
+    if (!text || !taskId) return;
+    if (!this.remoteTasks.has(taskId)) { APP.toast("Save the task first, then comment"); return; }
+    const { doc, collection, setDoc } = this.fb;
+    ta.value = ""; ta.style.height = "auto";
+    try { await setDoc(doc(collection(this.db, "users", this.user.uid, "private")), { taskId, text: text.slice(0, 2000), at: Date.now() }); } catch (err) { ta.value = text; this.writeError(err); }
+  }
   async deleteComment(id, taskId, sure) {
     if (!taskId || (!sure && !confirm("Delete this comment?"))) return;
+    if ((this.privates.get(taskId) || []).some(c => c.id === id)) {
+      try { await this.fb.deleteDoc(this.fb.doc(this.db, "users", this.user.uid, "private", id)); } catch (err) { this.writeError(err); }
+      return;
+    }
     const { writeBatch, doc, increment } = this.fb;
     const b = writeBatch(this.db);
     b.delete(doc(this.teamRef, "tasks", taskId, "comments", id));
