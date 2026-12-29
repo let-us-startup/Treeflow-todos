@@ -15614,7 +15614,7 @@
         const panel = document.getElementById("group-options");
         chips.innerHTML = `<div class="prop-boxes"></div><div class="prop-row"></div><div class="prop-extra"></div>`;
         // What nearly every task needs has its own box, always in the same place; the rest is in the row under it, and what
-        // is switched on (from More, tags, "Do it now") shows in a line of its own, so nothing else moves.
+        // is switched on (from More, tags, "Do it now") shows in a line of its own, after the reminder, so nothing else moves.
         const [boxes, line, extra] = chips.children;
         const fillBox = (b, label, icon, value) => {
           b.classList.add("prop-box");
@@ -15787,7 +15787,7 @@
           rb.setAttribute("aria-haspopup", "dialog");
           rb.innerHTML = `<span aria-hidden="true">⏰</span><span>${rem ? escapeHtml(remindLabel(rem, sheetRemindDates(modalState))) : "Remind me"}</span>`;
           rb.addEventListener("click", () => openRemind());
-          extra.appendChild(rb);
+          extra.prepend(rb);
         }
 
         // One Tags chip: pick from every group, or create a new tag

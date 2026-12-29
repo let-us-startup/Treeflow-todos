@@ -2,7 +2,7 @@
 const { chromium, devices } = require('playwright');
 const fs = require('fs'), path = require('path'), http = require('http');
 const { ok, wait, until, local, direct, gateText, uidOf, done, OWNER, DEV } = require('./helpers'), { phone, openIt } = require('./push-phone');
-const PORT = 8773, PUSH = 8774, HOME = `http://localhost:${PORT}/?emulator=1&owner=${OWNER}`;
+const PORT = 8783, PUSH = 8784, HOME = `http://localhost:${PORT}/?emulator=1&owner=${OWNER}`;
 (async () => {
   let down = false; const all = { mine: phone('mine', PUSH), dev: phone('dev', PUSH) };
   http.createServer((q, r) => { const bits = []; q.on('data', d => bits.push(d)); q.on('end', () => { if (down) { r.writeHead(503); return r.end(); } const p = all[q.url.slice(1)]; p.got.push(openIt(p, Buffer.concat(bits))); r.writeHead(201); r.end(); }); }).listen(PUSH);
@@ -25,11 +25,11 @@ const PORT = 8773, PUSH = 8774, HOME = `http://localhost:${PORT}/?emulator=1&own
   const shot = (p, n) => p.screenshot({ path: path.resolve(__dirname, `../../screenshots/${n}.png`), scale: 'css' }), say = () => A.innerText('.rem-say'), chip = () => A.innerText('#sheet-remind-chip');
   const pickDay = async (p, day) => { while (!await p.$(`#dates-backdrop .dp-day[data-iso="${day}"]`)) await p.tap('#dates-backdrop [data-nav="1"]'); await p.tap(`#dates-backdrop .dp-day[data-iso="${day}"]`); };
   // A new task without dates: the clock opens, then it asks for the days
-  await A.tap('#fab-add-task'); await A.fill('#task-title-input', 'Call the bank'); await wait(400); await shot(A, 't210-sheet'); await A.tap('#sheet-remind-chip');
-  ok(await A.evaluate(() => window.__clock) === 1, "the phone's clock opens at once"); ok(/no date yet[\s\S]*On a date[\s\S]*Every day[\s\S]*Certain days/.test(await A.innerText('.rem-when')) && await A.isDisabled('.rem-set'), 'asks when'); await shot(A, 't210-ask');
-  await A.fill('#rem-time', '21:30'); await A.tap('.rem-when [data-on="days"]'); ok(/Tap the days/.test(await say()), 'certain days: which'); await A.tap('.rem-when [data-day="1"]'); await A.tap('.rem-when [data-day="4"]'); ok(/Mon, Thu at 9:30 PM, until the task is done/.test(await say()), await say()); await shot(A, 't210-days');
-  await A.tap('.rem-when [data-on="due"]'); await pickDay(A, iso(3)); ok(/at 9:30 PM/.test(await say()) && !await A.isDisabled('.rem-set'), 'a day from the calendar: ' + await say()); await shot(A, 't210-date'); await A.tap('.rem-set');
-  ok(/^⏰\s*9:30 PM · /.test(await chip()) && !/Add/.test(await A.innerText('#sheet-dates-chip')), 'the sheet shows both: ' + await chip()); await shot(A, 't210-set'); await A.tap('#btn-save-task');
+  await A.tap('#fab-add-task'); await A.fill('#task-title-input', 'Call the bank'); await wait(400); await shot(A, 't212-sheet'); await A.tap('#sheet-remind-chip');
+  ok(await A.evaluate(() => window.__clock) === 1, "the phone's clock opens at once"); ok(/no date yet[\s\S]*On a date[\s\S]*Every day[\s\S]*Certain days/.test(await A.innerText('.rem-when')) && await A.isDisabled('.rem-set'), 'asks when'); await shot(A, 't212-ask');
+  await A.fill('#rem-time', '21:30'); await A.tap('.rem-when [data-on="days"]'); ok(/Tap the days/.test(await say()), 'certain days: which'); await A.tap('.rem-when [data-day="1"]'); await A.tap('.rem-when [data-day="4"]'); ok(/Mon, Thu at 9:30 PM, until the task is done/.test(await say()), await say()); await shot(A, 't212-days');
+  await A.tap('.rem-when [data-on="due"]'); await pickDay(A, iso(3)); ok(/at 9:30 PM/.test(await say()) && !await A.isDisabled('.rem-set'), 'a day from the calendar: ' + await say()); await shot(A, 't212-date'); await A.tap('.rem-set');
+  ok(/^⏰\s*9:30 PM · /.test(await chip()) && !/Add/.test(await A.innerText('#sheet-dates-chip')), 'the sheet shows both: ' + await chip()); await shot(A, 't212-set'); await A.tap('#btn-save-task');
   const plan = () => { const p = store.get('push-plan'); return p ? JSON.parse(p.buf) : {}; }, mine = (u = a) => { const p = store.get('push-remind/' + u); return p ? JSON.parse(p.buf).list : {}; }, idOf = (p, t) => p.evaluate((t) => window.TreeFlowApp.getState().tasks.find(x => x.title === t).id, t);
   const bank = await idOf(A, 'Call the bank'); ok(await until(() => mine()[bank], 8000), 'the server has it soon'); ok(mine()[bank].time === '21:30' && plan().tasks[bank] === `|${iso(3)}||`, JSON.stringify([mine(), plan().tasks]));
   // Nobody else sees it
@@ -44,7 +44,7 @@ const PORT = 8773, PUSH = 8774, HOME = `http://localhost:${PORT}/?emulator=1&own
   // From start to due: every day. Changed by a teammate, done, back, deleted
   const T = (id, m) => local(A, `st.tasks.push({ id: a[0], title: a[0], parentId: null, completed: false, tagIds: [], createdAt: 5, updatedAt: 1, order: 5, ...a[1] });`, [id, m]); await T('Range', { startDate: iso(1), dueDate: iso(4) }); await T('Daily', { dueDate: iso(1), repeatDays: [0, 1, 2, 3, 4, 5, 6] }); await T('Sub', { parentId: 'Range' }); await wait(600);
   const edit = async (id) => { await A.evaluate((id) => window.TreeFlowApp.openTask(id), id); await wait(300); await A.evaluate(() => document.getElementById('focused-root-edit-btn').click()); await wait(400); };
-  await edit('Range'); await A.tap('#sheet-remind-chip'); ok(/Every day at [\s\S]* from Tomorrow to /.test(await say()), 'start and due: every day between: ' + await say()); await shot(A, 't210-range'); await A.fill('#rem-time', '10:15'); await A.tap('.rem-set'); await A.tap('#btn-save-task'); await until(() => mine().Range, 8000);
+  await edit('Range'); await A.tap('#sheet-remind-chip'); ok(/Every day at [\s\S]* from Tomorrow to /.test(await say()), 'start and due: every day between: ' + await say()); await shot(A, 't212-range'); await A.fill('#rem-time', '10:15'); await A.tap('.rem-set'); await A.tap('#btn-save-task'); await until(() => mine().Range, 8000);
   ok(!(await go(0, '10:15')).length && (await go(1, '10:15')).length === 1 && (await go(2, '10:15')).length === 1 && (await go(4, '10:15')).length === 1 && !(await go(5, '10:15')).length, 'rings from start to due');
   const sync = async (p) => { await wait(900); await p.evaluate(() => { window.__tfTeam.planDue = true; return window.__tfTeam.sendPlan(); }); };
   await until(() => B.evaluate(() => window.TreeFlowApp.getState().tasks.some(t => t.id === 'Range'))); await local(B, `st.tasks.find(t => t.id === 'Range').dueDate = a;`, iso(6)); await sync(B); ok((await go(5, '10:15')).length === 1, 'a teammate moved the due date: it follows, with my app closed');
@@ -59,6 +59,6 @@ const PORT = 8773, PUSH = 8774, HOME = `http://localhost:${PORT}/?emulator=1&own
   // An older app that sends no tasks doesn't switch reminders off; a stranger sends nothing
   await A.evaluate(() => window.__tfTeam.videoCall('POST', '/plan', { people: {} }, '/api/push')); ok(plan().tasks.Range, 'an older app: they stay'); await A.evaluate(() => window.__tfTeam.videoCall('POST', '/plan', { people: {}, tasks: {}, mine: { zone: 'x', list: { q: { time: '99:00', on: 'due' }, z: { time: '08:00', on: 'due' } } } }, '/api/push')); ok(Object.keys(mine()).join() === 'z', 'only real times');
   // Folders have none; the computer
-  await A.reload(); await until(() => A.evaluate(() => window.__tfTeam && window.__tfTeam.ready), 15000); await until(() => A.evaluate(() => window.__tfTeam.reminders.size === 4)); await A.setViewportSize({ width: 1280, height: 800 }); await edit('Range'); ok(/10:15 AM · Every day until/.test(await chip()), 'after a reload: ' + await chip()); await A.click('#sheet-remind-chip'); await shot(A, 't210-desk'); ok(/blocked/.test(await A.innerText('.rem-note')), 'says that notifications are blocked');
+  await A.reload(); await until(() => A.evaluate(() => window.__tfTeam && window.__tfTeam.ready), 15000); await until(() => A.evaluate(() => window.__tfTeam.reminders.size === 4)); await A.setViewportSize({ width: 1280, height: 800 }); await edit('Range'); ok(/10:15 AM · Every day until/.test(await chip()), 'after a reload: ' + await chip()); await A.click('#sheet-remind-chip'); await shot(A, 't212-desk'); ok(/blocked/.test(await A.innerText('.rem-note')), 'says that notifications are blocked');
   await browser.close(); done(A, B);
 })().catch(e => { console.log('Error: ' + e.stack); process.exit(1); });
