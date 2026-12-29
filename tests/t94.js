@@ -31,7 +31,8 @@ const { chromium, devices } = require('./with-priority');
   ok(t.startDate === '2026-12-21' && t.dueDate === '2026-12-28' && !(await p.isVisible('#dates-backdrop.open')), 'range saved and closed: ' + t.startDate + ' → ' + t.dueDate);
   ok((await p.textContent('#toast')).includes('→'), 'toast shows the range');
   // clear due
-  await chip().tap(); await p.waitForTimeout(200);
+  // (it starts later now, so it waits under Coming up)
+  await p.tap('.prio-coming'); await p.waitForTimeout(200); await p.locator('.prio-coming-list [data-quick="due"]').first().tap(); await p.waitForTimeout(200);
   await p.tap('#dates-backdrop .dp-day.due'); await p.waitForTimeout(200);
   ok(!(await get()).dueDate, 'the due day again clears it');
   ok(!errs.length, 'no errors ' + errs.join(';'));

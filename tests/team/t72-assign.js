@@ -87,7 +87,7 @@ const row = (title) => `#task-output .task-row:has(.task-title-btn:text-is("${ti
   await A.evaluate(() => { window.TreeFlowApp.getState().personFilter = '__none'; window.TreeFlowApp.render(); });
   const visNone = await visible(A);
   ok(visNone.includes('Logo') && visNone.includes('Release') && !visNone.includes('Payments'), 'Nobody\'s filter shows unassigned tasks');
-  ok(await A.evaluate(() => { const r = [...document.querySelectorAll('#task-output .task-row')].find(r => /Release/.test(r.textContent)); return r && /Do now/.test(r.textContent); }), 'Release is #1 among unassigned priorities');
+  ok(await A.evaluate(() => { const r = [...document.querySelectorAll('#task-output .task-row')].find(r => /Release/.test(r.textContent)); return r && !!r.querySelector('.prio-badge') && !/Do now/.test(r.textContent); }), 'Release (due tomorrow) has its ★ but waits for its day');
   await A.evaluate(() => { window.TreeFlowApp.getState().personFilter = null; window.TreeFlowApp.render(); });
 
   // 4. New task while filtered to Mine is the developer's

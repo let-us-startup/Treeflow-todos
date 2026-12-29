@@ -10,10 +10,10 @@ const { chromium, devices } = require('./with-priority');
     const s = window.TreeFlowApp.getState(); const now = Date.now();
     const T = (id, title, rank, extra) => Object.assign({ id, title, prioRank: rank, completed: false, tagIds: [], parentId: null, createdAt: 1, updatedAt: 1 }, extra);
     s.tasks = [
-      T('a', 'Alpha', 1, { dueDate: '2030-05-10', estimateMin: 60, startDate: '2030-05-03', updatedAt: now - 5000 }),
-      T('b', 'Bravo', 2, { dueDate: '2030-05-01', estimateMin: 15, updatedAt: now - 1000 }),
-      T('c', 'Charlie', 3, { estimateMin: 120, startDate: '2030-05-01', updatedAt: now - 9000 }),
-      T('d', 'Delta', 4, { dueDate: '2030-05-05', updatedAt: now - 3000 }),
+      T('a', 'Alpha', 1, { dueDate: '2020-05-10', estimateMin: 60, startDate: '2020-05-03', updatedAt: now - 5000 }),
+      T('b', 'Bravo', 2, { dueDate: '2020-05-01', estimateMin: 15, updatedAt: now - 1000 }),
+      T('c', 'Charlie', 3, { estimateMin: 120, startDate: '2020-05-01', updatedAt: now - 9000 }),
+      T('d', 'Delta', 4, { dueDate: '2020-05-05', updatedAt: now - 3000 }),
     ];
     s.prioShowAll = true;
     localStorage.setItem('treeflow_state_v1', JSON.stringify(s));
