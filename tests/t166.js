@@ -14,7 +14,7 @@ const path = require('path');
   const late = () => p.evaluate(() => { const g = document.querySelector('.later-group'); return g ? g.querySelector('.group-header').innerText.replace(/\s+/g, ' ').trim() + (g.querySelector('.group-body.collapsed') ? '' : ': ' + [...g.querySelectorAll('.task-row')].map(x => x.dataset.taskId).join()) : ''; });
   const status = async (id, name) => { await p.locator(`#task-output .task-row[data-task-id="${id}"] .task-checkbox`).first().tap(); await p.waitForTimeout(200); await p.tap(`#pick-backdrop .pick-item:has(.pick-name:text-is("${name}"))`); await p.waitForTimeout(300); };
   await load('s.collapsedTaskIds = {};');
-  await mode('execute'); await p.evaluate(() => { const s = window.TreeFlowApp.getState(); s.showPriority = true; s.showTotal = true; s.flatView = true; s.groupByPrimary = 'none'; s.dueFilter = []; s.selectedTagIds = []; s.statusFilter = []; s.collapsedTaskIds = {}; window.TreeFlowApp.render(); });
+  await mode('execute'); await p.evaluate(() => { const s = window.TreeFlowApp.getState(); s.showPriority = true; s.flatView = true; s.groupByPrimary = 'none'; s.dueFilter = []; s.selectedTagIds = []; s.statusFilter = []; s.collapsedTaskIds = {}; window.TreeFlowApp.render(); });
   ok(await late() === '', 'nothing put aside: no Later group'); const before = await p.textContent('#task-count-pill'); console.log('total:', before);
   ok(/2h 30m left/.test(before), 'all of it counts');
   await status('Two', 'Later'); ok(/^Later · out of Execute until you bring it back/.test(await p.textContent('#toast')), 'the message: ' + await p.textContent('#toast'));

@@ -14,7 +14,7 @@ const path = require('path');
     // The parent's own guess is 10h, its subtasks say 1h + 30m
     s.tasks = [T('par', 'Parent', { dueDate: iso(0), estimateMin: 600 }), T('k1', 'Kid one', { parentId: 'par', estimateMin: 60, dueDate: iso(0) }), T('k2', 'Kid two', { parentId: 'par', estimateMin: 30 }),
       T('tom', 'Tomorrow job', { dueDate: iso(1), estimateMin: 120 }), T('some', 'Someday job', { estimateMin: 1200 }), T('fol', 'Folder', { isFolder: true }), T('inf', 'In folder', { parentId: 'fol', dueDate: iso(1), estimateMin: 15 })];
-    const V = (id, name, x) => Object.assign({ id, name, builtin: false, groupByPrimary: 'due', groupBySecondary: 'none', sortBy: 'manual', showCompleted: false, includeSubtasks: true, flatView: false, selectedTagIds: [], dueFilter: [], hiddenGroups: [], showTotal: true }, x);
+    const V = (id, name, x) => Object.assign({ id, name, builtin: false, groupByPrimary: 'due', groupBySecondary: 'none', sortBy: 'manual', showCompleted: false, includeSubtasks: true, flatView: false, selectedTagIds: [], dueFilter: [], hiddenGroups: [] }, x);
     s.views.push(V('v1', 'Mine'), V('v2', 'Stat', { groupByPrimary: 'status' }));
     localStorage.setItem('treeflow_state_v1', JSON.stringify(s));
   });
@@ -42,11 +42,7 @@ const path = require('path');
   ok(await total() === '4 tasks · 3h 45m left', 'a header without its number still counts: ' + await total());
   ok(/^2h 15m\s*⋯$/.test(await text('Tomorrow')) && await open('Tomorrow'), 'number hidden; start folded off: opens: ' + await text('Tomorrow'));
   await menu('Today'); ok(!(await on('folded')), 'Today starts open'); await sw('folded'); await shut(); ok(!(await open('Today')), 'start folded: closes');
-  ok(await p.evaluate(() => window.TreeFlowApp.viewDiffers(window.TreeFlowApp.getState().views.find(v => v.id === 'v1'))), 'the view has changes to save');
-  // Not saved: gone. Saved: kept.
-  await view('Stat'); await view('Mine'); ok(/20h/.test(await text('No Due Date')) && await open('Today'), 'not saved: back as it was');
-  await menu('No Due Date'); await sw('hours'); await shut(); await menu('Tomorrow'); await sw('folded'); await shut(); await menu('Today'); await sw('folded'); await shut();
-  await p.evaluate(() => { document.getElementById('btn-toggle-filters') && document.getElementById('btn-toggle-filters').click(); }); await p.evaluate(() => document.getElementById('btn-drawer-update-view').click()); await p.waitForTimeout(250);
+  ok(await p.evaluate(() => !window.TreeFlowApp.viewDiffers(window.TreeFlowApp.getState().views.find(v => v.id === 'v1'))), 'kept in the view right away: nothing left to save');
   await view('Stat'); ok(/h/.test(await total()), 'another view has its own'); await view('Mine');
   ok(await total() === '4 tasks · 3h 45m left' && !(await open('Today')) && await open('Tomorrow') && !(await open('No Due Date')), 'saved with the view: hours and folds');
   await head('Today').locator('.group-header-left').tap(); await p.waitForTimeout(150); ok(await open('Today'), 'a folded group still opens with a tap');
@@ -66,7 +62,7 @@ const path = require('path');
   await p.evaluate(() => { const s = window.TreeFlowApp.getState(); s.tasks.find(t => t.id === 'tom').isGoal = false; s.tasks.find(t => t.id === 'par').isGoal = true; window.TreeFlowApp.render(); }); await p.waitForTimeout(150);
   ok(await total() === '2 tasks · 1h 30m left', 'a goal that is in Today counts there, once: ' + await total());
   await p.evaluate(() => { window.TreeFlowApp.getState().tasks.find(t => t.id === 'par').isGoal = false; window.TreeFlowApp.render(); }); await p.waitForTimeout(150);
-  await menu('Goals'); ok(await p.locator('#pick-backdrop .group-switch').count() === 3 && await p.locator('#pick-backdrop .pick-item').count() === 1 && await p.isVisible('#group-hide-some'), 'Goals: the switches and Hide some tasks'); ok(/never in the total/.test(await p.textContent('#pick-backdrop .group-switches')), 'and says so'); await sw('hours'); await sw('folded'); await shut();
+  await menu('Goals'); ok(await p.locator('#pick-backdrop .group-switch').count() === 3 && await p.locator('#pick-backdrop .pick-item').count() === 1 && await p.isVisible('#group-hide-some'), 'Goals: the switches and Hide some tasks'); ok(!/total/.test(await p.textContent('#pick-backdrop .group-switches')), 'nothing about a total there'); await sw('hours'); await sw('folded'); await shut();
   ok(/· 1h 30m left$/.test(await total()) && !/h/.test(await text('Goals')) && !(await open('Goals')), 'its hours off, folded: ' + await total());
   // A group you added: saved right away
   await p.evaluate(() => { const v = window.TreeFlowApp.getState().views.find(v => v.id === 'v1'); v.extraGroups = [{ id: 'g1', name: 'Extra', groupByPrimary: 'none', sortBy: 'manual', dueFilter: ['none'], statusFilter: [], selectedTagIds: [] }]; window.TreeFlowApp.render(); }); await p.waitForTimeout(150);

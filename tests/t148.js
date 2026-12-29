@@ -14,7 +14,7 @@ const path = require('path');
     s.tagGroups = [{ id: 'g1', name: 'Goals', tags: [{ id: 'goal', name: 'goals', color: '#22c55e' }] }, { id: 'g2', name: 'Feature', tags: [{ id: 'feat', name: 'chat', color: '#38bdf8' }] }];
     s.tasks = [T('a', 'Launch app v1', { tagIds: ['goal'], estimateMin: 60 }), T('a1', 'Store listing', { parentId: 'a', dueDate: iso(0), estimateMin: 60 }), T('b', '100 paying customers', { tagIds: ['goal'], dueDate: iso(0), estimateMin: 30 }),
       T('c', 'Reply to emails', { dueDate: iso(0), estimateMin: 30 }), T('d', 'Later thing', { dueDate: iso(20) }), T('e', 'Old goal', { tagIds: ['goal'], completed: true, completedAt: 5 })];
-    s.views.push({ id: 'vt', name: 'Today', builtin: false, groupByPrimary: 'none', groupBySecondary: 'none', sortBy: 'manual', showCompleted: false, includeSubtasks: false, flatView: true, selectedTagIds: [], dueFilter: ['today'], hiddenGroups: [], showTotal: true });
+    s.views.push({ id: 'vt', name: 'Today', builtin: false, groupByPrimary: 'none', groupBySecondary: 'none', sortBy: 'manual', showCompleted: false, includeSubtasks: false, flatView: true, selectedTagIds: [], dueFilter: ['today'], hiddenGroups: [] });
     localStorage.setItem('treeflow_state_v1', JSON.stringify(s));
   });
   await p.reload(); await p.waitForTimeout(300);

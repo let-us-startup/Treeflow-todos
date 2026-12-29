@@ -4,8 +4,8 @@ const fs = require('fs'), path = require('path'), http = require('http');
 const PUBLIC = path.resolve(__dirname, '../../public');
 module.exports = async function videoServer() {
   // (as .mjs copies: there is no package.json that says they are modules)
-  const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'tf-worker-')); for (const f of ['video', 'files', 'cost', 'voice']) fs.writeFileSync(path.join(dir, f + '.mjs'), fs.readFileSync(path.resolve(__dirname, `../../worker/${f}.js`), 'utf8').replace(/"\.\/(video|cost)\.js"/g, '"./$1.mjs"'));
-  const w = { ...await import(path.join(dir, 'video.mjs')), ...await import(path.join(dir, 'files.mjs')), ...await import(path.join(dir, 'cost.mjs')), ...await import(path.join(dir, 'voice.mjs')) }; fs.rmSync(dir, { recursive: true });
+  const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'tf-worker-')); for (const f of ['video', 'files', 'cost', 'voice', 'push']) fs.writeFileSync(path.join(dir, f + '.mjs'), fs.readFileSync(path.resolve(__dirname, `../../worker/${f}.js`), 'utf8').replace(/"\.\/(video|cost)\.js"/g, '"./$1.mjs"'));
+  const w = { ...await import(path.join(dir, 'video.mjs')), ...await import(path.join(dir, 'files.mjs')), ...await import(path.join(dir, 'cost.mjs')), ...await import(path.join(dir, 'voice.mjs')), ...await import(path.join(dir, 'push.mjs')) }; fs.rmSync(dir, { recursive: true });
   const store = new Map(), ups = new Map(), log = []; let upN = 0;
   const put = (k, buf, o = {}) => { store.set(k, { buf, at: new Date(), ...o }); return obj(k); };
   const obj = (k, r) => { const x = store.get(k); if (!x) return null; const b = r ? x.buf.subarray(r.offset, r.offset + r.length) : x.buf; return { size: x.buf.length, httpMetadata: x.httpMetadata, customMetadata: x.customMetadata, body: b, json: async () => JSON.parse(x.buf.toString()), arrayBuffer: async () => new Uint8Array(x.buf).buffer }; };
@@ -46,7 +46,7 @@ module.exports = async function videoServer() {
     if (body && body.length) headers['content-length'] = String(body.length);
     Object.keys(headers).filter(k => k[0] === ':').forEach(k => delete headers[k]);
     if ((/\/part\//.test(url.pathname) || (/api\/file\//.test(url.pathname) && method === 'PUT')) && ctl.slow) await new Promise(r => setTimeout(r, ctl.slow));
-    const res = await (/^\/api\/file/.test(url.pathname) ? w.files : url.pathname === '/api/cost' ? w.cost : url.pathname === '/api/voice' ? w.voice : w.video)(new Request(url, { method, headers, body: body && body.length ? body : undefined }), ctl.on ? env : {}, url);
+    const res = await (/^\/api\/file/.test(url.pathname) ? w.files : url.pathname === '/api/cost' ? w.cost : url.pathname === '/api/voice' ? w.voice : /^\/api\/push/.test(url.pathname) ? w.push : w.video)(new Request(url, { method, headers, body: body && body.length ? body : undefined }), ctl.on ? env : {}, url);
     let out = Buffer.from(await res.arrayBuffer());
     if (ctl.piece && /"part":/.test(out.toString('latin1', 0, 400))) out = Buffer.from(JSON.stringify({ ...JSON.parse(out), part: ctl.piece }));
     const h = Object.fromEntries(res.headers); if (h['content-length']) h['content-length'] = String(out.length);
@@ -56,7 +56,7 @@ module.exports = async function videoServer() {
   const listen = (port) => new Promise(ok => http.createServer((q, r) => { const bits = []; q.on('data', d => bits.push(d)); q.on('end', async () => {
     const u = new URL(q.url, 'http://localhost:' + port);
     try {
-      if (/^\/api\/(video|file|cost|voice)/.test(u.pathname)) { const a = await answer(q.method, u, { ...q.headers }, Buffer.concat(bits)); r.writeHead(a.status, a.headers); return r.end(a.body); }
+      if (/^\/api\/(video|file|cost|voice|push)/.test(u.pathname)) { const a = await answer(q.method, u, { ...q.headers }, Buffer.concat(bits)); r.writeHead(a.status, a.headers); return r.end(a.body); }
       const f = path.join(PUBLIC, u.pathname === '/' ? 'index.html' : u.pathname); r.writeHead(200, { 'content-type': { '.html': 'text/html', '.js': 'text/javascript', '.png': 'image/png', '.webmanifest': 'application/json' }[path.extname(f)] || 'text/plain' }); r.end(fs.readFileSync(f));
     } catch (e) { if (!r.headersSent) r.writeHead(404); r.end(); }
   }); }).listen(port, ok));

@@ -20,7 +20,7 @@ async function person(browser, name) {
   const p = await ctx.newPage();
   p.errs = []; p.label = name;
   p.on('pageerror', e => p.errs.push(e.message));
-  p.on('console', m => { if (m.type() === 'error' && !/\/api\/video$/.test(m.location().url) /* no server part here */ && !/permission|PERMISSION|Write failed|net::ERR/.test(m.text())) p.errs.push(m.text()); });
+  p.on('console', m => { if (m.type() === 'error' && !/\/api\/(video|push)$/.test(m.location().url) /* no server part here */ && !/permission|PERMISSION|Write failed|net::ERR/.test(m.text())) p.errs.push(m.text()); });
   return p;
 }
 const gateText = (p) => p.evaluate(() => document.body.classList.contains('team-gate') ? document.getElementById('team-gate-body').innerText : '');

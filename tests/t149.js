@@ -13,7 +13,7 @@ const path = require('path');
     let n = 0; const T = (id, title, parentId, x) => Object.assign({ id, title, parentId, completed: false, tagIds: [], createdAt: ++n, updatedAt: 1 }, x);
     s.tasks = [T('w', 'Work', null), T('a', 'Launch app v1', 'w'), T('pg', 'Tasks page', 'a'), T('an', 'Animations', 'pg'), T('x', 'Points animation repeats', 'an', { dueDate: today, estimateMin: 30, prioRank: 1 }),
       T('st', 'Store listing', 'a', { dueDate: today }), T('o', 'Buy milk', null, { dueDate: today })];
-    s.views.push({ id: 'vt', name: 'Today', builtin: false, groupByPrimary: 'none', groupBySecondary: 'none', sortBy: 'manual', showCompleted: false, includeSubtasks: false, flatView: true, selectedTagIds: [], dueFilter: ['today'], hiddenGroups: [], showTotal: false });
+    s.views.push({ id: 'vt', name: 'Today', builtin: false, groupByPrimary: 'none', groupBySecondary: 'none', sortBy: 'manual', showCompleted: false, includeSubtasks: false, flatView: true, selectedTagIds: [], dueFilter: ['today'], hiddenGroups: [] });
     localStorage.setItem('treeflow_state_v1', JSON.stringify(s));
   });
   await p.reload(); await p.waitForTimeout(300);

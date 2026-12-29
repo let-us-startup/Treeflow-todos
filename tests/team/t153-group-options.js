@@ -16,7 +16,7 @@ const { ok, wait, until, local, twoPeople, shot, done } = require('./helpers');
   await off(B); ok(/Only for you/.test(await B.textContent('#pick-backdrop .group-switch-note')), 'a member: only on their screen'); await B.click('#pick-backdrop .icon-btn');
   ok(!/20h/.test(await text(B)) && /20h/.test(await text(A)), 'their switch changes nothing for others');
   await show(B); await B.locator('#views-bar .view-chip', { hasText: 'Timeline' }).first().click(); await wait(200); await show(B); ok(/20h/.test(await text(B)), 'and goes when they reopen the view');
-  await off(A); ok(/Save the view/.test(await A.textContent('#pick-backdrop .group-switch-note')), 'the owner: save the view'); await A.click('#pick-backdrop .icon-btn');
+  await off(A); ok(/for the whole team/.test(await A.textContent('#pick-backdrop .group-switch-note')), 'the owner: kept for the whole team'); await A.click('#pick-backdrop .icon-btn');
   await A.evaluate(() => document.getElementById('btn-drawer-update-view').click());
   ok(await until(async () => !/20h/.test(await text(B))), 'saved by the owner: everyone gets it: ' + await text(B));
   await A.reload(); await wait(1500); await show(A); ok(await until(async () => !/20h/.test(await text(A))), 'and it stays after a refresh');

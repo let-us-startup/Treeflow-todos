@@ -4,18 +4,21 @@ import preview from "./preview.js"; //              /api/preview…  link previe
 import { video, writeSteps } from "./video.js"; // /api/video…    videos on tasks
 import { files } from "./files.js"; //               /api/file…     attachments
 import { voice } from "./voice.js"; //               /api/voice     a task from what you say
+import { push, morning } from "./push.js"; //        /api/push…     notifications
 import { cost } from "./cost.js"; //                 /api/cost      what it costs (owner)
 
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    const part = /^\/api\/video(-file)?(\/|$)/.test(url.pathname) ? video : /^\/api\/file(-data)?\//.test(url.pathname) ? files : url.pathname === "/api/cost" ? cost : url.pathname === "/api/voice" ? voice : null;
+    const part = /^\/api\/video(-file)?(\/|$)/.test(url.pathname) ? video : /^\/api\/file(-data)?\//.test(url.pathname) ? files : url.pathname === "/api/cost" ? cost : url.pathname === "/api/voice" ? voice : /^\/api\/push(\/|$)/.test(url.pathname) ? push : null;
     if (!part) return preview.fetch(request, env, ctx);
     try { return await part(request, env, url); } catch (err) {
       console.log(url.pathname.slice(0, 11), String(err));
       return new Response('{"why":"error"}', { status: 500, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
     }
   },
+  // Every 15 minutes (wrangler.jsonc): notifications that waited for the morning
+  scheduled(event, env, ctx) { ctx.waitUntil(morning(env)); },
 };
 
 // The background job that writes a video's steps

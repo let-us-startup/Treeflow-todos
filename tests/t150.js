@@ -31,6 +31,7 @@ const path = require('path');
   ok(await names() === 'Opened one,Made today,Child,Finished yesterday,Edited this week,Old idea' && !(await p.$('.act-day')), 'one list, newest first, no day headings');
   ok(/Opened · just now$/.test(l[0]) && /Created · \d{1,2}:\d{2}/.test(l[1]) && /Completed · Yesterday 3:00 PM$/.test(l[3]) && /Edited · Dec 14$/.test(l[4]), 'each says what happened and when');
   ok(await p.locator('#task-output .task-row[data-task-id="c"] .row-path').innerText() === 'Made today', 'with its path');
+  ok(await p.evaluate(() => { const r = document.querySelector('#task-output .task-row[data-task-id="wk"]'), m = r.querySelector('.row-made'), c = r.querySelector('.task-meta-line'); return /^Created · /.test(m.textContent) && m.getBoundingClientRect().top >= c.getBoundingClientRect().bottom; }), 'who made it and when, at the bottom of the card');
   await p.screenshot({ path: path.resolve(__dirname, '../screenshots/recents.png') });
   // The ✓ button
   ok(await p.isVisible('#btn-done-toggle'), 'the ✓ button is here'); await p.tap('#btn-done-toggle'); await wait(200); ok(!/Finished yesterday/.test(await names()), 'and hides completed: ' + await names()); await p.tap('#btn-done-toggle'); await wait(200); ok(/Finished yesterday/.test(await names()), 'and shows them');

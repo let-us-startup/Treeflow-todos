@@ -101,6 +101,25 @@ async function filesSent(event) {
 ["backgroundfetchsuccess", "backgroundfetchfail", "backgroundfetchabort"].forEach((t) => self.addEventListener(t, (event) => event.waitUntil(videoSent(event))));
 self.addEventListener("backgroundfetchclick", (event) => event.waitUntil(self.clients.matchAll({ type: "window" }).then((w) => (w[0] ? w[0].focus() : self.clients.openWindow("/")))));
 
+// ---------- notifications: worker/push.js sends them, a tap opens the task ----------
+self.addEventListener("push", (event) => {
+  let d = {};
+  try { d = event.data.json(); } catch (_) {}
+  event.waitUntil(self.registration.showNotification(d.title || "TreeFlow", {
+    body: d.body || "", tag: d.tag || "treeflow", renotify: true, icon: "/icons/icon-192.png", data: { task: d.task || "", comments: Boolean(d.comments) },
+  }));
+});
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const { task, comments } = event.notification.data || {};
+  event.waitUntil((async () => {
+    const pages = await self.clients.matchAll({ type: "window" }), page = pages.find((p) => p.visibilityState === "visible") || pages[0];
+    if (!page) return self.clients.openWindow("/" + (task ? `?open=${encodeURIComponent(task)}${comments ? "&comments=1" : ""}` : ""));
+    await page.focus().catch(() => {});
+    if (task) page.postMessage({ type: "tf-open", task, comments });
+  })());
+});
+
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;

@@ -48,6 +48,8 @@ const DEFAULT_SETTINGS = {
   prioStrict: true // teams from before the owner's order became the only one: see strictPrio
 };
 const DEFAULT_CAPACITY = 30;
+const PUSH_KEY = "treeflow_push", PUSH_ASKED = "treeflow_push_asked"; // notifications: this device's choices, and that it was asked
+const DEVICE = /Android|iPhone|Mobile/.test(navigator.userAgent) ? "phone" : "computer";
 
 const APP = window.TreeFlowApp;
 const isLocal = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
@@ -299,6 +301,8 @@ class Team {
     this.showSignIn(msg);
   }
   async signOut() {
+    await this.sendNews();
+    await this.pushOff(true); // the next person on this device doesn't get theirs
     this.stop();
     await this.fb.signOut(this.auth);
   }
@@ -459,6 +463,7 @@ class Team {
   stop() {
     this.unsubs.forEach(u => { try { u(); } catch (_) {} });
     this.unsubs = [];
+    this.news = [];
     if (this.recent) { this.recent.unsub(); this.recent = null; }
     this.ready = false;
     this.seen = null;
@@ -538,6 +543,7 @@ class Team {
     APP.closeGate();
     APP.render();
     this.applyStart();
+    this.pushStart();
   }
   // Own order or A to Z in Plan, for everyone: settings.order = { az, at }. A new "at" makes each device take it over once.
   saveOrder(az) {
@@ -1048,7 +1054,9 @@ class Team {
     b.update(doc(this.teamRef, "tasks", taskId), { commentCount: increment(1), lastComment: { id: ref.id, at, by: this.user.uid } });
     ta.value = ""; ta.style.height = "auto";
     this.writeActivity([{ id: ref.id, type: "comment", taskId, title: String(this.remoteTasks.get(taskId).title || "").slice(0, 500), text: text.slice(0, 500) }]);
-    try { await b.commit(); } catch (err) { ta.value = text; this.writeError(err); }
+    try { await b.commit(); } catch (err) { ta.value = text; this.writeError(err); return; }
+    const t = this.remoteTasks.get(taskId); // whoever sees it as new: the task's people and who made it
+    if (t) this.tell([...APP.effectivePeople(t), t.createdBy].map(u => ({ u, kind: "comment", task: taskId, title: t.title, text })));
   }
   async deleteComment(id, taskId, sure) {
     if (!taskId || (!sure && !confirm("Delete this comment?"))) return;
@@ -1155,7 +1163,7 @@ class Team {
     });
     this.queueFolds();
 
-    const ops = [], changes = [];
+    const ops = [], changes = [], news = [];
     const tasksCol = collection(this.teamRef, "tasks");
     every.forEach(t => {
       const prev = this.synced.get(t.id);
@@ -1164,6 +1172,7 @@ class Team {
       if (c === prev) return;
       t.updatedBy = uid;
       if (prev && (!t.trashedAt || binned.has(t.id))) { const was = { ...JSON.parse(prev), id: t.id }; if (!was.trashedAt) changes.push({ prev: was, next: t.trashedAt ? null : t }); }
+      if (!t.trashedAt) news.push(...this.newsOf(t, prev ? { ...JSON.parse(prev), id: t.id } : null));
       const data = plain(t);
       delete data.id;
       if (prev) {
@@ -1256,11 +1265,160 @@ class Team {
       try { const log = APP.activityEntries(changes); if (log.length) this.writeActivity(log); } catch (err) { console.error("Activity:", err); }
     }
     if (!ops.length) return;
+    const saved = [];
     for (let i = 0; i < ops.length; i += 400) {
       const b = writeBatch(this.db);
       ops.slice(i, i + 400).forEach(fn => fn(b));
-      b.commit().catch(err => this.writeError(err));
+      saved.push(b.commit().then(() => true, err => { this.writeError(err); return false; }));
     }
+    if (news.length) Promise.all(saved).then(ok => { if (ok.every(Boolean)) this.tell(news); });
+  }
+
+  // ---------- notifications: worker/push.js sends them, sw.js shows them ----------
+  // What a saved change means for others: they were given a task, or a task they made is finished
+  newsOf(t, was) {
+    const people = (x) => (x && Array.isArray(x.assigneeUids) && x.assigneeUids.length ? x.assigneeUids : x && x.assigneeUid ? [x.assigneeUid] : []);
+    const before = people(was), out = [], over = APP.finished(t);
+    if (!over) people(t).filter(u => !before.includes(u)).forEach(u => out.push({ u, kind: "task", task: t.id, title: t.title, text: APP.dueWords(t.dueDate) }));
+    if (over && was && !APP.finished(was)) out.push({ u: t.createdBy, kind: "done", task: t.id, title: t.title });
+    return out;
+  }
+  // Sent a few seconds later, so that an Undo or a wrong tap reaches nobody, and several tasks at once make one notification
+  tell(list) {
+    const me = this.user.uid, members = this.teamData.members || {};
+    list = list.filter(n => n.u && n.u !== me && members[n.u]);
+    if (!list.length) return;
+    this.news = [...(this.news || []), ...list];
+    clearTimeout(this.newsTimer);
+    this.newsTimer = setTimeout(() => this.sendNews(), 5000);
+  }
+  async sendNews() {
+    clearTimeout(this.newsTimer);
+    const all = this.news || [], tasks = new Map(APP.getState().tasks.map(t => [t.id, t])), groups = new Map();
+    this.news = [];
+    if (!all.length || !this.user || !location.protocol.startsWith("http")) return;
+    all.forEach(n => {
+      const t = tasks.get(n.task);
+      if (!t || (n.kind === "task" && (APP.finished(t) || !APP.effectivePeople(t).includes(n.u))) || (n.kind === "done" && !APP.finished(t))) return; // undone since
+      if (n.kind === "done" && t.parentId && all.some(x => x.kind === "done" && x.u === n.u && x.task === t.parentId)) return; // finished along with its parent
+      const key = n.kind === "comment" ? `c ${n.task} ${n.text}` : `${n.kind} ${n.u}`, g = groups.get(key) || { kind: n.kind, to: new Set(), tasks: new Map(), text: n.text || "" };
+      g.to.add(n.u); g.tasks.set(n.task, t); groups.set(key, g);
+    });
+    const items = [...groups.values()].map(g => {
+      const list = [...g.tasks.values()], one = list.length === 1, due = g.kind === "task" && one ? APP.dueWords(list[0].dueDate) : "";
+      return { kind: g.kind, to: [...g.to], n: list.length, task: list[0].id, title: list.slice(0, 3).map(t => t.title).join(", ") + (list.length > 3 ? "…" : ""), text: g.kind === "comment" ? g.text : due };
+    });
+    if (!items.length) return;
+    try { await fetch("/api/push", { method: "POST", keepalive: true, headers: { Authorization: "Bearer " + await this.user.getIdToken(), "Content-Type": "application/json" }, body: JSON.stringify({ items: items.slice(0, 20) }) }); } catch (_) { /* no internet: they see it in TreeFlow */ }
+  }
+
+  // This device's own switch and choices, kept here; the server has a copy of them
+  pushChoice() {
+    let c = null;
+    try { c = JSON.parse(localStorage.getItem(PUSH_KEY)); } catch (_) {}
+    return { on: false, task: true, comment: true, done: false, quiet: true, ...(c && this.user && c.uid === this.user.uid ? c : {}) };
+  }
+  keepPush(c) { try { localStorage.setItem(PUSH_KEY, JSON.stringify({ ...c, uid: this.user.uid })); } catch (_) {} }
+  pushCan() { return "serviceWorker" in navigator && "PushManager" in window && "Notification" in window; }
+  async pushStart() {
+    if (this.pushBegun) return;
+    this.pushBegun = true;
+    document.addEventListener("visibilitychange", () => { if (document.hidden) this.sendNews(); });
+    // A tapped notification: the task it is about
+    const q = new URLSearchParams(location.search), id = q.get("open");
+    if (id) { q.delete("open"); const talk = q.get("comments"); q.delete("comments"); history.replaceState(history.state, "", location.pathname + (String(q) ? "?" + q : "") + location.hash); this.openFrom(id, Boolean(talk)); }
+    if (!this.pushCan()) return;
+    navigator.serviceWorker.addEventListener("message", (e) => { if (e.data && e.data.type === "tf-open") this.openFrom(e.data.task, e.data.comments); });
+    const c = this.pushChoice();
+    if (c.on) { if (Notification.permission === "granted") this.pushOn(c).catch(() => {}); else this.keepPush({ ...c, on: false }); return; } // (the browser may have made a new address for it)
+    let asked = "1";
+    try { asked = localStorage.getItem(PUSH_ASKED); } catch (_) {}
+    if (asked || Notification.permission === "denied" || Object.keys(this.teamData.members || {}).length < 2 || !await this.pushKey()) return;
+    const ask = () => { if (!this.ready || document.hidden || document.querySelector(".modal-backdrop.open, .pick-backdrop.open, #task-sheet.open, .comments-page.open")) setTimeout(ask, 15000); else this.askPush(); };
+    setTimeout(ask, 4000);
+  }
+  // The task can still be on its way
+  openFrom(id, comments, tries = 40) {
+    if (!this.ready || !APP.getState().tasks.some(t => t.id === id)) { if (tries) setTimeout(() => this.openFrom(id, comments, tries - 1), 500); else APP.toast("That task isn't there any more"); return; }
+    document.querySelectorAll(".modal-backdrop.open .modal-header [aria-label='Close'], .pick-backdrop.open [aria-label='Close']").forEach(b => b.click());
+    APP.openTask(id);
+    if (comments) this.openCommentsPage(id);
+  }
+  // null: the server part isn't there (or no internet)
+  async pushKey() {
+    if (!this.pushPub) try { this.pushPub = (await this.videoCall("GET", "", null, "/api/push")).key || null; } catch (_) {}
+    return this.pushPub;
+  }
+  async pushOn(c) {
+    const key = await this.pushKey();
+    if (!key) throw new Error("net");
+    const pub = Uint8Array.from(atob(key.replace(/-/g, "+").replace(/_/g, "/")), x => x.charCodeAt(0)), reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    const old = sub && sub.options && sub.options.applicationServerKey;
+    if (old && String(new Uint8Array(old)) !== String(pub)) { await sub.unsubscribe(); sub = null; }
+    sub = sub || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: pub });
+    const { task, comment, done, quiet } = c, d = await this.videoCall("POST", "/device", { sub: sub.toJSON(), prefs: { task, comment, done, quiet }, zone: Intl.DateTimeFormat().resolvedOptions().timeZone }, "/api/push");
+    if (!d.ok) throw new Error("device");
+    this.keepPush({ ...c, on: true });
+    return sub.endpoint;
+  }
+  async pushOff(quick) {
+    if (!this.pushCan() || !this.user) return;
+    const c = this.pushChoice();
+    if (!c.on) return;
+    this.keepPush({ ...c, on: false });
+    const off = (async () => {
+      const reg = await navigator.serviceWorker.getRegistration(), sub = reg && await reg.pushManager.getSubscription();
+      if (!sub) return;
+      const at = sub.endpoint;
+      await sub.unsubscribe();
+      await this.videoCall("DELETE", "/device", { endpoint: at }, "/api/push");
+    })().catch(() => {});
+    await (quick ? Promise.race([off, new Promise(r => setTimeout(r, 2500))]) : off);
+  }
+  // From a tap: the browser asks its own question first
+  async turnOnPush() {
+    if (Notification.permission !== "granted" && await Notification.requestPermission() !== "granted") { APP.toast(Notification.permission === "denied" ? "Notifications are blocked in this browser's settings" : "Not turned on"); return false; }
+    try { await this.pushOn(this.pushChoice()); return true; } catch (err) { console.warn("Notifications:", err); APP.toast("Couldn't turn them on. Check your internet and try again."); return false; }
+  }
+  askPush() {
+    const bd = this.modal("push-ask", `Tell you on this ${DEVICE}?`), body = bd.querySelector(".tm-body"), stop = () => { try { localStorage.setItem(PUSH_ASKED, "1"); } catch (_) {} };
+    stop(); // asked once, whatever the answer
+    body.innerHTML = `<p class="data-note" style="font-size:14px">When someone gives you a task or comments on yours, even when TreeFlow is closed.</p><div class="push-acts"><button type="button" class="btn push-no">Not now</button><button type="button" class="btn btn-primary push-yes">Turn on</button></div>`;
+    const close = () => bd.classList.remove("open");
+    body.querySelector(".push-no").addEventListener("click", () => { close(); APP.toast("You can turn them on later: ⋯ › Notifications"); });
+    body.querySelector(".push-yes").addEventListener("click", async (e) => { e.currentTarget.disabled = true; const ok = await this.turnOnPush(); close(); if (ok) APP.toast("Notifications are on"); });
+    bd.classList.add("open");
+  }
+  openPush() { this.modal("push-modal", "Notifications").classList.add("open"); this.drawPush(); }
+  async drawPush() {
+    const body = $("push-modal").querySelector(".tm-body"), c = this.pushChoice();
+    const note = (t) => { body.innerHTML = `<p class="data-note" style="font-size:14px">${t}</p>`; };
+    if (!this.pushCan()) {
+      const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Mac/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+      return note(apple ? "On iPhone and iPad, first add TreeFlow to your Home Screen: open it in Safari, tap Share, then “Add to Home Screen”. Open it from there and come back to this page." : "This browser can't show notifications.");
+    }
+    if (Notification.permission === "denied") return note("They are blocked for this site. Open the browser's site settings, allow notifications for TreeFlow, then come back here.");
+    const row = (k, on, label, sub) => `<label class="tset-row push-set"><span class="tset-label">${label}<small>${sub}</small></span><span class="switch"><input type="checkbox" data-push="${k}" ${on ? "checked" : ""} /><span></span></span></label>`;
+    body.innerHTML = row("on", c.on, `On this ${DEVICE}`, "Each phone or computer has its own switch")
+      + (c.on ? row("task", c.task, "A task is given to you", "Who gave it, and when it is due") + row("comment", c.comment, "A comment on your task", "Tap it to answer")
+        + row("done", c.done, "A task you gave is finished", "Who finished it") + row("quiet", c.quiet, "Quiet at night", "9 pm to 8 am: they wait until morning")
+        + `<button type="button" class="btn push-test">Send me a test</button>` : "");
+    body.querySelectorAll("[data-push]").forEach(inp => inp.addEventListener("change", async () => {
+      const k = inp.dataset.push;
+      inp.disabled = true;
+      if (k === "on") { if (inp.checked) await this.turnOnPush(); else await this.pushOff(); }
+      else { try { await this.pushOn({ ...this.pushChoice(), [k]: inp.checked }); } catch (_) { APP.toast("Couldn't save that. Check your internet."); } }
+      this.drawPush();
+    }));
+    const test = body.querySelector(".push-test");
+    if (test) test.addEventListener("click", async () => {
+      test.disabled = true;
+      let d = null;
+      try { d = await this.videoCall("POST", "/test", { endpoint: await this.pushOn(this.pushChoice()) }, "/api/push"); } catch (_) {}
+      APP.toast(d && d.ok ? "Sent. It should show in a few seconds." : "Couldn't send it. Try again in a minute.");
+      test.disabled = false;
+    });
   }
 
   restoreFromRemote() {
@@ -1312,7 +1470,9 @@ class Team {
       + `<button type="button" class="more-item" role="menuitem" data-team="team">Team</button>`
       + (this.isOwner() ? `<button type="button" class="more-item" role="menuitem" data-team="settings">Team settings</button>` : "")
       + (this.isOwner() ? `<button type="button" class="more-item" role="menuitem" data-team="backup">Download team backup</button>` : "")
+      + `<button type="button" class="more-item" role="menuitem" data-team="push">Notifications</button>`
       + `<button type="button" class="more-item" role="menuitem" data-team="signout">Sign out</button>`;
+    box.querySelector('[data-team="push"]').addEventListener("click", () => { closeMore(); this.openPush(); });
     box.querySelector('[data-team="team"]').addEventListener("click", () => { closeMore(); this.openTeamModal(); });
     const wl = box.querySelector('[data-team="workload"]');
     if (wl) wl.addEventListener("click", () => { closeMore(); APP.openWorkload(); });

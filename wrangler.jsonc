@@ -1,6 +1,6 @@
 {
   // Cloudflare Workers: serves everything in ./public (TreeFlow is public/index.html);
-  // worker/index.js answers only what isn't a file there: /api/preview (link previews), /api/video (videos on tasks), /api/file (attachments), /api/voice (a task from what you say) and /api/cost.
+  // worker/index.js answers only what isn't a file there: /api/preview (link previews), /api/video (videos on tasks), /api/file (attachments), /api/voice (a task from what you say), /api/push (notifications) and /api/cost.
   "name": "treeflow-todos",
   "main": "worker/index.js",
   "compatibility_date": "2026-06-01",
@@ -8,6 +8,8 @@
     "directory": "./public",
     "binding": "ASSETS"
   },
+  // Every 15 minutes: notifications that were kept overnight
+  "triggers": { "crons": ["*/15 * * * *"] },
   // Settings added in Cloudflare's dashboard stay when this is deployed
   "keep_vars": true,
   // Videos on tasks: the storage, and the background job that writes the steps. (The bucket has to exist, or the deploy fails.)

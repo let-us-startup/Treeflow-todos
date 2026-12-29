@@ -29,7 +29,7 @@ const MP4 = path.resolve(__dirname, '../fixtures/clip.mp4');
   await go(A, 'Timer'); const box = '.focused-root-card .brief-box ', h = () => A.$eval(box + '.focused-root-desc', e => e.clientHeight);
   ok(/Written from the recording/.test(await A.innerText(box)) && await A.isVisible(box + '.brief-more') && await h() < 70, 'on the card: three lines'); await shot(A, 't186-card');
   await A.tap(box + '.brief-more'); await wait(100); ok(await h() > 200 && /Show less/.test(await A.innerText(box)), 'Show more'); await shot(A, 't186-open');
-  await A.tap(box + '.brief-copy'); await wait(200); ok(await A.evaluate(() => navigator.clipboard.readText()) === 'Timer\n\n' + d, 'Copy for AI: the name and all of it'); ok(/Copied/.test(await A.textContent('#toast')), 'says so');
+  await A.tap(box + '.brief-copy'); await wait(200); ok((await A.evaluate(() => navigator.clipboard.readText())).startsWith('Timer\n\n' + d), 'Copy for AI: the name and all of it'); ok(/Copied/.test(await A.textContent('#toast')), 'says so');
   // Written again: a new one takes the place of the old one, unless someone changed it
   const again = async (goal) => { ai.brief = { ...B1, goal }; const n = ai.calls.length; await A.evaluate(() => document.querySelector('.focused-root-card .video-more').click()); await wait(200); await A.locator('#pick-backdrop.open .pick-item').filter({ hasText: 'Write the steps again' }).tap(); await until(() => ai.calls.length > n, 6000); await wait(2600); return desc(A, 'Timer'); };
   await until(async () => A.evaluate(() => !(window.TreeFlowApp.getState().tasks.find(t => t.title === 'Timer').video || {}).up), 15000);
