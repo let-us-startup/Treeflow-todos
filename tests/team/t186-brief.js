@@ -1,7 +1,7 @@
 // The AI also writes the whole work as a brief into the description: ready to copy to an AI. What someone wrote is never lost.
 const { chromium } = require('playwright');
 const path = require('path');
-const { ok, wait, until, local, twoPeople, shot, done } = require('./helpers');
+const { own, ok, wait, until, local, twoPeople, shot, done } = require('./helpers');
 const MP4 = path.resolve(__dirname, '../fixtures/clip.mp4');
 (async () => {
   const { w, ai, serve, S: Step } = await require('./video-server')();
@@ -15,7 +15,7 @@ const MP4 = path.resolve(__dirname, '../fixtures/clip.mp4');
   for (const p of [A, B]) { await p.context().route(/\/api\/(video|file)/, serve); await p.reload(); await until(() => p.evaluate(() => window.__tfTeam && window.__tfTeam.ready), 15000); }
   await wait(400);
   const open = async (title) => { await A.evaluate(() => { window.TreeFlowApp.getState().focusedTaskId = null; window.TreeFlowApp.render(); document.querySelector('.fab-add').click(); }); await wait(350); if (title) await A.fill('#task-title-input', title); };
-  const pick = async (click) => { const c = A.waitForEvent('filechooser'); await click(); await wait(200); await A.locator('#pick-backdrop.open .pick-item').filter({ hasText: /Screen recording|Replace/ }).tap(); await (await c).setFiles(MP4); };
+  const pick = async (click) => { const c = A.waitForEvent('filechooser'); await click(); await wait(200); await A.locator('#pick-backdrop.open .pick-item').filter({ hasText: /Screen recording|Replace/ }).tap(); await (await c).setFiles(own(MP4)); };
   const attach = async () => { await until(() => A.locator('#sheet-attach-chip').count()); await pick(() => A.tap('#sheet-attach-chip')); };
   const desc = (p, t) => p.evaluate((t) => (window.TreeFlowApp.getState().tasks.find(x => x.title === t) || {}).description || '', t), go = async (p, t) => { await p.evaluate((t) => { const s = window.TreeFlowApp.getState(), x = s.tasks.find(y => y.title === t); s.focusedTaskId = x.id; window.TreeFlowApp.render(); }, t); await wait(300); };
   const card = () => A.locator('#sheet-files .video-card').innerText().catch(() => '');
@@ -36,11 +36,11 @@ const MP4 = path.resolve(__dirname, '../fixtures/clip.mp4');
   await local(A, `const t = st.tasks.find(x => x.title === 'Timer'); t.description = a; t.updatedAt = Date.now();`, d); await wait(200);
   await A.tap(box + '.brief-copy'); await wait(200); ok((await A.evaluate(() => navigator.clipboard.readText())).startsWith('Timer\n\n' + d), 'Copy for AI: the name and all of it'); ok(/Copied/.test(await A.textContent('#toast')), 'says so');
   // Written again: a new one takes the place of the old one, unless someone changed it
-  const again = async (t) => { ai.brief = first(t); const n = ai.calls.length; await A.evaluate(() => document.querySelector('.focused-root-card .video-more').click()); await wait(200); await A.locator('#pick-backdrop.open .pick-item').filter({ hasText: 'Write the steps again' }).tap(); await until(() => ai.calls.length > n, 6000); await wait(2600); return desc(A, 'Timer'); };
+  const again = async (t) => { ai.brief = first(t); const n = ai.calls.length; await A.evaluate(() => document.querySelector('.focused-root-card .video-more').click()); await wait(200); await A.locator('#pick-backdrop.open .pick-item').filter({ hasText: 'Write the steps again' }).tap(); await until(() => ai.calls.length > n, 6000); await until(() => A.isVisible('.focused-root-card .video-check'), 9000); await until(async () => /steps? found/.test(await A.innerText('.focused-root-card .video-line'))); await A.tap('.focused-root-card .video-check'); await wait(300); await A.tap('#steps-backdrop .steps-yes'); await wait(400); return desc(A, 'Timer'); };
   await until(async () => A.evaluate(() => !(window.TreeFlowApp.getState().tasks.find(t => t.title === 'Timer').video || {}).up), 15000);
   d = await again('Second try.'); ok(/^My own note\n\nBackground[\s\S]*\n1\. Second try\./.test(d) && !/pause button/.test(d), 'a new one replaces the old one');
   await A.tap('#focused-root-edit-btn'); await wait(350); await A.fill('#task-desc-input', d + '\nOne more thing'); await A.tap('#btn-save-task'); await wait(400);
-  d = await again('Third try.'); ok(/Second try[\s\S]*One more thing$/.test(d) && !/Third/.test(d), 'changed by hand: it stays');
+  d = await again('Third try.'); ok(/Second try[\s\S]*One more thing\n\nBackground[\s\S]*\n1\. Third try/.test(d), 'changed by hand: it stays, the new one goes below');
   // Created first, unclear at first: the better one comes after the look at the screen
   await A.click('#btn-focus-back'); ai.answer = [Step('Change this colour to green', '0:03', true, false, 'isko green karo'), Step('Play a sound', '0:06')]; ai.brief = { ...first('Make a button green.'), ask: ['Which button?'] };
   ai.look = [{ n: 1, step: 'Change the Start button to green', clear: true, unclear: '' }]; ai.lookBrief = first('Make the Start button green.');

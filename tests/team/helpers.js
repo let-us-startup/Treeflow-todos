@@ -53,4 +53,7 @@ function done(A, B) {
   console.log(fails ? `${fails} FAILED` : 'ALL PASSED');
   process.exit(fails ? 1 : 0);
 }
-module.exports = { ok, wait, until, person, gateText, titles, local, direct, uidOf, shot, twoPeople, done, URL, OWNER, DEV };
+// A recording of its own for each task (the same file twice would show the "already in" note, and its AI waits): a few bytes in an empty box at the end
+let clips = 0;
+const own = (f) => { const b = Buffer.alloc(16); b.writeUInt32BE(16, 0); b.write('free', 4); b.writeUInt32BE(++clips, 8); b.writeUInt32BE(process.pid, 12); return { name: require('path').basename(f), mimeType: 'video/mp4', buffer: Buffer.concat([require('fs').readFileSync(f), b]) }; };
+module.exports = { own, ok, wait, until, person, gateText, titles, local, direct, uidOf, shot, twoPeople, done, URL, OWNER, DEV };
