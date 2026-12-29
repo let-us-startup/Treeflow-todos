@@ -8257,8 +8257,10 @@
           state.focusedTaskId = null;
           state.focusHistory = [];
         } else {
+          // Up the path: what you had opened before that task stays behind it, for ←
+          const inside = (id) => getAncestorChain(id).some(a => a.id === targetIdOrNull), cut = state.focusHistory.findIndex(inside);
           state.focusedTaskId = targetIdOrNull;
-          state.focusHistory = [];
+          if (cut >= 0) state.focusHistory = state.focusHistory.slice(0, cut);
           if (changing) backToLevel = targetIdOrNull;
         }
         saveState();
@@ -8266,15 +8268,18 @@
         if (changing) restoreScroll(false);
       }
 
+      // ← and the phone's back: the screen you came from (the task before, else the list), never a parent you didn't open.
+      // Going up to a parent is what the path next to it is for.
       function stepBackFocus() {
+        let prev = null;
+        while (!prev && state.focusHistory.length) {
+          const id = state.focusHistory.pop();
+          if (id !== state.focusedTaskId && state.tasks.some(t => t.id === id)) prev = id; // (one deleted since: skipped)
+        }
+        if (!prev && taskBox) { closeTaskBox(); return; } // behind the box is where you came from
         rememberScroll();
         resetGroupExpansion();
-        if (state.focusHistory.length > 0) {
-          state.focusedTaskId = state.focusHistory.pop();
-        } else if (state.focusedTaskId) {
-          const curr = state.tasks.find(t => t.id === state.focusedTaskId);
-          state.focusedTaskId = curr && curr.parentId ? curr.parentId : null;
-        }
+        state.focusedTaskId = prev;
         backToLevel = state.focusedTaskId;
         saveState();
         renderAll();
@@ -18703,10 +18708,10 @@
         return layers.map((el, i) => [el, z(el), i]).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map(x => x[0]);
       }
       function backSteps() {
-        const h = state.focusHistory || [], first = h[0] || state.focusedTaskId;
+        const h = state.focusHistory || [];
         return backLayers().length + (subSheet ? 1 : 0) + (prioMenuEl ? 1 : 0) + (taskBox ? 1 : 0)
           + (document.getElementById("more-menu").classList.contains("open") ? 1 : 0) + (document.getElementById("search-bar").hidden ? 0 : 1)
-          + (state.focusedTaskId ? h.length + 1 + getAncestorChain(first).length : 0) + 1;
+          + (state.focusedTaskId ? h.length + 1 : 0) + 1;
       }
       // One step back inside the app; false on a main screen
       function goBackInApp() {
