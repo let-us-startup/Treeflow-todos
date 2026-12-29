@@ -5,7 +5,7 @@
 //   DELETE /api/push/device   { endpoint } no more
 //   POST   /api/push/test     { endpoint } one to this device
 //   POST   /api/push/plan     { people: { uid: { "2026-01-31": { n, min, list: [titles] } } } } the coming days, for the one at 8 in the morning
-//                              + tasks: { id: "start|due|repeat days|who did their part" } (the open ones) and mine: { zone, list: { id: { time, on, days, set, title } } } (reminders)
+//                              + tasks: { id: "start|due|repeat days|who did their part|day:who is done for that day" } (the open ones) and mine: { zone, list: { id: { time, on, days, set, title } } } (reminders)
 //   POST   /api/push          { items: [{ to: [uid], kind: task | comment | done, task, title, text, n, list: [titles] }] }
 // At night (9 pm to 8 am where the device is) they are kept, and sent in the morning by the timer in wrangler.jsonc.
 // Storage: push/<uid>/<device>, push-held/<uid>/<device>/<time>-<random>, push-plan, push-remind/<uid> (their reminders), push-reminded/<uid> (what rang), and the keys, made once, in keys/push.
@@ -133,8 +133,9 @@ async function today(env, now) {
 }
 // Does this reminder ring on this day? The task's dates say from when to when. (The app's remindDay has the same rule.)
 export function rings(r, task, uid, day) {
-  const [s, d, rep, did] = String(task).split("|"), wd = String(new Date(day + "T00:00:00Z").getUTCDay());
+  const [s, d, rep, did, off] = String(task).split("|"), wd = String(new Date(day + "T00:00:00Z").getUTCDay());
   if (did && did.split(",").includes(uid)) return false;
+  if (off && off.slice(0, 10) === day && (off.slice(11) === "*" || off.slice(11).split(",").includes(uid))) return false; // done for today
   if (rep) return day >= d && rep.includes(wd);
   if (r.on === "due") return day === (d || s);
   return (!s || day >= s) && (!d || day <= d) && (r.on === "daily" || r.days.map(String).includes(wd));
