@@ -289,7 +289,7 @@ class Team {
   showSignIn(note) {
     gate({
       title: "Sign in to TreeFlow",
-      text: note || "Your team's tasks, in one shared tree.",
+      text: note || (/[?&](open|view)=/.test(location.search) ? "Sign in to open this link." : "Your team's tasks, in one shared tree."),
       actions: [{ html: `${GOOGLE_ICON}<span>Sign in with Google</span>`, cls: "tg-google", onClick: () => this.signIn() }],
       small: "Invite-only: ask the team owner to add your email."
     });
@@ -1581,10 +1581,16 @@ class Team {
     window.addEventListener("online", () => this.sendNews());
     this.tellWaiting();
     this.planSoon();
-    // A tapped notification: the task it is about
+    // A tapped notification: the task it is about. Or a link that someone copied: a task, a view, a group
     const q = new URLSearchParams(location.search), id = q.get("open");
     if (q.has("today")) { q.delete("today"); history.replaceState(history.state, "", location.pathname + (String(q) ? "?" + q : "") + location.hash); this.openFromToday(); }
     if (id) { q.delete("open"); const talk = q.get("comments"); q.delete("comments"); history.replaceState(history.state, "", location.pathname + (String(q) ? "?" + q : "") + location.hash); this.openFrom(id, Boolean(talk)); }
+    if (q.has("view")) {
+      const view = q.get("view"), group = q.get("group") || "";
+      ["view", "group"].forEach(k => q.delete(k));
+      history.replaceState(history.state, "", location.pathname + (String(q) ? "?" + q : "") + location.hash);
+      if (!id) this.openLinkedView(view, group);
+    }
     if (!this.pushCan()) return;
     navigator.serviceWorker.addEventListener("message", (e) => { if (e.data && e.data.type === "tf-open") this.openFrom(e.data.task, e.data.comments); if (e.data && e.data.type === "tf-today") this.openFromToday(); });
     const c = this.pushChoice();
@@ -1601,12 +1607,26 @@ class Team {
     APP.openToday();
   }
   closeBoxes() { document.querySelectorAll(".modal-backdrop.open .modal-header [aria-label='Close'], .pick-backdrop.open [aria-label='Close']").forEach(b => b.click()); }
+  // Everything is here: tasks and views (so the starting screen doesn't come over it any more)
+  settled() { return this.ready && this.viewsLoaded.team && this.viewsLoaded.personal; }
   // The task can still be on its way
   openFrom(id, comments, tries = 40) {
-    if (!this.ready || !APP.getState().tasks.some(t => t.id === id)) { if (tries) setTimeout(() => this.openFrom(id, comments, tries - 1), 500); else APP.toast("That task isn't there any more"); return; }
+    const there = this.settled() && APP.getState().tasks.some(t => t.id === id);
+    if (!there) {
+      const gone = this.settled() && (APP.getState().trash || []).some(t => t.id === id);
+      if (tries && !(gone && !this.fromCache)) setTimeout(() => this.openFrom(id, comments, tries - 1), 500);
+      else APP.toast(gone ? "That task was deleted" : "That task isn't there any more");
+      return;
+    }
     this.closeBoxes();
     APP.openTask(id);
     if (comments) this.openCommentsPage(id);
+  }
+  openLinkedView(view, group, tries = 40) {
+    // (what this device kept can be old: a moment for the newest)
+    if (!this.settled() || (this.fromCache && tries > 34)) { if (tries) setTimeout(() => this.openLinkedView(view, group, tries - 1), 500); return; }
+    this.closeBoxes();
+    if (!APP.openPlace(view, group)) APP.toast("That view was deleted, or it's private");
   }
   // null: the server part isn't there (or no internet)
   async pushKey() {
