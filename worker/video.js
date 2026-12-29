@@ -9,8 +9,9 @@
 //   PUT    /api/video/<id>/part/<n>/<upload> one piece → { etag }
 //   POST   /api/video/<id>/done             { upload, parts } → saved
 //   POST   /api/video/<id>/restart          { type } → { upload, part, ticket } (it was made smaller, or was unfinished for 7 days)
-//   GET    /api/video/<id>/steps            → { state: waiting | working | looking | ready | failed, title, steps, brief, why, look, has }
-//   POST   /api/video/<id>/steps            write them again
+//   GET    /api/video/<id>/steps            → { state: waiting | working | looking | ready | failed | stopped, title, steps, brief, why, look, has }
+//   POST   /api/video/<id>/steps            write them (again)
+//   DELETE /api/video/<id>/steps            stop: the AI writes nothing for this recording, until the POST above
 //   GET    /api/video/<id>/link             → { url } (plays for a few hours)
 //   DELETE /api/video/<id>                  (who added it, or the owner)
 //   GET    /api/video-file/<id>/<until>/<signature> the video itself
@@ -84,9 +85,10 @@ export async function video(request, env, url) {
     if (!/^audio\/(ogg|aac|wav)$/.test(type) || !(size > 0 && size <= MAX_SOUND)) return json({ why: "size" }, 400);
     const s = await savedSteps(env, id);
     if (!s) return json({ why: "gone" }, 410);
-    if (s.state !== "waiting") return json(s); // sent twice
+    if (s.state !== "waiting" && s.state !== "stopped") return json(s); // sent twice
     await env.VIDEOS.put(soundKey(id), request.body, { httpMetadata: { contentType: type } });
-    return json(await startSteps(env, id, s));
+    const now = await savedSteps(env, id); // (stopped: only kept, for "Generate again")
+    return json(now && now.state === "waiting" ? await startSteps(env, id, now) : now || {});
   }
   if (what === "frames" && method === "POST") {
     if (Number(request.headers.get("Content-Length")) > MAX_LOOK) return json({ why: "size" }, 400);
@@ -110,9 +112,23 @@ export async function video(request, env, url) {
     const s = await savedSteps(env, id);
     if (!s) return json({ state: "failed", why: "gone" });
     if (s.state === "waiting" || ((s.state === "working" || s.state === "looking") && Date.now() - s.at < STUCK)) return json(s);
-    if (!await env.VIDEOS.head(videoKey(id)) && !await env.VIDEOS.head(soundKey(id))) return json({ why: "uploading" }, 409);
+    const here = async () => Boolean(await env.VIDEOS.head(videoKey(id)) || await env.VIDEOS.head(soundKey(id)));
+    if (!await here()) {
+      if (s.state !== "stopped") return json({ why: "uploading" }, 409);
+      const w = await insist(() => saveSteps(env, id, { ...keep(s), state: "waiting", at: after(s) })); // the video, when it comes, starts it
+      return json(await here() ? await startSteps(env, id, w) : w);
+    }
     if ((s.tries || 0) >= MAX_TRIES) return json({ why: "tries" }, 429); // each one costs money
     return json(await startSteps(env, id, s));
+  }
+  if (what === "steps" && method === "DELETE") {
+    const s = await savedSteps(env, id);
+    if (!s) return json({ state: "failed", why: "gone" });
+    if (s.state === "stopped") return json(s);
+    // A job that is running finds a newer "at" and leaves it alone. The sound stays, for "Generate again"
+    const now = await insist(() => saveSteps(env, id, { ...keep(s), state: "stopped", at: after(s) }));
+    await env.VIDEOS.delete(framesKey(id));
+    return json(now);
   }
   if (what === "link" && method === "GET") {
     if (!await env.VIDEOS.head(videoKey(id))) return json({ why: "gone" }, 404);
@@ -205,8 +221,21 @@ export async function sendStored(request, env, key, headers) {
 // ---------- writing the steps ----------
 async function savedSteps(env, id) { const o = await env.VIDEOS.get(stepsKey(id)); return o ? o.json() : null; }
 async function saveSteps(env, id, data) { await env.VIDEOS.put(stepsKey(id), JSON.stringify(data), { httpMetadata: { contentType: "application/json" } }); return data; }
+// Always later than the last one, so that no two jobs have the same "at"
+const after = (s) => Math.max(Date.now(), (s.at || 0) + 1);
+// Storage takes one change a second
+async function insist(fn) { for (let i = 0; ; i++) { try { return await fn(); } catch (err) { if (i === 2) throw err; await wait(1100); } } }
+// For a running job: saves only while it is still the one that should write. false: it was stopped or deleted, or a newer one took over
+async function saveMine(env, id, at, change) {
+  for (let i = 0; i < 3; i++) {
+    const o = await env.VIDEOS.get(stepsKey(id)), s = o && await o.json();
+    if (!s || s.at !== at) return false;
+    if (await env.VIDEOS.put(stepsKey(id), JSON.stringify(change(s)), { httpMetadata: { contentType: "application/json" }, onlyIf: { etagMatches: o.etag } })) return true;
+  }
+  throw new Error("save");
+}
 async function startSteps(env, id, was) {
-  const s = await saveSteps(env, id, { ...keep(was), state: "working", at: Date.now(), tries: (was.tries || 0) + 1 });
+  const s = await insist(() => saveSteps(env, id, { ...keep(was), state: "working", at: after(was), tries: (was.tries || 0) + 1 }));
   await env.VIDEO_STEPS.create({ params: { id, at: s.at } });
   return s;
 }
@@ -264,13 +293,9 @@ export async function writeSteps(env, { id, at, look }, step) {
   const retry = { retries: { limit: 3, delay: "5 seconds", backoff: "exponential" }, timeout: "10 minutes" };
   const quick = { retries: { limit: 5, delay: "2 seconds", backoff: "exponential" }, timeout: "1 minute" };
   let up = null, steps = null, title = "", brief = "", why = "";
-  // Saves how far it is, unless the video was deleted or a newer job took over
-  const save = (name, data) => step.do(name, quick, async () => {
-    const s = await savedSteps(env, id);
-    if (!s || s.at !== at) return false;
-    await saveSteps(env, id, { ...keep(s), at, title: title || s.title || "", brief: brief || s.brief || "", ...data });
-    return true;
-  });
+  // Saves how far it is, unless it was stopped, the video was deleted or a newer job took over
+  const save = (name, data) => step.do(name, quick, () => saveMine(env, id, at, (s) => ({ ...keep(s), at, title: title || s.title || "", brief: brief || s.brief || "", ...data })));
+  const wanted = (n) => step.do("still wanted " + n, quick, async () => ((await savedSteps(env, id)) || {}).at === at);
   const whole = async () => { up = up || await toGoogle(env, api, key, id, step, retry); return up; };
   try {
     if (look) ({ steps, brief } = await step.do("the steps so far", quick, async () => { const s = (await savedSteps(env, id)) || {}; return { steps: s.steps || [], brief: s.brief || "" }; }));
@@ -279,7 +304,7 @@ export async function writeSteps(env, { id, at, look }, step) {
       if (!sound && !await whole()) return;
       ({ steps, title, brief } = await step.do("write the steps", retry, () => listen(env, api, key, id, at, up)));
     }
-    const unclear = steps.filter((s) => s.clear === false);
+    const unclear = await wanted(1) ? steps.filter((s) => s.clear === false) : [];
     if (unclear.length) {
       const moments = lookAt(unclear);
       if (!look && !up) {
@@ -290,6 +315,7 @@ export async function writeSteps(env, { id, at, look }, step) {
           await step.sleep("pictures " + i, "1 second");
           frames = await step.do("pictures here " + i, quick, async () => { const o = await env.VIDEOS.head(framesKey(id)); return o ? { some: o.size > 2 } : null; });
         }
+        if (!await wanted(2)) return;
         if (frames && frames.some) ({ steps, brief } = await step.do("look at the pictures", retry, () => see(env, api, key, id, steps, brief, null)));
         else {
           const here = (n) => step.do("is the video here " + n, quick, async () => Boolean(await env.VIDEOS.head(videoKey(id))));
@@ -310,7 +336,8 @@ export async function writeSteps(env, { id, at, look }, step) {
   const good = steps && steps.length;
   const saved = await save("save", good ? { state: "ready", steps } : { state: "failed", why: why || "none" });
   // The sound stays only while someone may still press "Try again"
-  await step.do("tidy up", quick, async () => { await env.VIDEOS.delete(good || !saved ? [framesKey(id), soundKey(id)] : [framesKey(id)]); });
+  // (Stopped, or a newer job: they aren't this one's to delete)
+  await step.do("tidy up", quick, async () => { if (saved || !await savedSteps(env, id)) await env.VIDEOS.delete(good || !saved ? [framesKey(id), soundKey(id)] : [framesKey(id)]); });
 }
 
 // The whole video, to Google: only when its sound couldn't be taken out, or for pictures nobody could send
@@ -344,7 +371,9 @@ async function toGoogle(env, api, key, id, step, retry) {
 
 // First the words. The steps are saved while they are being written, so the app can show them one by one.
 async function listen(env, api, key, id, at, up) {
-  let media;
+  const none = { steps: [], title: "", brief: "" };
+  if (((await savedSteps(env, id)) || {}).at !== at) return none; // stopped before it began
+  let media, off = false;
   if (up) media = `{"fileData":${JSON.stringify({ fileUri: up.uri, mimeType: up.type })},"videoMetadata":{"fps":0.1}}`; // mostly its sound: hardly any pictures
   else {
     const o = await env.VIDEOS.get(soundKey(id));
@@ -366,13 +395,12 @@ async function listen(env, api, key, id, at, up) {
     if (Date.now() - saved < 1200) continue;
     const some = tidySteps(soFar(text)), title = titleOf(text);
     if (some.length <= shown && (!title || named)) continue;
-    const s = await savedSteps(env, id);
-    if (!s || s.at !== at) break; // deleted meanwhile
-    await saveSteps(env, id, { ...s, title, steps: some }).catch(() => {}); // the next one will do
+    if (!await saveMine(env, id, at, (s) => ({ ...s, title, steps: some })).catch(() => true)) { off = true; await reader.cancel().catch(() => {}); break; } // stopped or deleted meanwhile (an error: the next one will do)
     shown = some.length; named = Boolean(title); saved = Date.now();
   }
-  if (rest.startsWith("data:")) take(rest);
+  if (!off && rest.startsWith("data:")) take(rest);
   await noteCost(env, id, used);
+  if (off) return none;
   if (saved) await wait(Math.max(0, 1100 - (Date.now() - saved)));
   const steps = tidySteps(text);
   return { steps, title: steps.length ? titleOf(text) : "", brief: steps.length ? briefOf(text) : "" };
