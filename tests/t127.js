@@ -43,7 +43,7 @@ const path = require('path');
   await p.tap('#loc-more'); await p.waitForTimeout(200);
   const rows = () => p.$$eval('#loc-dd-list .loc-opt:not(.create)', e => e.map(x => x.getAttribute('aria-level') + ':' + x.querySelector('.loc-opt-name').textContent).join(' | '));
   const html = () => p.$eval('#loc-dd-list', e => e.innerHTML);
-  ok(await rows() === '1:App dev planning | 2:Shorebird upgrade on old iOS phones | 1:Shorebird upgrade | 2:Shorebird upgrade crash', 'the location sheet, in the tree: ' + await rows());
+  ok(await rows() === '1:Shorebird upgrade | 2:Shorebird upgrade crash | 1:App dev planning | 2:Shorebird upgrade on old iOS phones', 'the location sheet, a card for each top task, the best first: ' + await rows());
   ok(await p.inputValue('#loc-dd-search') === 'shorebird upgrade' && await p.$$eval('#loc-dd-list mark', e => e.map(x => x.textContent).join()) === 'Shorebird upgrade,Shorebird upgrade,Shorebird upgrade', 'searched for the part that was found, marked');
   ok(await p.textContent('#loc-dd-list .loc-opt.kb .loc-opt-name') === 'Shorebird upgrade', 'the best one is the one Enter picks');
   await p.screenshot({ path: path.resolve(__dirname, '../screenshots/loc-matches.png') });
