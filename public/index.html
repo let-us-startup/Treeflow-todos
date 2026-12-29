@@ -4981,6 +4981,33 @@
         (kids.get("__root") || []).forEach(t => walk(t, [], "", false, []));
         return people;
       }
+      // Each person's tasks for today and the next days, for the notification in the morning: { uid: { day: { n, min, list: [titles] } } }.
+      // Counted as in dayLoads, but only what is due on the day itself: nothing overdue. Priority tasks come first.
+      function dayPlan(days) {
+        const from = daysFromNowISO(0), to = daysFromNowISO(days - 1), ids = new Set(state.tasks.map(t => t.id)), kids = new Map(), E = getEstimates(), out = {};
+        teamMemberList().forEach(m => { out[m.uid] = {}; });
+        [...state.tasks].sort((a, b) => (a.order || 0) - (b.order || 0) || (a.createdAt || 0) - (b.createdAt || 0)).forEach(t => { const k = t.parentId && ids.has(t.parentId) ? t.parentId : "__root"; if (!kids.has(k)) kids.set(k, []); kids.get(k).push(t); });
+        const workUnder = (t) => !atRest(t) || (kids.get(t.id) || []).some(workUnder);
+        const walk = (task, inherited, inheritedDue, repAbove) => {
+          const rep = repeatUnder(task, repAbove), back = comesBack(task, rep), ownP = peopleOf(task), who = ownP.length ? ownP : inherited, all = kids.get(task.id) || [];
+          const due = task.dueDate || inheritedDue || "", est = all.length && E.subtreeEstimated(task) ? null : ownEstimate(task), later = back ? roundDays(due, rep, to) : [];
+          who.forEach(u => {
+            if (!out[u] || (who.length > 1 && isParked(task, u))) return;
+            const add = (day, counts) => {
+              if (day < from || day > to || !(counts || est)) return;
+              const d = out[u][day] = out[u][day] || { n: 0, min: 0, list: [] };
+              if (est) d.min += est.min;
+              if (counts) { d.n++; if (isPriority(task)) { d.top = d.top || 0; d.list.splice(d.top++, 0, task.title); } else d.list.push(task.title); }
+            };
+            if (!atRest(task) && !(who.length > 1 && roundDone(task, u))) add(back ? later[0] : due, !task.isFolder && !all.some(workUnder));
+            later.slice(1).forEach(day => add(day, !task.isFolder && !all.length));
+          });
+          all.forEach(c => walk(c, who, due, rep));
+        };
+        (kids.get("__root") || []).forEach(t => walk(t, [], "", []));
+        Object.values(out).forEach(p => Object.values(p).forEach(d => { delete d.top; d.min = Math.round(d.min); d.list = d.list.slice(0, 12).map(x => String(x).slice(0, 80)); }));
+        return out;
+      }
       // One person's minutes on a day: what is due then, and the later rounds of what repeats
       function dayMin(x, iso) {
         const wd = new Date(iso + "T00:00:00").getDay();
@@ -18016,9 +18043,18 @@
         fastOpen: () => FAST_OPEN,
         effectivePeople: (t) => effectivePeople(t),
         finished: (t) => finished(t),
-        // To be done today: due today or overdue (a subtask without a date: its parent's), or repeating today
-        dueToday: (t) => { const due = effectiveDueOf(t); return due ? due <= daysFromNowISO(0) : repeatDaysOf(t).includes(new Date().getDay()); },
+        // The open tasks inside this one that have no date of their own
+        sameDate: (t) => { const kids = getChildrenMap(state.tasks), out = [], go = (id) => (kids.get(id) || []).forEach(k => { if (k.dueDate || repeatDaysOf(k).length || finished(k)) return; out.push(k); go(k.id); }); go(t.id); return out; },
+        // Due today (a subtask without a date: its parent's), or repeating today
+        dueToday: (t) => { const due = effectiveDueOf(t); return due ? due === daysFromNowISO(0) : repeatDaysOf(t).includes(new Date().getDay()); },
         openTask: (id) => focusOnTask(id),
+        dayPlan,
+        // Your own tasks on the Timeline, where today's come first
+        openToday() {
+          if (state.focusedTaskId) navigateBreadcrumbTo(null);
+          state.personFilter = myUid(); assigneeMemo = null; state.lastExecuteViewId = EXECUTE_DEFAULT_ID;
+          saveState(); openMode("execute"); renderAll();
+        },
         takeTeamOrder,
         openGate() { document.body.classList.add("team-gate"); },
         closeGate() { document.body.classList.remove("team-gate"); }
