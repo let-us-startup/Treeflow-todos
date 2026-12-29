@@ -21,7 +21,7 @@ const { ok, wait, until, local, uidOf, shot, twoPeople, done } = require('./help
   // Copy for AI
   await A.context().grantPermissions(['clipboard-read', 'clipboard-write']); await A.evaluate(() => { const s = window.TreeFlowApp.getState(); s.personFilter = null; s.focusedTaskId = 'Brief'; window.TreeFlowApp.render(); });
   ok(await until(() => A.locator('.brief-copy').count()), 'Copy for AI is there'); await A.click('.brief-copy'); await wait(300); const c = await A.evaluate(() => navigator.clipboard.readText());
-  ok(c === 'Brief\n\nFix the page.\n\nReferences:\n- https://stripe.com/checkout\n- Look.png (file on the task)\n\nAttachments:\n- other.txt (file on the task)', 'copied with its references: ' + JSON.stringify(c));
+  ok(c === 'Brief\n\nFix the page.', 'copied: the title and description only: ' + JSON.stringify(c));
   // Copies: the owner's app only
   await wait(1500); for (const p of [A, B]) { await p.reload(); await until(() => p.evaluate(() => window.__tfTeam && window.__tfTeam.ready), 15000); } await wait(7500);
   const n = (p) => p.evaluate(() => new Promise(ok => { const r = indexedDB.open('treeflow_copies', 1); r.onupgradeneeded = () => r.result.createObjectStore('copies', { keyPath: 'id' }); r.onsuccess = () => { const g = r.result.transaction('copies').objectStore('copies').getAll(); g.onsuccess = () => ok(g.result.map(x => x.count).join()); }; }));
