@@ -272,6 +272,7 @@ class Team {
       claudeGive: (ids) => this.claudeGive(ids),
       claudeTake: (id) => this.claudeTake(id),
       setReminder: (id, rem) => this.setReminder(id, rem),
+      keepFolds: () => this.queueFolds(true),
       pushState: () => (!this.pushCan() ? "none" : Notification.permission === "denied" ? "blocked" : this.pushChoice().on && Notification.permission === "granted" ? "on" : "off"),
       turnOnPush: () => this.turnOnPush(),
       openComments: (id) => { if (this.remoteTasks.has(id)) this.openCommentsPage(id); },
@@ -453,6 +454,14 @@ class Team {
     }, (err) => { this.viewsLoaded.team = true; this.applyViews(); this.listenError(err, "extra"); }));
     // This person's collapsed folders and time chips, shared across their devices
     this.unsubs.push(onSnapshot(this.fb.doc(this.db, "users", this.user.uid, "prefs", "ui"), (snap) => this.applyFolds(snap), (err) => this.listenError(err, "extra")));
+    // Hidden tasks they want a notification about: only what is really saved goes to the server (from any of their devices)
+    this.unsubs.push(onSnapshot(this.fb.doc(this.db, "users", this.user.uid, "prefs", "ui"), { includeMetadataChanges: true }, (snap) => {
+      if (snap.metadata.hasPendingWrites || (snap.metadata.fromCache && !this.wakesLive)) return; // (once known, what was last saved counts)
+      const d = snap.data() || {};
+      this.wakes = { snoozed: d.snoozed || {}, bell: d.snoozeBell || {} };
+      this.wakesLive = true;
+      if (this.remindersLive && this.ready && this.remindSent !== this.remindText()) { this.planFast = true; this.planSoon(); }
+    }, (err) => this.listenError(err, "extra")));
     // Which comments they have read, on any of their devices
     this.unsubs.push(onSnapshot(this.fb.doc(this.db, "users", this.user.uid, "prefs", "seen"), (snap) => {
       const got = (snap.exists() && snap.data().seen) || {}, was = this.seen || new Map();
@@ -548,7 +557,8 @@ class Team {
     clearTimeout(this.claudeTimer);
     clearTimeout(this.claudeAsking);
     this.unfollowed.clear();
-    this.remindersLive = this.unfollowLive = false;
+    this.wakes = null;
+    this.remindersLive = this.unfollowLive = this.wakesLive = false;
     this.remindSent = null;
     this.viewsLoaded = { team: false, personal: false };
     const box = document.getElementById("team-menu-items");
@@ -775,7 +785,7 @@ class Team {
     const groups = {};
     Object.entries(st.collapsedGroupKeys || {}).slice(-400).forEach(([k, v]) => { groups[k] = !!v; });
     const viewOrder = (Array.isArray(st.viewOrder) ? st.viewOrder : []).filter(x => typeof x === "string").slice(0, 200);
-    return { collapsedTaskIds: tasks, collapsedGroupKeys: groups, viewOrder, estimatePicks: Array.isArray(st.estimatePicks) ? st.estimatePicks.slice(0, 24) : null, ...(st.look ? { look: { v: st.look.v, at: st.look.at } } : {}), ...(st.subsSeen ? { subsSeen: Object.fromEntries(Object.entries(st.subsSeen).filter(([k]) => ids.has(k)).slice(-600)) } : {}), ...(st.myHides ? { myHides: plain(st.myHides) } : {}), ...(st.snoozed ? { snoozed: plain(st.snoozed) } : {}) };
+    return { collapsedTaskIds: tasks, collapsedGroupKeys: groups, viewOrder, estimatePicks: Array.isArray(st.estimatePicks) ? st.estimatePicks.slice(0, 24) : null, ...(st.look ? { look: { v: st.look.v, at: st.look.at } } : {}), ...(st.subsSeen ? { subsSeen: Object.fromEntries(Object.entries(st.subsSeen).filter(([k]) => ids.has(k)).slice(-600)) } : {}), ...(st.myHides ? { myHides: plain(st.myHides) } : {}), ...(st.snoozed ? { snoozed: plain(st.snoozed) } : {}), ...(st.snoozeBell ? { snoozeBell: plain(st.snoozeBell) } : {}) };
   }
   applyFolds(snap) {
     if (snap.metadata.hasPendingWrites) return;
@@ -795,6 +805,7 @@ class Team {
     if (d.look) remote.look = d.look;
     if (d.myHides) remote.myHides = d.myHides; // what this person hides in the groups of the team's views
     if (d.snoozed) remote.snoozed = d.snoozed; // hidden for a few hours: task -> until
+    if (d.snoozeBell) remote.snoozeBell = d.snoozeBell; // and a notification then
     if (d.subsSeen) remote.subsSeen = d.subsSeen;
     const rc = canon(remote);
     this.syncedFolds = rc;
@@ -802,7 +813,7 @@ class Team {
     // Subtasks seen on any device are seen
     const seen = { ...(st.subsSeen || {}) };
     Object.entries(d.subsSeen || {}).forEach(([k, v]) => { if (!(seen[k] >= v)) seen[k] = v; });
-    APP.applyRemote(x => { if (Object.keys(seen).length) x.subsSeen = seen; if (remote.myHides && canon(remote.myHides) !== canon(x.myHides || null)) APP.takeMyHides(x, plain(remote.myHides)); if (remote.snoozed) APP.takeSnoozed(x, plain(remote.snoozed)); x.collapsedTaskIds = { ...remote.collapsedTaskIds }; x.collapsedGroupKeys = { ...remote.collapsedGroupKeys }; x.viewOrder = [...remote.viewOrder]; if (look && canon(look) !== canon(x.look || null)) { const was = APP.lookNow(); x.look = plain(look); if (APP.lookNow() !== was) APP.lookChanged(); } if (Array.isArray(remote.estimatePicks)) x.estimatePicks = [...remote.estimatePicks]; else delete x.estimatePicks; }, { soon: true });
+    APP.applyRemote(x => { if (Object.keys(seen).length) x.subsSeen = seen; if (remote.myHides && canon(remote.myHides) !== canon(x.myHides || null)) APP.takeMyHides(x, plain(remote.myHides)); if (remote.snoozed) APP.takeSnoozed(x, plain(remote.snoozed)); if (remote.snoozeBell) APP.takeSnoozeBell(x, plain(remote.snoozeBell)); x.collapsedTaskIds = { ...remote.collapsedTaskIds }; x.collapsedGroupKeys = { ...remote.collapsedGroupKeys }; x.viewOrder = [...remote.viewOrder]; if (look && canon(look) !== canon(x.look || null)) { const was = APP.lookNow(); x.look = plain(look); if (APP.lookNow() !== was) APP.lookChanged(); } if (Array.isArray(remote.estimatePicks)) x.estimatePicks = [...remote.estimatePicks]; else delete x.estimatePicks; }, { soon: true });
   }
   queueFolds(now) {
     clearTimeout(this.foldTimer);
@@ -1713,11 +1724,11 @@ class Team {
       b.onclick = () => this.setFollow(id, this.unfollowed.has(id));
     });
   }
-  // This person's reminders for the server: { zone, list: { task: { time, on, days, set, title } }, off: [tasks they unfollowed] }
+  // This person's reminders for the server: { zone, list: { task: { time, on, days, set, title } }, off: [tasks they unfollowed], wake: { task: { at, title } } (hidden until then) }
   remindText() {
     const st = APP.getState(), titles = new Map([...(st.trash || []), ...st.tasks].map(t => [t.id, t.title])), list = {};
     [...this.reminders.keys()].sort().forEach(id => { const { time, on, days, set } = this.reminders.get(id); if (titles.has(id)) list[id] = { time, on, days, set, title: String(titles.get(id)).slice(0, 120) }; });
-    return JSON.stringify({ zone: Intl.DateTimeFormat().resolvedOptions().timeZone, list, ...(this.unfollowLive ? { off: [...this.unfollowed].filter(id => titles.has(id)).sort() } : {}) });
+    return JSON.stringify({ zone: Intl.DateTimeFormat().resolvedOptions().timeZone, list, ...(this.unfollowLive ? { off: [...this.unfollowed].filter(id => titles.has(id)).sort() } : {}), ...(this.wakesLive ? { wake: APP.wakesOf(this.wakes.snoozed, this.wakes.bell) } : {}) });
   }
   // (a changed reminder goes at once: it can be for the next minute)
   planSoon(ms = 15000) { this.planDue = true; if (this.planFast) ms = Math.min(ms, 800); clearTimeout(this.planTimer); this.planTimer = setTimeout(() => this.sendPlan(), ms); }

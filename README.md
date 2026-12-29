@@ -11,7 +11,7 @@ A hierarchical task planner in a single HTML file. No build step and no server: 
 - The Goals box is always there in Execute (Filters & Grouping turns it off for a view). It suggests big tasks (3 or more subtasks) as goals to the people who work on them, or reminds you to pick one
 - A task from a start to a due date splits its time left equally over the days left ("1h a day"); the Timeline groups count only their days
 - Sort one group its own way (⋯ on the group › Sort this group)
-- Hide a task for a few hours (tap its circle, or ★): it leaves Execute and Priority and comes back by itself; "hidden for now · Show" at the end of each group brings it up. In a team only for the person who hid it (`state.snoozed`)
+- Hide a task for a few hours or a time of your own, up to 3 days (tap its circle, or ★), in a team with a notification when it is back if you want (`state.snoozeBell`, sent by `remind` in worker/push.js): it leaves Execute and Priority and comes back by itself; "hidden for now · Show" at the end of each group brings it up. In a team only for the person who hid it (`state.snoozed`)
 - Start and due dates, time estimates with roll-ups ("5 pending · 4h left · Total 5h")
 - Copy link (team mode): 🔗 on a task, ⋯ on a group, or the ⋯ menu for a view. It opens only for signed-in people of the team (`?open=<task>`, `?view=<view>&group=<group>`)
 - Notifications on phones and computers, also when TreeFlow is closed (⋯ › Notifications): the day's tasks and planned time every morning at 8, a task for today given to you (not for other days or undated ones; kept and sent later when there is no internet), a comment on a task you made or were given or one that tags you (`@name` or `@all`), a task you gave is finished; quiet from 9 pm to 8 am

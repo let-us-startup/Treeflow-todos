@@ -5,7 +5,7 @@
 //   DELETE /api/push/device   { endpoint } no more
 //   POST   /api/push/test     { endpoint } one to this device
 //   POST   /api/push/plan     { people: { uid: { "2026-01-31": { n, min, list: [titles] } } } } the coming days, for the one at 8 in the morning
-//                              + tasks: { id: "start|due|repeat days|who did their part|day:who is done for that day" } (the open ones) and mine: { zone, list: { id: { time, on, days, set, title } }, off: [tasks they unfollowed] }
+//                              + tasks: { id: "start|due|repeat days|who did their part|day:who is done for that day" } (the open ones) and mine: { zone, list: { id: { time, on, days, set, title } }, off: [tasks they unfollowed], wake: { id: { at, title } } (hidden until then) }
 //   POST   /api/push          { items: [{ to: [uid], may: [those of them who can have unfollowed it], kind: task | comment | done, task, title, text, n, list: [titles] }] }
 // At night (9 pm to 8 am where the device is) they are kept, and sent in the morning by the timer in wrangler.jsonc.
 // Storage: push/<uid>/<device>, push-held/<uid>/<device>/<time>-<random>, push-plan, push-remind/<uid> (their reminders), push-reminded/<uid> (what rang), push-unfollow/<uid>, and the keys, made once, in keys/push.
@@ -63,7 +63,11 @@ export async function push(request, env, url) {
     if (d.mine && typeof d.mine === "object") {
       const list = {}, at = "push-remind/" + who.uid;
       for (const [id, r] of Object.entries(d.mine.list || {}).slice(0, 1000)) if (id.length <= 200 && r && /^([01]\d|2[0-3]):[0-5]\d$/.test(r.time) && ["due", "daily", "days"].includes(r.on)) list[id] = { time: r.time, on: r.on, days: (Array.isArray(r.days) ? r.days : []).filter((n) => Number.isInteger(n) && n >= 0 && n <= 6), set: Number(r.set) || 0, title: cut(r.title, 120) };
-      if (Object.keys(list).length) await env.VIDEOS.put(at, JSON.stringify({ zone: zoneOf(d.mine.zone), list })); else await env.VIDEOS.delete(at);
+      // Hidden tasks that come back, with a notification (an app from before sends none: the last ones stay)
+      let wake = {};
+      if (d.mine.wake && typeof d.mine.wake === "object") { for (const [id, x] of Object.entries(d.mine.wake).slice(0, 300)) if (id.length <= 200 && x && Number.isFinite(x.at) && x.at > 0 && x.at < 8e15) wake[id] = { at: x.at, title: cut(x.title, 120) }; }
+      else { const was = await env.VIDEOS.get(at); wake = (was && (await was.json()).wake) || {}; }
+      if (Object.keys(list).length || Object.keys(wake).length) await env.VIDEOS.put(at, JSON.stringify({ zone: zoneOf(d.mine.zone), list, wake })); else await env.VIDEOS.delete(at);
       if (Array.isArray(d.mine.off)) {
         const off = d.mine.off.filter((id) => typeof id === "string" && id.length <= 200).slice(0, 5000), to = "push-unfollow/" + who.uid;
         if (off.length) await env.VIDEOS.put(to, JSON.stringify(off)); else await env.VIDEOS.delete(to);
@@ -136,11 +140,15 @@ async function today(env, now) {
     await sendOrHold(env, key, dev, { title: `${x.n} task${x.n === 1 ? "" : "s"} today` + (x.min ? ` · ${time(x.min)} planned` : ""), body: lines(x.list) + (more > 0 && x.list.length ? `\n+ ${more} more` : ""), today: true, tag: "today" }, plan.site);
   }
 }
+// They did their part, or are done for that day: nothing to tell
+function isOver(task, uid, day) {
+  const [, , , did, off] = String(task).split("|");
+  return Boolean((did && did.split(",").includes(uid)) || (off && off.slice(0, 10) === day && (off.slice(11) === "*" || off.slice(11).split(",").includes(uid))));
+}
 // Does this reminder ring on this day? The task's dates say from when to when. (The app's remindDay has the same rule.)
 export function rings(r, task, uid, day) {
-  const [s, d, rep, did, off] = String(task).split("|"), wd = String(new Date(day + "T00:00:00Z").getUTCDay());
-  if (did && did.split(",").includes(uid)) return false;
-  if (off && off.slice(0, 10) === day && (off.slice(11) === "*" || off.slice(11).split(",").includes(uid))) return false; // done for today
+  const [s, d, rep] = String(task).split("|"), wd = String(new Date(day + "T00:00:00Z").getUTCDay());
+  if (isOver(task, uid, day)) return false;
   if (rep) return day >= d && rep.includes(wd);
   if (r.on === "due") return day === (d || s);
   return (!s || day >= s) && (!d || day <= d) && (r.on === "daily" || r.days.map(String).includes(wd));
@@ -151,25 +159,27 @@ export async function remind(env, now = new Date()) {
   if (!env.VIDEOS) return;
   let plan = null;
   for (const { key } of await listAll(env, "push-remind/")) {
-    const uid = key.slice(12), o = await env.VIDEOS.get(key), { zone, list } = o ? await o.json() : { list: {} }, due = [], when = new Map();
+    const uid = key.slice(12), o = await env.VIDEOS.get(key), { zone, list, wake = {} } = o ? await o.json() : { list: {} }, due = [], when = new Map();
     for (let late = 0; o && late <= 15; late++) {
       const ms = Math.floor(now / 60000) * 60000 - late * 60000, at = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(ms).map((p) => [p.type, p.value]));
       when.set(`${at.hour}:${at.minute}`, { ms, day: `${at.year}-${at.month}-${at.day}` });
     }
-    for (const [id, r] of Object.entries(list)) { const w = when.get(r.time); if (w && w.ms >= r.set) due.push({ id, r, day: w.day }); }
+    for (const [id, r] of Object.entries(list)) { const w = when.get(r.time); if (w && w.ms >= r.set) due.push({ id, r, day: w.day, key: id, mark: `${w.day} ${r.time}` }); }
+    // Hidden until now: its own line in what rang, so that a reminder on the same task still comes
+    for (const [id, x] of Object.entries(wake)) { const w = [...when.values()].find((m) => m.ms === Math.floor(x.at / 60000) * 60000); if (w) due.push({ id, r: x, day: w.day, wake: true, key: "wake:" + id, mark: `${w.day} ${x.at}` }); }
     if (!due.length) continue;
     if (!plan) { const p = await env.VIDEOS.get("push-plan"); plan = p ? await p.json() : {}; }
     if (!plan.people || !plan.people[uid] || !plan.tasks) continue; // no longer in the team
     const logAt = "push-reminded/" + uid, l = await env.VIDEOS.get(logAt), log = l ? await l.json() : {};
-    const ring = due.filter(({ id, r, day }) => Object.hasOwn(plan.tasks, id) && log[id] !== `${day} ${r.time}` && rings(r, plan.tasks[id], uid, day));
+    const ring = due.filter(({ id, r, day, wake, key, mark }) => Object.hasOwn(plan.tasks, id) && log[key] !== mark && (wake ? !isOver(plan.tasks[id], uid, day) : rings(r, plan.tasks[id], uid, day)));
     if (!ring.length) continue;
     const old = new Date(now - 3 * 86400000).toISOString().slice(0, 10), next = Object.fromEntries(Object.entries(log).filter(([, x]) => x > old));
-    ring.forEach(({ id, r, day }) => { next[id] = `${day} ${r.time}`; });
+    ring.forEach(({ key, mark }) => { next[key] = mark; });
     await env.VIDEOS.put(logAt, JSON.stringify(next)); // first, so that it never comes twice
     const devices = await listAll(env, `push/${uid}/`);
-    for (const { id, r, day } of ring) {
+    for (const { id, r, day, wake } of ring) {
       const d = plan.tasks[id].split("|")[1], on = d && new Date(d + "T00:00:00Z").toLocaleDateString("en-GB", { timeZone: "UTC", weekday: "short", day: "numeric", month: "short" });
-      const note = { title: `Reminder: ${r.title}`, body: !d ? "" : d === day ? "Due today" : d < day ? `Was due ${on}` : `Due ${on}`, task: id, tag: "remind-" + id, now: true };
+      const note = { title: `${wake ? "Back in your list" : "Reminder"}: ${r.title}`, body: !d ? "" : d === day ? "Due today" : d < day ? `Was due ${on}` : `Due ${on}`, task: id, tag: (wake ? "wake-" : "remind-") + id, now: true };
       for (const { key: k } of devices) { const v = await env.VIDEOS.get(k); if (v) await sendOrHold(env, k, await v.json(), note, plan.site); }
     }
   }
