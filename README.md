@@ -9,7 +9,7 @@ A hierarchical task planner in a single HTML file. No build step and no server: 
 - Start and due dates, time estimates with roll-ups ("5 pending · 4h left · Total 5h")
 - Swipe left to delete, right to copy (with undo); deleted tasks stay in Trash (⋯ menu) for 3 days
 - Search and filters, tag groups
-- Export/import JSON backups, ClickUp CSV import
+- Export/import JSON backups, ClickUp CSV import; an automatic copy a day is kept on the device for 7 days
 - Mobile-first bottom-sheet editor, built-in inspector for change requests
 
 ## Install as an app (PWA)
@@ -52,7 +52,7 @@ On the hosted site, TreeFlow is a shared team space: sign in with Google, invite
 - **Week plan** (⋯ → Week plan): pick each person's tasks for this week or next, and see planned hours against their capacity.
   - The owner plans for anyone; members plan their own week.
   - Planned tasks show 📅 This week on the row, and "Show" lists just those.
-- **Reports** (⋯ → Reports): for this week, last week or the last 4 weeks, per person:
+- **Reports** (⋯ → Reports): for today, yesterday, this week, last week or the last 4 weeks, per person:
   - tasks done, and planned vs done;
   - estimated hours against timer time (how good the estimates are);
   - overdue tasks;
