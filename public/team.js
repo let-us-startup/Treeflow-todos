@@ -261,6 +261,13 @@ class Team {
       // The Microsoft Teams meeting for "When done, move to … and call": one link for the whole team
       meetLink: () => String((this.teamData && this.teamData.settings && this.teamData.settings.meetLink) || ""),
       saveMeetLink: (url) => this.fb.updateDoc(this.teamRef, { "settings.meetLink": url }).then(() => true, e => { this.writeError(e); return false; }),
+      // The place list of the whole team starts in this task (the owner pins it)
+      startPlace: () => (this.teamData && this.teamData.settings && this.teamData.settings.startPlace) || null,
+      saveStartPlace: (id) => {
+        if (!this.isOwner()) return;
+        this.teamData = { ...this.teamData, settings: { ...this.teamData.settings, startPlace: id || null } }; // shown at once
+        this.fb.updateDoc(this.teamRef, { "settings.startPlace": id || null }).catch(e => this.writeError(e));
+      },
       saveLook: (look) => this.fb.updateDoc(this.teamRef, { "settings.look": look }).catch(e => this.writeError(e)),
       unread: (t) => this.unread(t),
       lastWords: (t) => this.lastWords(t),
