@@ -28,7 +28,7 @@ const { u64, phone: made, openIt } = require('./push-phone'), phone = (name) => 
   await A.evaluate(() => window.__tfTeam.user.displayName);
   const B = await open(DEV, 'Dev_Eloper'), a = await uidOf(A), b = await uidOf(B); await until(() => A.evaluate(() => Object.keys(window.__tfTeam.teamData.members).length === 2));
   // The one question
-  ok(await until(() => B.isVisible('#push-ask .push-yes'), 12000), 'asked once, a moment after opening'); ok(/Get notifications on this phone\?[\s\S]*a task for today[\s\S]*tags you in a comment, like @Dev_Eloper or @all[\s\S]*even when TreeFlow is closed/.test(await B.innerText('#push-ask')), 'its words');
+  ok(await until(() => B.isVisible('#push-ask .push-yes'), 12000), 'asked once, a moment after opening'); ok(/Get notifications on this phone\?[\s\S]*a task for today[\s\S]*comments on a task assigned to you, or tags you like @Dev_Eloper or @all[\s\S]*even when TreeFlow is closed/.test(await B.innerText('#push-ask')), 'its words');
   await B.screenshot({ path: path.resolve(__dirname, '../../screenshots/push-ask.png') });
   await B.tap('#push-ask .push-yes'); ok(await until(async () => [...store.keys()].some(k => k.startsWith(`push/${b}/`))), 'Turn on: this phone is kept'); ok(await B.evaluate(() => window.__key) === 65, "signed up with the server's key");
   await B.reload(); await until(() => B.evaluate(() => window.__tfTeam && window.__tfTeam.ready), 15000); await wait(5000); ok(!(await B.isVisible('#push-ask')), 'never asked again');
@@ -46,12 +46,13 @@ const { u64, phone: made, openIt } = require('./push-phone'), phone = (name) => 
   await local(A, `['P', 'Q', 'R', 'S'].forEach((t, i) => st.tasks.push({ id: t, title: t, parentId: null, completed: false, tagIds: [], createdAt: 2 + i, updatedAt: 1, order: 2 + i, dueDate: new Date().toLocaleDateString('en-CA'), assigneeUids: [t === 'S' ? a[0] : a[1]], assigneeUid: t === 'S' ? a[0] : a[1] })); st.tasks.push({ id: 'U', title: 'U', parentId: null, completed: false, tagIds: [], createdAt: 9, updatedAt: 1, order: 9, dueDate: new Date().toLocaleDateString('en-CA'), assigneeUids: [a[1]], assigneeUid: a[1] });`, [a, b]);
   await wait(1000); await local(A, `const t = st.tasks.find(t => t.id === 'U'); t.assigneeUids = [a]; t.assigneeUid = a;`, a); n = await next(2); ok(n.title === '3 new tasks from Olivia_Owner' && n.body === 'P\nQ\nR', 'three at once: ' + JSON.stringify(n));
   // A comment, and its answer to someone without notifications
-  await A.evaluate(() => window.__tfTeam.addComment({ value: '@Dev_Eloper Use the new logo here please', style: {} }, 'inv')); n = await next(3); ok(n.title === 'Olivia_Owner on “Check the invoice page”' && n.body === '@Dev_Eloper Use the new logo here please' && n.comments, JSON.stringify(n));
+  await A.evaluate(() => window.__tfTeam.addComment({ value: 'Use the new logo here please', style: {} }, 'inv')); n = await next(3); ok(n.title === 'Olivia_Owner on “Check the invoice page”' && n.body === 'Use the new logo here please' && n.comments, JSON.stringify(n));
   await wait(6500); ok(got.length === 3, 'nothing else came');
-  // Only for today, only when tagged
-  await A.evaluate(() => window.__tfTeam.addComment({ value: 'For nobody, me@all.com', style: {} }, 'inv')); await local(A, `const day = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString('en-CA'); };
+  // Only for today; a comment only for who is assigned (above, without a tag) or tagged
+  await local(A, `st.tasks.push({ id: 'free', title: 'free', parentId: null, completed: false, tagIds: [], createdAt: 39, updatedAt: 1, order: 39 });`); await until(() => A.evaluate(() => window.__tfTeam.remoteTasks.has('free')));
+  await A.evaluate(() => window.__tfTeam.addComment({ value: 'For nobody, me@all.com', style: {} }, 'free')); await local(A, `const day = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString('en-CA'); };
     [['later', day(1)], ['nodate', ''], ['moved', day(3)], ['past', day(-1)], ['main', day(3)]].forEach(([id, due], i) => st.tasks.push({ id, title: id, parentId: null, completed: false, tagIds: [], createdAt: 40 + i, updatedAt: 1, order: 40 + i, dueDate: due, assigneeUids: id === 'main' ? [] : [a], assigneeUid: id === 'main' ? null : a })); st.tasks.push({ id: 'part', title: 'part', parentId: 'main', completed: false, tagIds: [], createdAt: 50, updatedAt: 1, order: 50, assigneeUids: [a], assigneeUid: a });`, b);
-  await wait(6500); ok(got.length === 3, 'none for tomorrow, yesterday, no date, or a comment without a tag');
+  await wait(6500); ok(got.length === 3, 'none for tomorrow, yesterday, no date, or a comment without a tag where nobody is assigned');
   await local(A, `st.tasks.find(t => t.id === 'moved').dueDate = new Date().toLocaleDateString('en-CA');`); await wait(6500); n = got[3] || {}; ok(got.length === 4 && n.body === 'moved', 'moved to today: told then ' + JSON.stringify(n)); got.splice(3, 1);
   await local(A, `st.tasks.find(t => t.id === 'main').dueDate = new Date().toLocaleDateString('en-CA');`); await wait(6500); ok(got.length === 4 && got[3].body === 'part', 'a main task moved to today: whoever has a part of it'); got.splice(3);
   // Ten at once: one that names all. Nothing gets lost without internet, with the app closed, or when the push service is down
@@ -78,7 +79,7 @@ const { u64, phone: made, openIt } = require('./push-phone'), phone = (name) => 
   // The real service worker shows it, a tap opens the task
   await B.evaluate(() => { document.querySelectorAll('.modal-backdrop.open').forEach(m => m.classList.remove('open')); return navigator.serviceWorker.ready; }); const sw = B.context().serviceWorkers()[0];
   await sw.evaluate(async (d) => { self.dispatchEvent(new PushEvent('push', { data: JSON.stringify(d) })); }, got[2]);
-  const shown = await until(() => sw.evaluate(async () => (await self.registration.getNotifications()).map(x => x.title + ' | ' + x.body + ' | ' + x.data.task)[0])); ok(shown === 'Olivia_Owner on “Check the invoice page” | @Dev_Eloper Use the new logo here please | inv', 'shown: ' + shown);
+  const shown = await until(() => sw.evaluate(async () => (await self.registration.getNotifications()).map(x => x.title + ' | ' + x.body + ' | ' + x.data.task)[0])); ok(shown === 'Olivia_Owner on “Check the invoice page” | Use the new logo here please | inv', 'shown: ' + shown);
   await sw.evaluate(async () => { const [n] = await self.registration.getNotifications(); self.dispatchEvent(new NotificationEvent('notificationclick', { notification: n })); });
   ok(await until(() => B.evaluate(() => window.TreeFlowApp.getState().focusedTaskId === 'inv' && document.querySelector('#comments-page.open .cp-task') && /invoice/.test(document.querySelector('#comments-page .cp-task').textContent))), 'a tap opens the task at its comments');
   await B.goto(HOME + '&open=P'); ok(await until(() => B.evaluate(() => window.TreeFlowApp.getState().focusedTaskId === 'P'), 15000), 'and when TreeFlow was closed'); ok(!/open=/.test(B.url()), 'only once');

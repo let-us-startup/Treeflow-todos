@@ -15,7 +15,7 @@ const { ok, wait, until, local, direct, uidOf, shot, twoPeople, done } = require
   await box.fill('For everyone'); await box.press('Enter'); await until(async () => /For everyone/.test(await text(A)));
   await lock.tap(); ok(await on() && /Only you will see this/.test(await A.innerText('#comments-page .pv-note')) && await box.evaluate(e => document.activeElement === e), 'on: it says so, and you can type');
   await box.pressSequentially('Secret @'); ok(!(await A.locator('#comments-page .at-list button').count()) || !(await A.isVisible('#comments-page .at-list')), 'nobody to tag in a private one'); await shot(A, 't203-write');
-  await box.pressSequentially('Dev <b>plan</b>'); const told = await A.evaluate(() => window.__told); await box.press('Enter');
+  await box.pressSequentially('Dev <b>plan</b>'); await until(() => A.evaluate(() => window.__told === 1)); const told = await A.evaluate(() => window.__told); await box.press('Enter');
   ok(await until(async () => /Secret @Dev <b>plan<\/b>\s+🔒 Only you/.test(await text(A))) && (await text(A)).split('🔒').length === 2, 'mine, marked; the other one not'); await shot(A, 't203-sent');
   ok(await on(), 'stays on for the next one'); ok(await A.evaluate(() => window.__told) === told, 'nobody is told');
   ok(await A.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'nothing sticks out');

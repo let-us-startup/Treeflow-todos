@@ -1196,8 +1196,8 @@ class Team {
     ta.value = ""; ta.style.height = "auto";
     this.writeActivity([{ id: ref.id, type: "comment", taskId, title: String(this.remoteTasks.get(taskId).title || "").slice(0, 500), text: text.slice(0, 500) }]);
     try { await b.commit(); } catch (err) { ta.value = text; this.writeError(err); return; }
-    const t = this.remoteTasks.get(taskId); // only who is tagged; the others see the dot in TreeFlow
-    if (t) this.tell(tagged.map(u => ({ u, kind: "comment", task: taskId, title: t.title, text })));
+    const t = this.remoteTasks.get(taskId); // everyone assigned to it, and who is tagged; the others see the dot in TreeFlow
+    if (t) this.tell([...new Set([...APP.effectivePeople(t), ...tagged])].filter(u => u !== this.user.uid).map(u => ({ u, kind: "comment", task: taskId, title: t.title, text })));
   }
   // A private comment: only in this person's own space, so no count on the task, nothing in the activity, nobody told
   async addPrivate(ta, taskId) {
@@ -1618,7 +1618,7 @@ class Team {
   askPush() {
     const bd = this.modal("push-ask", `Get notifications on this ${DEVICE}?`), body = bd.querySelector(".tm-body"), stop = () => { try { localStorage.setItem(PUSH_ASKED, "1"); } catch (_) {} };
     stop(); // asked once, whatever the answer
-    body.innerHTML = `<div class="push-why"><p>This ${DEVICE} will alert you:</p><ul><li>every morning at 8, with your tasks for today</li><li>when someone gives you a task for <b>today</b></li><li>when someone tags you in a comment, like <b>@${esc(String((this.teamData.members[this.user.uid] || {}).name || "you").trim().split(/\s+/)[0])}</b> or <b>@all</b></li><li>at the time of a reminder you set on a task</li></ul><p>You get them even when TreeFlow is closed.</p></div><div class="push-acts"><button type="button" class="btn push-no">Not now</button><button type="button" class="btn btn-primary push-yes">Turn on</button></div>`;
+    body.innerHTML = `<div class="push-why"><p>This ${DEVICE} will alert you:</p><ul><li>every morning at 8, with your tasks for today</li><li>when someone gives you a task for <b>today</b></li><li>when someone comments on a task assigned to you, or tags you like <b>@${esc(String((this.teamData.members[this.user.uid] || {}).name || "you").trim().split(/\s+/)[0])}</b> or <b>@all</b></li><li>at the time of a reminder you set on a task</li></ul><p>You get them even when TreeFlow is closed.</p></div><div class="push-acts"><button type="button" class="btn push-no">Not now</button><button type="button" class="btn btn-primary push-yes">Turn on</button></div>`;
     const close = () => bd.classList.remove("open");
     body.querySelector(".push-no").addEventListener("click", () => { close(); APP.toast("You can turn them on later: ⋯ › Notifications"); });
     body.querySelector(".push-yes").addEventListener("click", async (e) => { e.currentTarget.disabled = true; const ok = await this.turnOnPush(); close(); if (ok) APP.toast("Notifications are on"); });
@@ -1635,7 +1635,7 @@ class Team {
     if (Notification.permission === "denied") return note("They are blocked for this site. Open the browser's site settings, allow notifications for TreeFlow, then come back here.");
     const row = (k, on, label, sub) => `<label class="tset-row push-set"><span class="tset-label">${label}<small>${sub}</small></span><span class="switch"><input type="checkbox" data-push="${k}" ${on ? "checked" : ""} /><span></span></span></label>`;
     body.innerHTML = row("on", c.on, `On this ${DEVICE}`, "Each phone or computer has its own switch")
-      + (c.on ? row("day", c.day, "Your day, every morning at 8", "How many tasks, and the time planned") + row("task", c.task, "You get a task for today", "Not for other days or tasks without a date") + row("comment", c.comment, "Someone tags you in a comment", "With @your name or @all")
+      + (c.on ? row("day", c.day, "Your day, every morning at 8", "How many tasks, and the time planned") + row("task", c.task, "You get a task for today", "Not for other days or tasks without a date") + row("comment", c.comment, "A comment for you", "On a task assigned to you, or with @your name or @all")
         + row("done", c.done, "A task you gave is finished", "Who finished it") + row("quiet", c.quiet, "Quiet at night", "9 pm to 8 am: they wait until morning. Your own reminders still come on time")
         + `<button type="button" class="btn push-test">Send me a test</button>` : "");
     body.querySelectorAll("[data-push]").forEach(inp => inp.addEventListener("change", async () => {
