@@ -1,4 +1,4 @@
-// Copy takes the whole task; a group's switches are kept at once; the time question also with subtasks; the ⋯ menu fits a small screen.
+// Copy takes the title and description, the same in the Edit box and on the task's page; a group's switches are kept at once; the time question also with subtasks; the ⋯ menu fits a small screen.
 const { chromium, devices } = require('playwright'); const path = require('path');
 let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
 (async () => {
@@ -9,9 +9,13 @@ let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); 
     s.tasks = [T('site', 'Website'), T('pay', 'Fix the payment page', { parentId: 'site', description: 'It is slow.\nMake it fast.' }), T('k1', 'Shrink the pictures', { parentId: 'pay', description: 'Under 100 KB' }), T('k2', 'Measure it', { parentId: 'k1', completed: true, completedAt: 5 }), T('now', 'Now', { dueDate: day(0) }), T('old', 'Late one', { dueDate: day(-1) })];
     s.activeViewId = 'view-timeline'; localStorage.setItem('treeflow_state_v1', JSON.stringify(s)); });
   await p.reload(); await p.waitForTimeout(300); const clip = () => p.evaluate(() => navigator.clipboard.readText());
-  await p.tap('#mode-plan'); await p.waitForTimeout(150); await p.evaluate(() => window.TreeFlowApp.openTask('pay')); await p.waitForTimeout(200); await p.tap('#focused-root-edit-btn'); await p.waitForTimeout(400); await p.tap('#btn-copy-title'); await p.waitForTimeout(150);
-  const want = 'Fix the payment page\n(Part of: Website)\n\nIt is slow.\nMake it fast.\n\nSubtasks:\n- Shrink the pictures\n  Under 100 KB\n  - (done) Measure it';
-  ok(await clip() === want, 'copy in the Edit box: ' + JSON.stringify(await clip())); ok(/with its description and its subtasks/.test(await p.textContent('#toast')), await p.textContent('#toast'));
+  await p.tap('#mode-plan'); await p.waitForTimeout(150); await p.evaluate(() => window.TreeFlowApp.openTask('pay')); await p.waitForTimeout(200); await p.tap('#focused-root-copy-btn'); await p.waitForTimeout(150);
+  const card = await clip(), said = await p.textContent('#toast'); await p.evaluate(() => navigator.clipboard.writeText('')); await p.tap('#focused-root-edit-btn'); await p.waitForTimeout(400); await p.tap('#btn-copy-title'); await p.waitForTimeout(150);
+  const want = 'Fix the payment page\n\nIt is slow.\nMake it fast.';
+  ok(await clip() === want, 'copy in the Edit box: ' + JSON.stringify(await clip())); ok(await p.textContent('#toast') === 'Title and description copied', await p.textContent('#toast')); ok(card === want && said === 'Title and description copied', "the task's page copies the same: " + JSON.stringify(card));
+  await p.waitForTimeout(300); const at = await p.evaluate(() => { const t = document.getElementById('toast').getBoundingClientRect(), f = document.querySelector('#task-sheet .sheet-footer').getBoundingClientRect(); return { above: t.bottom <= f.top, oneLine: t.height < 42, fits: t.left >= 0 && t.right <= innerWidth, tick: !!document.querySelector('#toast.show.copied svg') }; });
+  ok(Object.values(at).every(Boolean), 'the message: a tick, one line, above Save ' + JSON.stringify(at));
+  await p.waitForTimeout(2300); ok(!(await p.$('#toast.show')), 'it goes away by itself');
   await p.evaluate(() => document.getElementById('task-sheet-backdrop').click()); await p.waitForTimeout(400);
   // ⋯ menu on a small screen
   await p.evaluate(() => { for (let i = 0; i < 9; i++) { const e = document.querySelector('.more-item').cloneNode(true); document.getElementById('more-menu').prepend(e); } }); await p.tap('#btn-more'); await p.waitForTimeout(150); const m = await p.locator('#more-menu').boundingBox(); ok(m.y + m.height <= 560, 'the ⋯ menu ends on the screen and scrolls: ' + (m.y + m.height)); await p.tap('#btn-more');

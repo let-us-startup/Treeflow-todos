@@ -6,8 +6,9 @@ A hierarchical task planner in a single HTML file. No build step and no server: 
 - Deep task trees with drill-down, breadcrumbs, expand/collapse
 - **Plan / Execute / Recent** views; Execute has Timeline, By Time, Deadlines and saved views
 - Priority lane with "Do it now", press-and-hold reorder (Priority lane and Plan)
+- A priority task with a later date waits under "Coming up" until its start date (or its due date when it has no start); "Do it now" starts it today
 - Start and due dates, time estimates with roll-ups ("5 pending · 4h left · Total 5h")
-- Notifications on phones and computers, also when TreeFlow is closed (⋯ › Notifications): a task for today given to you (not for later or undated ones), a comment that tags you (`@name` or `@all`), a task you gave is finished; quiet from 9 pm to 8 am
+- Notifications on phones and computers, also when TreeFlow is closed (⋯ › Notifications): the day's tasks and planned time every morning at 8, a task for today given to you (not for other days or undated ones; kept and sent later when there is no internet), a comment that tags you (`@name` or `@all`), a task you gave is finished; quiet from 9 pm to 8 am
 - Swipe left to delete, right to copy (with undo); deleted tasks stay in Trash (⋯ menu) for 3 days
 - Search and filters, tag groups
 - Export/import JSON backups, ClickUp CSV import; an automatic copy a day is kept on the device for 7 days

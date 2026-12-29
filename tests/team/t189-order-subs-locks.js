@@ -27,6 +27,10 @@ const { ok, wait, until, local, direct, uidOf, shot, twoPeople, done } = require
   await edit(B, 'p1'); ok(await B.isVisible('#sheet-chips .prio-on') && !/Do it now/.test(await chips(B)), 'member sees Priority, not Do it now: ' + await chips(B)); await shot(B, 't189-chip');
   await B.tap('#sheet-chips .prio-on'); await wait(150); ok(await B.isVisible('#sheet-chips .prio-on') && /Only the team owner sets priorities/.test(await B.innerText('body')), 'a tap says who sets it, nothing changes'); await shutSheet(B);
   await edit(B, 'plain'); ok(!/Priority/.test(await chips(B)), 'not on a task without priority'); await shutSheet(B); await go(B, b);
+  // One for later waits under Coming up, for a member too
+  await local(A, "const d = new Date(); d.setDate(d.getDate() + 3); st.tasks.find(t => t.id === 'p1').dueDate = d.toLocaleDateString('en-CA');"); ok(await until(async () => (await lane(B)) === 'p3') && /Coming up · 1/.test(await B.innerText('#prio-lane')), 'member: a priority task for later waits');
+  await B.locator('.prio-coming').tap(); await wait(200); ok(await lane(B) === 'p3,p1', 'member can open it'); await B.locator('.prio-coming').tap();
+  await local(A, "st.tasks.find(t => t.id === 'p1').dueDate = new Date().toLocaleDateString('en-CA');"); await until(async () => (await lane(B)) === 'p1,p3');
   await go(A, null); ok(await lane(A) === 'p1,p2,p3' && await A.isVisible('#prio-sort-btn') && await A.isVisible('.prio-add-btn'), 'the owner keeps everything');
   await local(A, "st.tasks.find(t => t.id === 'p3').prioRank = 0;"); ok(await until(async () => (await lane(B)) === 'p3,p1'), "the owner's new order arrives");
   // A team from before: switched once

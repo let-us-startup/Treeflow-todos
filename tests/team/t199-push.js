@@ -3,19 +3,12 @@ const { chromium, devices } = require('playwright');
 const fs = require('fs'), path = require('path'), http = require('http'), crypto = require('crypto');
 const { ok, wait, until, local, gateText, uidOf, done, OWNER, DEV } = require('./helpers');
 const PORT = 8769, PUSH = 8770, HOME = `http://localhost:${PORT}/?emulator=1&owner=${OWNER}`;
-const u64 = (b) => Buffer.from(b).toString('base64url'), hkdf = (s, salt, info, n) => Buffer.from(crypto.hkdfSync('sha256', s, salt, info, n));
-// One phone at the push service: its keys, and what it got
-const phone = (name) => { const dh = crypto.createECDH('prime256v1'); dh.generateKeys(); const auth = crypto.randomBytes(16); return { name, dh, auth, got: [], sub: { endpoint: `http://localhost:${PUSH}/${name}`, keys: { p256dh: u64(dh.getPublicKey()), auth: u64(auth) } } }; };
-const openIt = (ph, b) => {
-  const salt = b.subarray(0, 16), theirs = b.subarray(21, 21 + b[20]), body = b.subarray(21 + b[20]);
-  const secret = hkdf(ph.dh.computeSecret(theirs), ph.auth, Buffer.concat([Buffer.from('WebPush: info\0'), ph.dh.getPublicKey(), theirs]), 32);
-  const d = crypto.createDecipheriv('aes-128-gcm', hkdf(secret, salt, 'Content-Encoding: aes128gcm\0', 16), hkdf(secret, salt, 'Content-Encoding: nonce\0', 12)); d.setAuthTag(body.subarray(-16));
-  const out = Buffer.concat([d.update(body.subarray(0, -16)), d.final()]); if (out.at(-1) !== 2) throw new Error('no end mark'); return JSON.parse(out.subarray(0, -1));
-};
+const { u64, phone: made, openIt } = require('./push-phone'), phone = (name) => made(name, PUSH);
 (async () => {
-  const phones = {}, heads = []; let gone = '';
-  http.createServer((q, r) => { const bits = []; q.on('data', d => bits.push(d)); q.on('end', () => { const n = q.url.slice(1); if (n === gone) { r.writeHead(410); return r.end(); } heads.push(q.headers); phones[n].got.push(openIt(phones[n], Buffer.concat(bits))); r.writeHead(201); r.end(); }); }).listen(PUSH);
-  const { w, env, store, listen } = await require('./video-server')(); env.PUSH_TEST = `http://localhost:${PUSH}/`; await listen(PORT);
+  const phones = {}, heads = []; let gone = '', down = false;
+  http.createServer((q, r) => { const bits = []; q.on('data', d => bits.push(d)); q.on('end', () => { const n = q.url.slice(1); if (down) { r.writeHead(503); return r.end(); } if (n === gone) { r.writeHead(410); return r.end(); } heads.push(q.headers); phones[n].got.push(openIt(phones[n], Buffer.concat(bits))); r.writeHead(201); r.end(); }); }).listen(PUSH);
+  const { w: real, env, store, listen } = await require('./video-server')(), w = { ...real, morning: (e) => { store.delete('push-plan'); return real.morning(e); } }; // (the one at 8: t204)
+  env.PUSH_TEST = `http://localhost:${PUSH}/`; await listen(PORT);
   const browser = await chromium.launch({ channel: 'chromium' });
   const open = async (email, name) => {
     const ctx = await browser.newContext({ ...devices['Pixel 7'] }), ph = phones[name] = phone(name);
@@ -51,17 +44,24 @@ const openIt = (ph, b) => {
   ok(crypto.verify('sha256', Buffer.from(x + '.' + y), { key: pub, dsaEncoding: 'ieee-p1363' }, Buffer.from(z, 'base64url')) && JSON.parse(Buffer.from(y, 'base64url')).aud === `http://localhost:${PUSH}`, 'the signature is right'); ok(!/@/.test(Buffer.from(y, 'base64url')), 'nobody\'s email in it');
   // Several at once make one; my own and an undone one make none
   await local(A, `['P', 'Q', 'R', 'S'].forEach((t, i) => st.tasks.push({ id: t, title: t, parentId: null, completed: false, tagIds: [], createdAt: 2 + i, updatedAt: 1, order: 2 + i, dueDate: new Date().toLocaleDateString('en-CA'), assigneeUids: [t === 'S' ? a[0] : a[1]], assigneeUid: t === 'S' ? a[0] : a[1] })); st.tasks.push({ id: 'U', title: 'U', parentId: null, completed: false, tagIds: [], createdAt: 9, updatedAt: 1, order: 9, dueDate: new Date().toLocaleDateString('en-CA'), assigneeUids: [a[1]], assigneeUid: a[1] });`, [a, b]);
-  await wait(1000); await local(A, `const t = st.tasks.find(t => t.id === 'U'); t.assigneeUids = [a]; t.assigneeUid = a;`, a); n = await next(2); ok(n.title === '3 new tasks from Olivia_Owner' && n.body === 'P, Q, R', 'three at once: ' + JSON.stringify(n));
+  await wait(1000); await local(A, `const t = st.tasks.find(t => t.id === 'U'); t.assigneeUids = [a]; t.assigneeUid = a;`, a); n = await next(2); ok(n.title === '3 new tasks from Olivia_Owner' && n.body === 'P\nQ\nR', 'three at once: ' + JSON.stringify(n));
   // A comment, and its answer to someone without notifications
   await A.evaluate(() => window.__tfTeam.addComment({ value: '@Dev_Eloper Use the new logo here please', style: {} }, 'inv')); n = await next(3); ok(n.title === 'Olivia_Owner on “Check the invoice page”' && n.body === '@Dev_Eloper Use the new logo here please' && n.comments, JSON.stringify(n));
   await wait(6500); ok(got.length === 3, 'nothing else came');
   // Only for today, only when tagged
   await A.evaluate(() => window.__tfTeam.addComment({ value: 'For nobody, me@all.com', style: {} }, 'inv')); await local(A, `const day = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString('en-CA'); };
-    [['later', day(1)], ['nodate', ''], ['moved', day(3)]].forEach(([id, due], i) => st.tasks.push({ id, title: id, parentId: null, completed: false, tagIds: [], createdAt: 40 + i, updatedAt: 1, order: 40 + i, dueDate: due, assigneeUids: [a], assigneeUid: a }));`, b);
-  await wait(6500); ok(got.length === 3, 'none for tomorrow, no date, or a comment without a tag');
+    [['later', day(1)], ['nodate', ''], ['moved', day(3)], ['past', day(-1)], ['main', day(3)]].forEach(([id, due], i) => st.tasks.push({ id, title: id, parentId: null, completed: false, tagIds: [], createdAt: 40 + i, updatedAt: 1, order: 40 + i, dueDate: due, assigneeUids: id === 'main' ? [] : [a], assigneeUid: id === 'main' ? null : a })); st.tasks.push({ id: 'part', title: 'part', parentId: 'main', completed: false, tagIds: [], createdAt: 50, updatedAt: 1, order: 50, assigneeUids: [a], assigneeUid: a });`, b);
+  await wait(6500); ok(got.length === 3, 'none for tomorrow, yesterday, no date, or a comment without a tag');
   await local(A, `st.tasks.find(t => t.id === 'moved').dueDate = new Date().toLocaleDateString('en-CA');`); await wait(6500); n = got[3] || {}; ok(got.length === 4 && n.body === 'moved', 'moved to today: told then ' + JSON.stringify(n)); got.splice(3, 1);
+  await local(A, `st.tasks.find(t => t.id === 'main').dueDate = new Date().toLocaleDateString('en-CA');`); await wait(6500); ok(got.length === 4 && got[3].body === 'part', 'a main task moved to today: whoever has a part of it'); got.splice(3);
+  // Ten at once: one that names all. Nothing gets lost without internet, with the app closed, or when the push service is down
+  const ten = (from, n) => local(A, `for (let i = a[1]; i < a[1] + a[2]; i++) st.tasks.push({ id: 'x' + i, title: 'Job ' + i, parentId: null, completed: false, tagIds: [], createdAt: 60 + i, updatedAt: 1, order: 60 + i, dueDate: new Date().toLocaleDateString('en-CA'), assigneeUids: [a[0]], assigneeUid: a[0] });`, [b, from, n]);
+  await ten(1, 10); n = await next(4); ok(n.title === '10 new tasks from Olivia_Owner' && n.body.split('\n').length === 10 && /Job 10$/.test(n.body), 'all ten by name'); got.splice(3);
+  await A.evaluate(() => { const f = window.fetch; window.fetch = (u, o) => String(u) === '/api/push' ? Promise.reject(new TypeError('no internet')) : f(u, o); }); await ten(20, 1); await wait(6000); ok(got.length === 3 && await A.evaluate(() => window.__tfTeam.waiting().length === 1), 'no internet: it waits');
+  await A.evaluate(() => { const w = JSON.parse(localStorage.treeflow_push_wait); w.list[0].at -= 70000; localStorage.treeflow_push_wait = JSON.stringify(w); }); await A.reload(); n = await next(4); ok(n.body === 'Job 20', 'sent after opening again'); ok(await until(() => A.evaluate(() => !window.__tfTeam.waiting().length)), 'only once'); got.splice(3);
+  down = true; await ten(30, 1); ok(await until(() => [...store.keys()].some(k => k.startsWith('push-held/')), 9000), 'push service down: kept'); down = false; await w.morning(env); ok(got.length === 4 && got[3].body === 'Job 30' && ![...store.keys()].some(k => k.startsWith('push-held/')), 'the timer sends it'); got.splice(3);
   // The settings
-  await B.evaluate(() => window.__tfTeam.openPush()); await wait(200); ok(await B.$$eval('#push-modal [data-push]', e => e.map(x => x.dataset.push + x.checked).join()) === 'ontrue,tasktrue,commenttrue,donefalse,quiettrue', 'the five switches'); await B.screenshot({ path: path.resolve(__dirname, '../../screenshots/push-settings.png') });
+  await B.evaluate(() => window.__tfTeam.openPush()); await wait(200); ok(await B.$$eval('#push-modal [data-push]', e => e.map(x => x.dataset.push + x.checked).join()) === 'ontrue,daytrue,tasktrue,commenttrue,donefalse,quiettrue', 'the six switches'); await B.screenshot({ path: path.resolve(__dirname, '../../screenshots/push-settings.png') });
   await B.tap('#push-modal .push-test'); n = await next(4); ok(/work on this device/.test(n.body), 'a test to this phone'); await B.locator('#push-modal [data-push="comment"]').uncheck({ force: true }); await wait(500); await B.locator('#push-modal [data-push="done"]').check({ force: true }); await wait(500); zone(at(12));
   await A.evaluate(() => window.__tfTeam.addComment({ value: '@all Not wanted', style: {} }, 'inv')); await wait(6500); ok(got.length === 4, 'comments off: none comes');
   await local(B, `st.tasks.push({ id: 'mine', title: 'Made by Dev', parentId: null, completed: false, tagIds: [], createdAt: 20, updatedAt: 1, order: 20, assigneeUids: [a], assigneeUid: a });`, a); await until(() => A.evaluate(() => window.TreeFlowApp.getState().tasks.some(t => t.id === 'mine')));
@@ -69,7 +69,8 @@ const openIt = (ph, b) => {
   // Night: kept, then in the morning
   zone(at(23)); const give = (i) => local(A, `st.tasks.push({ id: 'n' + a[0], title: 'Night ' + a[0], parentId: null, completed: false, tagIds: [], createdAt: 30, updatedAt: 1, order: 30, dueDate: new Date().toLocaleDateString('en-CA'), assigneeUids: [a[1]], assigneeUid: a[1] });`, [i, b]);
   await give(1); const held = () => [...store.keys()].filter(k => k.startsWith('push-held/')).length; ok(await until(() => held() === 1, 9000) && got.length === 5, 'at night it waits'); await w.morning(env); ok(held() === 1 && got.length === 5, 'still night: still waits');
-  zone(at(8)); await w.morning(env); ok(got.length === 6 && got[5].body === 'Night 1' && !held(), 'comes in the morning'); await w.morning(env); ok(got.length === 6, 'once');
+  await local(A, `st.tasks.push({ id: 'n9', title: 'Night 9', parentId: null, completed: false, tagIds: [], createdAt: 31, updatedAt: 1, order: 31, dueDate: new Date().toLocaleDateString('en-CA'), assigneeUids: [a], assigneeUid: a });`, b); await until(() => held() === 2, 9000);
+  zone(at(8)); await w.morning(env); ok(got.length === 6 && got[5].title === '2 new tasks' && got[5].body === 'Night 1\nNight 9' && !held(), 'comes in the morning, both by name'); await w.morning(env); ok(got.length === 6, 'once');
   // Nobody outside the team, no other addresses
   const call = (p, m, x, d) => p.evaluate(([m, x, d]) => window.__tfTeam.videoCall(m, x, d, '/api/push'), [m, x, d]);
   ok((await call(A, 'POST', '', { items: [{ to: ['stranger', a], kind: 'task', task: 'x', title: 'x' }] })).sent === 0, 'only the team, not yourself'); ok((await call(A, 'POST', '/device', { sub: { ...B.ph.sub, endpoint: 'https://example.com/x' } })).why === 'device', 'only real push services'); ok((await call(A, 'POST', '/test', { endpoint: B.ph.sub.endpoint })).why === 'device', "no test to somebody else's phone");

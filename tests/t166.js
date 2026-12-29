@@ -40,6 +40,17 @@ const path = require('path');
   if (!(await p.$(`#dates-backdrop .dp-day[data-iso="${next}"]`))) { await p.locator('#dates-backdrop button[aria-label*="ext month"]').first().tap(); await p.waitForTimeout(150); }
   await p.tap(`#dates-backdrop .dp-day[data-iso="${next}"]`); await p.waitForTimeout(250); await p.keyboard.press('Escape'); await p.waitForTimeout(150);
   const d = await task('Dated'); ok(d.dueDate > new Date().toLocaleDateString('en-CA') && !d.status && /Dated/.test(await main()), 'a new date after coming back does not send it away again: ' + d.dueDate + ' ' + d.status);
+  // put aside today, then given today's date: back at once (it used to stay hidden)
+  const pickDay = async (id, iso) => { await p.locator(`#task-output .task-row[data-task-id="${id}"] [data-quick="due"]`).first().tap(); await p.waitForTimeout(250); for (const way of ['revious month', 'ext month', 'ext month']) if (!(await p.$(`#dates-backdrop .dp-day[data-iso="${iso}"]`))) { await p.locator(`#dates-backdrop button[aria-label*="${way}"]`).first().tap(); await p.waitForTimeout(150); } await p.tap(`#dates-backdrop .dp-day[data-iso="${iso}"]`); await p.waitForTimeout(250); await p.keyboard.press('Escape'); await p.waitForTimeout(150); };
+  const parked = () => p.$$eval('#task-output .task-row.parked', e => [...new Set(e.map(x => x.dataset.taskId))].join()), iso = (n) => p.evaluate((n) => { const x = new Date(); x.setDate(x.getDate() + n); return x.toLocaleDateString('en-CA'); }, n), today = await iso(0), soon = await iso(2);
+  await load('s.collapsedTaskIds = {}; s.tasks.forEach(t => { t.dueDate = t.id === "Dated" ? day(0) : day(9); });'); await mode('plan'); await p.evaluate(() => { const s = window.TreeFlowApp.getState(); s.groupByPrimary = 'none'; s.dueFilter = []; s.collapsedTaskIds = {}; window.TreeFlowApp.render(); });
+  await status('Two', 'Later'); await status('Big', 'Later'); await status('Dated', 'Later'); ok(await parked() === 'Two,Big,kid1,kid2,Dated', 'put aside today; one due today already stays aside when you choose Later: ' + await parked());
+  await pickDay('Two', soon); ok(/Two/.test(await parked()), 'another day: still aside');
+  await pickDay('Two', today); ok(!/Two/.test(await parked()) && !(await task('Two')).status && !(await task('Two')).laterAt, 'today: back, Open again');
+  await pickDay('kid1', today); ok(await parked() === 'Big,kid2,Dated', 'a subtask given today comes back alone, its parent stays: ' + await parked());
+  await p.reload(); await p.waitForTimeout(300); ok(await parked() === 'Big,kid2,Dated', 'also after a reload');
+  await pickDay('kid1', soon); ok(await parked() === 'Big,kid1,kid2,Dated', 'moved to another day: aside with its parent again');
+  await status('Two', 'Later'); ok(/Two/.test(await parked()), 'Later chosen again while due today: your choice stays');
   // the editor
   await load('s.statusList = [{ id: "open", name: "Open", color: "#888888" }, { id: "x1", name: "Doing", color: "#3b82f6", done: false }, { id: "x2", name: "On hold", color: "#ef4444", done: false }, { id: "closed", name: "Closed", color: "#22c55e", done: true }];');
   await p.tap('#btn-more'); await p.waitForTimeout(150); await p.tap('#btn-manage-statuses'); await p.waitForTimeout(250);
