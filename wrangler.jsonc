@@ -8,8 +8,8 @@
     "directory": "./public",
     "binding": "ASSETS"
   },
-  // Every 15 minutes: notifications that were kept overnight
-  "triggers": { "crons": ["*/15 * * * *"] },
+  // Every minute: reminders at their time (and every 15 minutes, notifications that were kept overnight)
+  "triggers": { "crons": ["* * * * *"] },
   // Settings added in Cloudflare's dashboard stay when this is deployed
   "keep_vars": true,
   // Videos on tasks: the storage, and the background job that writes the steps. (The bucket has to exist, or the deploy fails.)
