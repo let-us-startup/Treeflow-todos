@@ -76,6 +76,7 @@ function canon(value, skip) {
   return JSON.stringify(value === undefined ? null : value);
 }
 const TASK_SKIP = ["id", "updatedBy"];
+const SENT_MS = 3000; // how long a change made here may take to come back (from this device's own copy: also without internet)
 // The settings of a built-in sub view (Timeline, By Time, Deadlines) that the owner shares with the team.
 const BUILTIN_FIELDS = ["groupByPrimary", "groupBySecondary", "sortBy", "showCompleted", "includeSubtasks", "flatView", "selectedTagIds", "dueFilter", "hiddenGroups", "showTotal", "showPriority", "showGoals", "extraGroups", "groupOpts", "groupHides"];
 function builtinFields(v) {
@@ -164,6 +165,7 @@ class Team {
     this.unsubs = [];
     this.remoteTasks = new Map();     // id -> task as the server (and pending local writes) has it
     this.synced = new Map();          // id -> canon() of what we last sent or received
+    this.sent = new Map();            // id -> { t, c, at, late }: sent from here, not back in a snapshot yet
     this.syncedTags = null;
     this.syncedStatuses = null;
     this.syncedViewOrder = null;
@@ -468,6 +470,7 @@ class Team {
     this.ready = false;
     this.seen = null;
     this.remoteTasks.clear();
+    this.sent.clear();
     this.synced.clear();
     this.syncedViews.clear();
     this.syncedTags = null;
@@ -561,10 +564,13 @@ class Team {
   applyTasks(snap) {
     snap.docChanges().forEach(ch => {
       const id = ch.doc.id;
-      if (ch.type === "removed") { this.remoteTasks.delete(id); this.synced.delete(id); return; }
-      const t = fromDoc({ ...ch.doc.data(), id });
+      if (ch.type === "removed") { this.remoteTasks.delete(id); this.synced.delete(id); this.sent.delete(id); return; }
+      const t = fromDoc({ ...ch.doc.data(), id }), c = canon(t, TASK_SKIP), mine = this.sent.get(id);
+      // An older version, while a newer one from here is on its way: that one follows in a moment. (If it never does, this one counts.)
+      if (mine && c !== mine.c && Date.now() - mine.at < SENT_MS) { mine.late = { t, c }; return; }
+      this.sent.delete(id);
       this.remoteTasks.set(id, t);
-      this.synced.set(id, canon(t, TASK_SKIP));
+      this.synced.set(id, c);
     });
     const { tasks, trash } = this.sorted();
     if (this.sheetTaskId) setTimeout(() => this.renderSheetTeam(), 0);
@@ -575,9 +581,20 @@ class Team {
     }, { soon: true });
   }
 
+  // Sent, but it never came back as it was sent: what the team has counts
+  sentLate(id, mine) {
+    if (this.sent.get(id) !== mine) return;
+    this.sent.delete(id);
+    if (!mine.late) return;
+    this.remoteTasks.set(id, mine.late.t);
+    this.synced.set(id, mine.late.c);
+    const { tasks, trash } = this.sorted();
+    APP.applyRemote(st => { st.tasks = tasks; st.trash = trash; }, { soon: true });
+  }
+
   // Deleted tasks stay in the collection for 3 days, marked with trashedAt: the app keeps them apart, in state.trash
   sorted() {
-    const all = [...this.remoteTasks.values()].map(t => ({ ...t }));
+    const all = [...new Map([...this.remoteTasks, ...[...this.sent].map(([id, m]) => [id, m.t])]).values()].map(t => ({ ...t }));
     return { all, tasks: all.filter(t => !t.trashedAt), trash: all.filter(t => t.trashedAt) };
   }
 
@@ -1179,12 +1196,15 @@ class Team {
         const r = this.remoteTasks.get(t.id);
         if (r && r.createdBy) data.createdBy = r.createdBy; // never changes after creation
       }
-      this.synced.set(t.id, canon({ ...data, id: t.id }, TASK_SKIP));
+      const full = { ...data, id: t.id }, mine = { t: full, c: canon(full, TASK_SKIP), at: Date.now(), late: null };
+      this.synced.set(t.id, mine.c);
+      this.sent.set(t.id, mine);
+      setTimeout(() => this.sentLate(t.id, mine), SENT_MS);
       toDoc(data);
       ops.push(b => b.set(doc(tasksCol, t.id), data));
     });
     deleted.forEach(id => { const { video: v, files } = JSON.parse(this.synced.get(id)); if (v && v.id) this.dropVideoLater(v.id); if (Array.isArray(files) && files.length) this.dropFilesLater(files); });
-    deleted.forEach(id => { const was = { ...JSON.parse(this.synced.get(id)), id }; if (!was.trashedAt) changes.push({ prev: was, next: null }); this.synced.delete(id); ops.push(b => b.delete(doc(tasksCol, id))); });
+    deleted.forEach(id => { const was = { ...JSON.parse(this.synced.get(id)), id }; if (!was.trashedAt) changes.push({ prev: was, next: null }); this.synced.delete(id); this.sent.delete(id); ops.push(b => b.delete(doc(tasksCol, id))); });
 
     // 3) Tags
     const tagsJson = canon(st.tagGroups || []);
@@ -1422,6 +1442,7 @@ class Team {
   }
 
   restoreFromRemote() {
+    this.sent.clear();
     const { all, tasks, trash } = this.sorted();
     this.synced.clear();
     all.forEach(t => this.synced.set(t.id, canon(t, TASK_SKIP)));

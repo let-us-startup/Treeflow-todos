@@ -62,6 +62,6 @@ const { ok, wait, until, local, uidOf, shot, twoPeople, done } = require('./help
   await card('sh', A); ok(await lock(A) === "false Don't repeat", 'free for the owner'); await close(A);
   // the same lock in the task's own box
   await B.evaluate(() => { const s = window.TreeFlowApp.getState(); s.focusedTaskId = 'sh'; window.TreeFlowApp.render(); document.getElementById('focused-root-edit-btn').click(); }); await wait(400);
-  ok(!(await B.isVisible('#btn-voice')), 'no microphone on a task that exists'); await B.locator('#sheet-chips .prop-boxes > *', { hasText: /DUE/i }).first().click(); await B.waitForSelector('#dates-backdrop.open'); ok(await lock(B) === "true Don't repeat 🔒", 'locked there too'); await close(B); await shut(B);
+  ok(await B.isVisible('#btn-voice'), 'the microphone is on a task that exists too'); await B.locator('#sheet-chips .prop-boxes > *', { hasText: /DUE/i }).first().click(); await B.waitForSelector('#dates-backdrop.open'); ok(await lock(B) === "true Don't repeat 🔒", 'locked there too'); await close(B); await shut(B);
   await done(A, B);
 })();
