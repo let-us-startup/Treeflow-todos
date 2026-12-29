@@ -16,7 +16,7 @@ const path = require('path');
     await p.click('.task-row[data-task-id="top"] .task-title-btn'); await p.waitForTimeout(350);
     if (name === 'phone') await p.screenshot({ path: path.resolve(__dirname, '../screenshots/in-task-toolbar.png') });
     ok([await at('#btn-done-toggle'), await at('#btn-expand-collapse-all')].join() === before.join(), name + ': the same place as on the list ' + before.join(' / '));
-    ok(await p.$$eval('.focused-root-actions > *', e => e.length) === 2 && await p.isVisible('#focused-root-edit-btn') && await p.isVisible('.focused-root-actions .timer-start'), name + ': the card has just edit and Start');
+    ok(await p.$$eval('.focused-root-actions > *', e => e.length) === 3 && await p.isVisible('#focused-root-edit-btn') && await p.isVisible('#focused-root-copy-btn') && await p.isVisible('.focused-root-actions .timer-start'), name + ': the card has just edit, copy and Start');
     ok(!(await p.isVisible('#task-count-pill')), name + ": the view's total is hidden");
     const seen = () => p.$$eval('#task-output .task-row', e => e.filter(x => x.offsetParent).map(x => x.dataset.taskId).sort().join());
     ok(await seen() === 'leaf,mid', name + ': its open subtasks'); await p.click('#btn-expand-collapse-all'); await p.waitForTimeout(150); ok(await seen() === 'mid', name + ': Collapse all works on them');
