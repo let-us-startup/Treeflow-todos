@@ -11,11 +11,11 @@ let bad = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if
   const kept = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('treeflow_tips') || '{}')), shot = (p, n) => p.screenshot({ path: path.resolve(__dirname, '../screenshots/' + n + '.png') });
   const phone = { ...devices['iPhone 13'], deviceScaleFactor: 1 }, yesterday = { first: '2020-01-01' };
   const one = async () => { // the first day
-    const p = await open(phone); ok(await tip(p) === 'Put a task in Priority' && await fits(p), 'Plan: the star first'); await shot(p, 't216-star');
+    const p = await open(phone); ok(await tip(p) === 'Put a task in Priority' && await fits(p), 'Plan: the star first'); await shot(p, 't217-star');
     ok(!/owner|team/i.test(await p.innerText('.first-tip')), 'no team words without a team');
     await p.tap('.first-tip-ok'); ok(!(await p.isVisible('.first-tip')) && !!(await kept(p)).done.star, 'Got it closes it');
     ok(await tip(p, 2200) === '', 'one for each visit to a screen');
-    await p.tap('#mode-execute'); ok(await tip(p) === 'Keep your filters as a view' && await fits(p), 'Execute: save a view'); await shot(p, 't216-view');
+    await p.tap('#mode-execute'); ok(await tip(p) === 'Keep your filters as a view' && await fits(p), 'Execute: save a view'); await shot(p, 't217-view');
     await p.tap('#btn-save-view'); ok(!(await p.isVisible('.first-tip')) && await p.isVisible('#saveview-form') && !!(await kept(p)).done.view, 'using the button works at once and counts as seen');
     await p.keyboard.press('Escape'); await p.evaluate(() => { const c = document.getElementById('btn-close-saveview'); if (c.getClientRects().length) c.click(); });
     await p.evaluate(() => { const k = JSON.parse(localStorage.getItem('treeflow_tips')); delete k.done.star; localStorage.setItem('treeflow_tips', JSON.stringify(k)); }); await p.reload(); await p.tap('#mode-plan');
@@ -23,9 +23,9 @@ let bad = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if
     await p.context().close();
   };
   const two = async () => { // the next day, off and on
-    const p = await open(phone, { ...yesterday, done: { star: 9 } }); ok(await tip(p) === 'Swipe a task' && await fits(p), 'the next day: swiping'); await shot(p, 't216-swipe');
+    const p = await open(phone, { ...yesterday, done: { star: 9 } }); ok(await tip(p) === 'Swipe a task' && await fits(p), 'the next day: swiping'); await shot(p, 't217-swipe');
     await p.tap('.first-tip-off'); ok(!(await p.isVisible('.first-tip')) && /Tips are off/.test(await p.innerText('#toast')), 'Turn off tips'); await p.tap('#mode-execute'); ok(await tip(p, 2200) === '', 'off is off');
-    await p.tap('#btn-more'); ok(/Tips: Off/.test(await p.innerText('#btn-tips')), 'the menu says Off'); await shot(p, 't216-menu'); await p.tap('#btn-tips'); ok((await kept(p)).off === false && await tip(p) === 'Keep your filters as a view', 'on again: they come back');
+    await p.tap('#btn-more'); ok(/Tips: Off/.test(await p.innerText('#btn-tips')), 'the menu says Off'); await shot(p, 't217-menu'); await p.tap('#btn-tips'); ok((await kept(p)).off === false && await tip(p) === 'Keep your filters as a view', 'on again: they come back');
     await p.context().close();
   };
   const three = async () => { // typing, a box on top, two a day
@@ -35,8 +35,8 @@ let bad = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if
     await p.context().close();
   };
   const four = async () => { // a computer and the smallest phone
-    const p = await open({ viewport: { width: 1280, height: 800 } }, { ...yesterday, done: { star: 9 } }); ok(await tip(p, 2500) === '', 'a computer: nothing about swiping'); await p.click('#mode-execute'); ok(await tip(p) === 'Keep your filters as a view' && await fits(p), 'the view tip on a computer'); await shot(p, 't216-wide');
-    const q = await open({ ...phone, viewport: { width: 360, height: 640 } }); ok(await tip(q) !== '' && await fits(q), 'the smallest phone'); await q.evaluate(() => document.getElementById('btn-theme-toggle').click()); await shot(q, 't216-small');
+    const p = await open({ viewport: { width: 1280, height: 800 } }, { ...yesterday, done: { star: 9 } }); ok(await tip(p, 2500) === '', 'a computer: nothing about swiping'); await p.click('#mode-execute'); ok(await tip(p) === 'Keep your filters as a view' && await fits(p), 'the view tip on a computer'); await shot(p, 't217-wide');
+    const q = await open({ ...phone, viewport: { width: 360, height: 640 } }); ok(await tip(q) !== '' && await fits(q), 'the smallest phone'); await q.evaluate(() => document.getElementById('btn-theme-toggle').click()); await shot(q, 't217-small');
   };
   await Promise.all([one(), two(), three(), four()]);
   ok(!errs.length, 'no page errors ' + errs); console.log(bad ? bad + ' FAILED' : 'ALL PASSED'); await b.close(); process.exit(bad ? 1 : 0);

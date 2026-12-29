@@ -28,7 +28,7 @@ const { u64, phone: made, openIt } = require('./push-phone'), phone = (name) => 
   await A.evaluate(() => window.__tfTeam.user.displayName);
   const B = await open(DEV, 'Dev_Eloper'), a = await uidOf(A), b = await uidOf(B); await until(() => A.evaluate(() => Object.keys(window.__tfTeam.teamData.members).length === 2));
   // The one question
-  ok(await until(() => B.isVisible('#push-ask .push-yes'), 12000), 'asked once, a moment after opening'); ok(/Get notifications on this phone\?[\s\S]*a task for today[\s\S]*comments on a task assigned to you, or tags you like @Dev_Eloper or @all[\s\S]*even when TreeFlow is closed/.test(await B.innerText('#push-ask')), 'its words');
+  ok(await until(() => B.isVisible('#push-ask .push-yes'), 12000), 'asked once, a moment after opening'); ok(/Get notifications on this phone\?[\s\S]*a task for today[\s\S]*comments on a task you made or were given, or tags you like @Dev_Eloper or @all[\s\S]*even when TreeFlow is closed/.test(await B.innerText('#push-ask')), 'its words');
   await B.screenshot({ path: path.resolve(__dirname, '../../screenshots/push-ask.png') });
   await B.tap('#push-ask .push-yes'); ok(await until(async () => [...store.keys()].some(k => k.startsWith(`push/${b}/`))), 'Turn on: this phone is kept'); ok(await B.evaluate(() => window.__key) === 65, "signed up with the server's key");
   await B.reload(); await until(() => B.evaluate(() => window.__tfTeam && window.__tfTeam.ready), 15000); await wait(5000); ok(!(await B.isVisible('#push-ask')), 'never asked again');
