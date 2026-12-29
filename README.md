@@ -84,4 +84,6 @@ npx playwright install chromium
 for t in tests/*.js; do echo "== $t"; node "$t"; done
 ```
 
+`tools/check/full.sh` runs all of them (personal and team), `tools/check/some.sh <tests>` a few side by side, `tools/check/preview.sh <file>` makes the one-file preview. Overnight work: `tools/check/NIGHT.md`.
+
 Each test prints its checks and ends with `errors: none` when the page threw no errors. Screenshots go to `screenshots/`.
