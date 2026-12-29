@@ -8305,10 +8305,10 @@
         return ownStatusFor(task, who) ? on(who) : effectivePeople(task).every(u => on(u) || finishedFor(task, u));
       }
       // Out of the lists for today: itself, or with its parent when it has no people or dates of its own (not when you opened that parent)
-      function restsToday(task) {
+      function restsToday(task, uid, opened = state.focusedTaskId) {
         for (let t = task, guard = 0; t && guard++ < 200; t = parentOf(t)) {
-          if (offToday(t)) return true;
-          if (t.isFolder || !t.parentId || t.parentId === state.focusedTaskId || t.startDate || t.dueDate || peopleOf(t).length || repeatDaysOf(t).length) return false;
+          if (offToday(t, uid)) return true;
+          if (t.isFolder || !t.parentId || t.parentId === opened || t.startDate || t.dueDate || peopleOf(t).length || repeatDaysOf(t).length) return false;
         }
         return false;
       }
@@ -16153,13 +16153,16 @@
         const when = w.r.length ? repeatLabel(w.r) : rem.on === "due" ? dayChipLabel(day) : (rem.on === "daily" ? "Every day" : repeatLabel(rem.days || [])) + (w.d ? ` until ${dayChipLabel(w.d)}` : "");
         return `${remindClock(rem.time)} · ${when}${nextRemind(rem, w) ? "" : " (over)"}`;
       }
-      // The open tasks for the server: { id: "start|due|repeat days|who did their part already" }. What isn't in it doesn't ring.
+      // The open tasks for the server: { id: "start|due|repeat days|who did their part already" }, with "|day:who" when they
+      // are done with it for that day ("*": everyone). What isn't in it doesn't ring.
       function remindTasks() {
         const byId = new Map(state.tasks.map(t => [t.id, t])), up = (t) => byId.get(t.parentId), out = {};
         state.tasks.forEach(t => {
           if (t.isFolder || finished(t)) return;
           const w = remindDates(t, up), who = effectivePeople(t);
           out[t.id] = [w.s, w.d, w.r.join(""), who.length > 1 ? who.filter(u => roundDone(t, u)).join(",") : ""].join("|");
+          const off = restsToday(t, null, "") ? "*" : who.filter(u => restsToday(t, u, "")).join(",");
+          if (off) out[t.id] += `|${daysFromNowISO(0)}:${off}`;
         });
         return out;
       }

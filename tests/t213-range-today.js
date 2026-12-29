@@ -17,14 +17,14 @@ const { chromium, devices } = require('playwright');
     { id: 'soon', startDate: D[1], dueDate: D[3] }, { id: 'plain', dueDate: D[1] }, { id: 'none' }]);
   for (const [id, want] of [['range', true], ['first', true], ['last', false], ['late', false], ['soon', false], ['plain', false], ['none', false]]) { await box(id); ok(await has() === want, `${id}: ${want ? 'offered' : 'not offered'}`); await shut(); }
   await box('range'); const words = (await p.innerText('#pick-backdrop')).replace(/\s+/g, ' ');
-  ok(/Done for today Comes back tomorrow/.test(words) && /Closed The whole task is finished/.test(words), 'both say what they do'); await p.screenshot({ path: 'screenshots/t212-box.png' });
+  ok(/Done for today Comes back tomorrow/.test(words) && /Closed The whole task is finished/.test(words), 'both say what they do'); await p.screenshot({ path: 'screenshots/t213-box.png' });
   await pick('Done for today'); let t = await T('range');
   ok(!t.completed && t.startDate === D[-2] && t.dueDate === D[3] && t.status === 'planning' && !t.doneLog, 'dates and status kept, not finished');
   ok(!(await seen('range')) && !(await seen('kid')) && await seen('first'), 'it and its subtask are out of the list'); ok(/Done for today · back tomorrow/.test(await p.innerText('#toast')), await p.innerText('#toast'));
   ok(/1 completed task hidden/.test(await p.innerText('#hidden-done-note')), 'the list says so: ' + await p.innerText('#hidden-done-note'));
   await p.click('#toast button'); await wait(); ok(await seen('range') && !(await T('range')).dayDone, 'Undo');
   await box('range'); await pick('Done for today'); await p.click('#hidden-done-note'); await wait();
-  ok(/Done today/.test(await row('range').innerText()) && await seen('kid'), 'Show brings it with "Done today"'); await p.screenshot({ path: 'screenshots/t212-shown.png' });
+  ok(/Done today/.test(await row('range').innerText()) && await seen('kid'), 'Show brings it with "Done today"'); await p.screenshot({ path: 'screenshots/t213-shown.png' });
   await box('range'); ok(await p.$eval('#pick-done-today', e => e.classList.contains('sel')), 'marked in the box'); await shut();
   await row('range').locator('[data-rest-undo]').click(); await wait(); t = await T('range'); ok(!t.dayDone && t.status === 'planning', 'its chip takes it back');
   await box('range'); await pick('Done for today'); await box('range'); await pick('Open'); t = await T('range'); ok(!t.dayDone && !t.status, 'Open: working on it again');
