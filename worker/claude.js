@@ -50,7 +50,7 @@ export async function claude(request, env, url) {
     if (!d || !d.tasks || typeof d.tasks !== "object") return json({ why: "bad" }, 400);
     for (const [id, t] of Object.entries(d.tasks).slice(0, MAX)) {
       if (!t || id.length > 200 || !(t.at > 0)) continue;
-      tasks[id] = { at: Number(t.at), title: cut(t.title, 2000), description: cut(t.description, 50000), status: cut(t.status, 100), due: /^\d{4}-\d\d-\d\d$/.test(t.due) ? t.due : "", hold: t.hold === true,
+      tasks[id] = { at: Number(t.at), title: cut(t.title, 20000), description: cut(t.description, 50000), status: cut(t.status, 100), due: /^\d{4}-\d\d-\d\d$/.test(t.due) ? t.due : "", hold: t.hold === true,
         subs: (Array.isArray(t.subs) ? t.subs : []).slice(0, 300).map((s) => ({ title: cut(s && s.title, 2000), description: cut(s && s.description, 20000), done: Boolean(s && s.done) })) };
     }
     await env.VIDEOS.put(TASKS, JSON.stringify(tasks));

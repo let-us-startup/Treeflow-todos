@@ -8,7 +8,7 @@ const { ok, wait, until, local, direct, uidOf, shot, twoPeople, done } = require
   await local(A, `const n = Date.now(); const t = (id, x) => ({ id, title: id, parentId: null, completed: false, tagIds: [], createdAt: n - 1000, updatedAt: n, dueDate: '', ...x });
     st.tasks.push(t('p', { title: 'Chat page' }), t('t1', { title: 'Scroll bug', parentId: 'p', estimateMin: 60, assigneeUid: a.ub }), t('t2', { title: 'Sound', parentId: 'p' }), t('x', { title: 'Throwaway' }), t('both', { title: 'Do together', assigneeUids: [a.ub, a.ua], assigneeUid: null }));`, { ua, ub });
   await until(() => B.evaluate(() => window.TreeFlowApp.getState().tasks.length === 5));
-  const show = (p, who = null) => p.evaluate((who) => { const s = window.TreeFlowApp.getState(); s.personFilter = who; s.focusedTaskId = null; window.TreeFlowApp.render(); document.getElementById('mode-recent').click(); }, who);
+  const show = (p, who = null) => p.evaluate((who) => { const s = window.TreeFlowApp.getState(); s.personFilter = who; s.focusedTaskId = null; window.TreeFlowApp.render(); document.getElementById('mode-recent').click(); s.personFilter = who; document.querySelector('[data-act-type="all"]').click(); }, who);
   const list = (p) => p.$$eval('.act-row', e => e.map(r => r.innerText.replace(/\s*\n\s*/g, ' / ')));
   const has = (p, re) => until(async () => (await list(p)).some(x => re.test(x)));
   await show(A); await show(B);

@@ -26,7 +26,7 @@ const path = require('path');
   });
   await p.reload(); await p.waitForTimeout(300);
   ok((await p.textContent('#mode-recent')).trim() === 'Activity' && await p.evaluate(() => { const v = window.TreeFlowApp.getState().views.find(v => v.id === 'view-recent'); return v.name === 'Activity' && !v.flatView; }), 'Recent is now Activity, also for an existing user');
-  await p.tap('#mode-recent'); await p.waitForTimeout(300);
+  await p.tap('#mode-recent'); await p.click('[data-act-type="all"]'); await p.waitForTimeout(300);
   const days = () => p.$$eval('.act-day', e => e.map(d => d.querySelector('h3').textContent + ' | ' + d.querySelector('.act-sum').textContent));
   const rows = (d = 0) => p.$$eval('.act-day', (e, d) => e[d] ? [...e[d].querySelectorAll('.act-head, .act-row')].map(r => r.innerText.replace(/\s*\n\s*/g, ' / ')) : [], d);
   let d = await days(); console.log(d, await rows());
@@ -42,7 +42,7 @@ const path = require('path');
   await p.tap('#mode-plan'); await p.waitForTimeout(200);
   await p.evaluate(() => document.querySelector('[data-task-id="n"] .row-edit-action').click()); await p.waitForTimeout(250);
   await p.fill('#task-title-input', 'Made today, renamed'); await p.fill('#task-desc-input', 'note'); await p.tap('#btn-save-task'); await p.waitForTimeout(300);
-  await p.tap('#mode-recent'); await p.waitForTimeout(200);
+  await p.tap('#mode-recent'); await p.click('[data-act-type="all"]'); await p.waitForTimeout(200);
   let r = await rows();
   ok(r.some(x => /^Made today, renamed \/ Renamed from “Made today” · Description edited \/ 3:\d\d PM/.test(x)) && r.includes('✎ Changed · 1'), 'an edit: ' + r.join(' || '));
   // kinds
@@ -77,12 +77,12 @@ const path = require('path');
   await p.evaluate(() => document.querySelector('[data-task-id="n"] .row-edit-action').click()); await p.waitForTimeout(250);
   await p.tap('#btn-delete-task'); await p.waitForTimeout(250);
   const conf = p.locator('.modal-backdrop.open button:has-text("Delete")').last(); if (await conf.count()) { await conf.tap(); await p.waitForTimeout(250); }
-  await p.tap('#mode-recent'); await p.waitForTimeout(200);
+  await p.tap('#mode-recent'); await p.click('[data-act-type="all"]'); await p.waitForTimeout(200);
   r = (await rows()).filter(x => /Deleted/.test(x));
   ok(r.length === 1 && /Made today, renamed \/ Deleted with 1 subtask/.test(r[0]), 'deleted: ' + r);
   // the log outlives a reload; a long day folds
   await p.evaluate(() => { const s = JSON.parse(localStorage.getItem('treeflow_state_v1')); for (let i = 0; i < 30; i++) s.tasks.push({ id: 'z' + i, title: 'Task ' + i, parentId: null, completed: false, tagIds: [], createdAt: Date.now() - i * 1000, updatedAt: 1 }); localStorage.setItem('treeflow_state_v1', JSON.stringify(s)); });
-  await p.reload(); await p.waitForTimeout(300); await p.tap('#mode-recent'); await p.waitForTimeout(200);
+  await p.reload(); await p.waitForTimeout(300); await p.tap('#mode-recent'); await p.click('[data-act-type="all"]'); await p.waitForTimeout(200);
   r = await rows(); ok(r.some(x => /Deleted/.test(x)) && r.filter(x => /^Task /.test(x)).length === 10, 'kept after reload; long lists start short');
   await p.tap('.act-more:has-text("Show all 31")'); await p.waitForTimeout(150);
   ok((await rows()).filter(x => /^Task /.test(x)).length === 30, 'Show all');

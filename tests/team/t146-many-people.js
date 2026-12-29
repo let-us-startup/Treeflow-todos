@@ -42,7 +42,7 @@ const { ok, wait, until, local, uidOf, shot, twoPeople, done } = require('./help
   // Activity: what those people did
   await local(A, `const n = Date.now(); [['x1', a[0]], ['x2', a[1]], ['x3', a[2]]].forEach(([id, u], i) => st.tasks.push({ id, title: 'Finished ' + i, parentId: null, completed: true, completedAt: n, completedBy: u, tagIds: [], createdAt: n, updatedAt: n, assigneeUid: u, dueDate: '' }));`, [ua, ub, 'uid-asha']);
   await A.evaluate(([o, d]) => { const s = window.TreeFlowApp.getState(); s.personFilter = [o, d]; window.TreeFlowApp.render(); }, [ua, ub]);
-  await A.tap('#mode-recent'); await until(async () => /Finished 0/.test(await A.textContent('#task-output')), 4000);
+  await A.tap('#mode-recent'); await A.evaluate((l) => { window.TreeFlowApp.getState().personFilter = l; }, [ua, ub]); await A.tap('[data-act-type="all"]'); await until(async () => /Finished 0/.test(await A.textContent('#task-output')), 4000);
   await A.tap('[data-act-type="completed"]'); await wait(200);
   const act = await A.textContent('#task-output'); ok(/Finished 0/.test(act) && /Finished 1/.test(act) && !/Finished 2/.test(act), 'Activity: both people, not the third');
   await A.tap('#mode-plan'); await wait(250);

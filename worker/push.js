@@ -72,15 +72,15 @@ export async function push(request, env, url) {
     return json({ ok: true });
   }
   if (!what && method === "POST") {
-    const from = cut(who.people[who.uid], 40).split(" ")[0] || "Someone", jobs = [];
+    const from = cut(who.people[who.uid], 40).split(" ")[0] || "Someone", jobs = [], told = {}; // told: how many devices of each person a given task reaches
     for (const it of (Array.isArray(d.items) ? d.items : []).slice(0, MAX_ITEMS)) {
       if (!it || !KINDS.includes(it.kind) || !Array.isArray(it.to)) continue;
       const note = noteOf(it, from), may = it.kind === "comment" && Array.isArray(it.may) ? it.may : [], off = [];
       for (const u of new Set(may)) { const o = typeof u === "string" && Object.hasOwn(who.people, u) && await env.VIDEOS.get("push-unfollow/" + u); if (o && (await o.json()).includes(it.task)) off.push(u); }
-      [...new Set(it.to)].filter((u) => typeof u === "string" && u !== who.uid && !off.includes(u) && Object.hasOwn(who.people, u)).forEach((u) => jobs.push(tell(env, u, it.kind, note, url.origin)));
+      [...new Set(it.to)].filter((u) => typeof u === "string" && u !== who.uid && !off.includes(u) && Object.hasOwn(who.people, u)).forEach((u) => jobs.push(tell(env, u, it.kind, note, url.origin).then((n) => { if (it.kind === "task") told[u] = (told[u] || 0) + n; return n; })));
     }
     const sent = (await Promise.all(jobs)).reduce((a, b) => a + b, 0);
-    return json({ sent });
+    return json({ sent, told });
   }
   return json({}, 405);
 }

@@ -1532,14 +1532,21 @@ class Team {
     if (!items.length) return this.waitNews(all, true);
     const uid = this.user.uid;
     let sent = true;
+    const told = new Set(), silent = new Set(); // who gets the notification of a task they were given, and who has none turned on
     try {
       for (let i = 0; i < items.length && sent; i += 20) {
         const res = await fetch("/api/push", { method: "POST", keepalive: true, headers: { Authorization: "Bearer " + await this.user.getIdToken(), "Content-Type": "application/json" }, body: JSON.stringify({ items: items.slice(i, i + 20) }) });
         sent = res.status < 500;
+        if (res.ok) { const d = await res.json().catch(() => null); Object.entries((d && d.told) || {}).forEach(([u, n]) => { if (n) told.add(u); else silent.add(u); }); }
       }
     } catch (_) { sent = false; }
     if (!this.user || this.user.uid !== uid) return;
-    if (sent) return this.waitNews(all, true);
+    if (sent) {
+      const names = (l) => [...l].map(u => (this.nameOf(u) || "They").split(" ")[0]), many = names(silent);
+      if (told.size) APP.toast(`${names(told).join(", ")} will get a notification`);
+      else if (many.length) APP.toast(`No notification: ${many.join(", ")} ${many.length > 1 ? "haven't" : "hasn't"} turned them on`);
+      return this.waitNews(all, true);
+    }
     // No internet: again in half a minute, or when TreeFlow is opened next
     this.news = [...all, ...this.news];
     clearTimeout(this.newsTimer);

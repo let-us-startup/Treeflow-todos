@@ -17,7 +17,7 @@ const { ok, wait, until, local, uidOf, shot, twoPeople, done } = require('./help
     await A.click('#mode-execute'); await wait(400); await shot(A, 'desktop-team-execute-' + w);
     await A.evaluate(() => { window.TreeFlowApp.getState().showPriority = true; window.TreeFlowApp.render(); });
     ok(await A.evaluate(() => !!document.querySelector('.col-side #prio-lane')) === (w > 1100) && await A.evaluate(() => document.documentElement.scrollWidth <= innerWidth), w + ': Execute');
-    await A.click('#mode-recent'); await wait(600); await shot(A, 'desktop-team-activity-' + w); ok(await A.locator('.act-row').count() > 0, w + ': Activity');
+    await A.click('#mode-recent'); await A.click('[data-act-type="all"]'); await wait(600); await shot(A, 'desktop-team-activity-' + w); ok(await A.locator('.act-row').count() > 0, w + ': Activity');
   }
   ok(!(await B.evaluate(() => document.body.classList.contains('desk'))), 'the other person on a phone: as before');
   await browser.close(); done(A, B);

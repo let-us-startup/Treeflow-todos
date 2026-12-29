@@ -119,7 +119,7 @@ const { chromium, devices } = require('playwright');
   // Activity: "Status → Blocked"
   await p.tap(`${row('Write spec')} .status-chip >> nth=0`); await p.waitForTimeout(150);
   await p.tap('#pick-backdrop .pick-item:has-text("Blocked")'); await p.waitForTimeout(250);
-  await p.tap('#mode-recent'); await p.waitForTimeout(300);
+  await p.tap('#mode-recent'); await p.click('[data-act-type="all"]'); await p.waitForTimeout(300);
   const act = await p.$$eval('#task-output .act-text', els => els.map(e => e.textContent));
   console.log('activity:', act.slice(0, 4));
   ok(act.some(x => /^Status → Blocked$/.test(x)), 'Activity shows the status change');
