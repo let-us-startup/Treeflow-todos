@@ -1,0 +1,39 @@
+# Every night at 2 am India time: all tests, on the live code (main). It only tests: nothing is changed or put live.
+# Something failed (also when tried again alone): an issue with what broke, assigned to the owner, so GitHub emails them. All good again: the issue is closed.
+name: Night test
+on:
+  schedule: [{ cron: '30 20 * * *' }] # 20:30 UTC
+  workflow_dispatch: # by hand: Actions > Night test > Run workflow
+permissions: { contents: read, issues: write }
+concurrency: night-test
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    env: { TF_WORK: /tmp/treeflow-check, FB_DIR: /tmp/treeflow-fb }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v6
+        with: { distribution: temurin, java-version: 21 }
+      - name: Install the browser and the test database
+        timeout-minutes: 15
+        run: |
+          npm i -g --silent playwright@1.63.0 && playwright install --with-deps chromium
+          mkdir -p "$FB_DIR" && cd "$FB_DIR" && npm i --silent firebase@13.5.0 firebase-tools@15.39.0
+          npx firebase setup:emulators:firestore # now, because the tests run without internet
+      - name: All tests
+        id: tests
+        timeout-minutes: 50
+        # As root, because each group of team tests gets a network of its own (unshare)
+        run: sudo env "PATH=$PATH" "HOME=$HOME" "JAVA_HOME=$JAVA_HOME" "NODE_PATH=$(npm root -g)" "TF_WORK=$TF_WORK" "FB_DIR=$FB_DIR" tools/check/full.sh 2>&1 | tee /tmp/full.txt
+        shell: bash # (with pipefail)
+      - name: Tell the owner what broke
+        if: failure()
+        env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}', RUN: '${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}', RAN: '${{ steps.tests.outcome }}' }
+        run: tools/check/night-issue.sh failed
+      - name: Close last night's issue
+        if: success()
+        env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}', RUN: '${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}' }
+        run: tools/check/night-issue.sh passed
