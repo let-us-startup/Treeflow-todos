@@ -34,6 +34,8 @@ In the Add Task box the sound is sent (and the steps are written) as soon as a r
 
 A task made from a recording stays on the list "To review" (on the device that made it) until Save is tapped in the Review box, where its title, description and steps are together. "Write the steps again" changes nothing by itself: the Review box asks to add the new text or to replace the old. Every file and recording has a fingerprint of its content (`fp`): the same file in a new task shows which task has it already, and the AI of such a recording waits until the task is created.
 
+`claude.js` is for tasks the owner gives to Claude (team mode, owner only): 🤖 on a task or in a group's ⋯. The owner's app sends a copy of only those tasks; Claude reads it with a private key (⋯ › Tasks with Claude) and reports how far it is, but can't change a task. When a teammate changes a given task before Claude starts, Claude waits until the owner gives it again.
+
 `worker/cost.js` adds up what the AI and the storage cost, for the owner (Team settings → Running cost). The prices and the rupee rate are at its top.
 
 A video of more than 12 MB a minute is first made smaller on the device (`public/shrink.js`, built from `tools/shrink`), to about 10 MB a minute.

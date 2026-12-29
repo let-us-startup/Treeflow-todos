@@ -189,6 +189,8 @@ class Team {
     this.commentDrafts = new Map();   // task id -> a comment typed on the page but not sent: { text, lock }
     this.privates = new Map();        // task id -> this person's private comments on it, oldest first
     this.reminders = new Map();       // task id -> this person's own reminder on it
+    this.given = new Map();           // the owner's tasks given to Claude: task id -> { at, sig, title, description, subs }
+    this.claudeStates = {};           // how far Claude is with them, from the server
     this.feeds = new Set();           // the comment feeds that are open, to show a new private comment in
   }
 
@@ -261,6 +263,9 @@ class Team {
       ago: (ms) => this.ago(ms),
       privateNotes: (id) => this.privates.get(id) || [],
       reminderOf: (id) => this.reminders.get(id) || null,
+      claudeOf: (id) => this.claudeOf(id),
+      claudeGive: (ids) => this.claudeGive(ids),
+      claudeTake: (id) => this.claudeTake(id),
       setReminder: (id, rem) => this.setReminder(id, rem),
       pushState: () => (!this.pushCan() ? "none" : Notification.permission === "denied" ? "blocked" : this.pushChoice().on && Notification.permission === "granted" ? "on" : "off"),
       turnOnPush: () => this.turnOnPush(),
@@ -460,6 +465,15 @@ class Team {
       this.renderSheetTeam();
       if (this.ready) setTimeout(() => APP.render(), 0);
     }, (err) => this.listenError(err, "extra")));
+    // The owner's tasks for Claude, also in their own space: nobody else can give one, or sees which they are
+    if (this.isOwner()) this.unsubs.push(onSnapshot(collection(this.db, "users", this.user.uid, "claude"), { includeMetadataChanges: true }, (snap) => {
+      const first = !this.givenLive;
+      this.given = new Map(snap.docs.map(d => [d.id, d.data()]));
+      this.givenLive = !snap.metadata.fromCache;
+      if (snap.docChanges().length) this.claudeChanged();
+      this.claudeSoon();
+      if (first && this.givenLive) this.claudeAsk();
+    }, () => {}));
     // Their reminders, kept the same way. The server gets a copy with the plan (sendPlan), and sends them at their time
     this.unsubs.push(onSnapshot(collection(this.db, "users", this.user.uid, "reminders"), { includeMetadataChanges: true }, (snap) => {
       this.reminders = new Map(snap.docs.map(d => [d.id, d.data()]));
@@ -511,6 +525,12 @@ class Team {
     this.commentDrafts.clear();
     this.privates.clear();
     this.reminders.clear();
+    this.given.clear();
+    this.givenLive = false;
+    this.claudeSent = null;
+    this.claudeStates = {};
+    clearTimeout(this.claudeTimer);
+    clearTimeout(this.claudeAsking);
     this.remindersLive = false;
     this.remindSent = null;
     this.viewsLoaded = { team: false, personal: false };
@@ -604,6 +624,8 @@ class Team {
     });
     const { tasks, trash } = this.sorted();
     if (this.sheetTaskId) setTimeout(() => this.renderSheetTeam(), 0);
+    this.claudeMark = null;
+    if (this.given.size) this.claudeSoon();
     APP.applyRemote(st => {
       st.tasks = tasks; st.trash = trash;
       const ids = new Set(tasks.map(t => t.id));
@@ -1317,6 +1339,7 @@ class Team {
     });
     this.queueFolds();
 
+    this.claudeKeepUp(st);
     const ops = [], changes = [];
     let news = [], wrote = deleted.length > 0;
     const tasksCol = collection(this.teamRef, "tasks");
@@ -1515,6 +1538,135 @@ class Team {
     if (rem) this.reminders.set(id, plain(rem)); else this.reminders.delete(id);
     (rem ? setDoc(ref, plain(rem)) : deleteDoc(ref)).catch(err => this.writeError(err));
   }
+  // ---------- Tasks for Claude (owner only; worker/claude.js) ----------
+  // What Claude reads is the text as it was when the owner gave it, with everything inside the task. When a teammate changes it, Claude
+  // waits until the owner gives it again; the owner's own changes go along by themselves.
+  claudeText(tasks, id, kids) {
+    const t = tasks.get(id), subs = [], seen = new Set([id]);
+    if (!t) return null;
+    const down = (p) => (kids.get(p) || []).forEach(k => { if (seen.has(k.id)) return; seen.add(k.id); subs.push({ id: k.id, title: k.title || "", description: k.description || "" }); down(k.id); });
+    down(id);
+    return { title: t.title || "", description: t.description || "", subs };
+  }
+  claudeTree(list) {
+    const tasks = new Map(), kids = new Map();
+    list.forEach(t => { if (t.trashedAt) return; tasks.set(t.id, t); if (t.parentId) { if (!kids.has(t.parentId)) kids.set(t.parentId, []); kids.get(t.parentId).push(t); } });
+    kids.forEach(l => l.sort((a, b) => ((a.order ?? 0) - (b.order ?? 0)) || (a.id < b.id ? -1 : 1)));
+    return { tasks, kids };
+  }
+  // (the order of the subtasks doesn't matter)
+  claudeSig(x) { return x ? canon([x.title, x.description, [...x.subs].sort((a, b) => (a.id < b.id ? -1 : 1)).map(s => [s.id, s.title, s.description])]) : ""; }
+  // Before the owner's own change is saved: a given task that was unchanged until now takes the new text
+  claudeKeepUp(st) {
+    if (!this.given.size || !this.isOwner()) return;
+    let news = false;
+    const was = this.claudeTree([...this.synced].map(([id, c]) => ({ ...JSON.parse(c), id }))), now = this.claudeTree(st.tasks);
+    this.given.forEach((g, id) => {
+      const before = this.claudeText(was.tasks, id, was.kids), after = this.claudeText(now.tasks, id, now.kids);
+      if (before && after && this.claudeSig(before) === this.claudeSig(g) && this.claudeSig(after) !== this.claudeSig(g)) { this.claudeWrite(id, { ...after, at: g.at }); news = true; }
+    });
+    this.claudeMark = null;
+    if (news) this.claudeChanged();
+    this.claudeSoon();
+  }
+  claudeWrite(id, g) {
+    const ref = this.fb.doc(this.db, "users", this.user.uid, "claude", id);
+    if (g) this.given.set(id, plain(g)); else this.given.delete(id);
+    (g ? this.fb.setDoc(ref, plain(g)) : this.fb.deleteDoc(ref)).catch(err => this.writeError(err));
+  }
+  claudeGive(ids) {
+    if (!this.isOwner()) return;
+    const { tasks, kids } = this.claudeTree(APP.getState().tasks), at = Date.now();
+    ids.forEach(id => { const x = this.claudeText(tasks, id, kids); if (x) this.claudeWrite(id, { ...x, at }); });
+    this.claudeChanged(); this.claudeSoon(200);
+  }
+  claudeTake(id) { this.claudeWrite(id, null); this.claudeChanged(); this.claudeSoon(200); }
+  // null, or { state: wait | chg | work | live | rev | ask, text, link, when }
+  claudeOf(id) {
+    const g = this.given.get(id), s = this.claudeStates[id];
+    if (!g || !this.isOwner()) return null;
+    if (s && s.at === g.at) return s;
+    return { state: this.claudeNow()[id] === this.claudeSig(g) ? "wait" : "chg", text: "", link: "", when: g.at };
+  }
+  // The given tasks as they read now (worked out once for each set of tasks)
+  claudeNow() {
+    const list = APP.getState().tasks, mark = this.claudeMark;
+    if (mark && mark.list === list && mark.n === list.length && Date.now() - mark.at < 500 && mark.given === this.given.size) return mark.sigs;
+    const { tasks, kids } = this.claudeTree(list), sigs = {};
+    this.given.forEach((g, id) => { sigs[id] = this.claudeSig(this.claudeText(tasks, id, kids)); });
+    this.claudeMark = { list, n: list.length, at: Date.now(), given: this.given.size, sigs };
+    return sigs;
+  }
+  claudeOpen() { return APP.getState().tasks.filter(t => this.given.has(t.id) && !APP.finished(t)); }
+  claudeMenu() { const n = this.claudeOpen().length; return `Tasks with Claude${n ? ` (${n})` : ""} 🔒`; }
+  claudeChanged() {
+    this.claudeMark = null;
+    if (!this.ready) return;
+    const b = document.querySelector('[data-team="claude"]');
+    if (b) b.textContent = this.claudeMenu();
+    APP.applyRemote(() => {}, { soon: true });
+    const bd = $("claude-modal");
+    if (bd && bd.classList.contains("open")) this.drawClaude();
+  }
+  claudeSoon(ms = 1500) { if (!this.isOwner()) return; clearTimeout(this.claudeTimer); this.claudeTimer = setTimeout(() => this.claudeSend(), ms); }
+  // The server gets the open ones, whenever something in them changed
+  async claudeSend() {
+    if (!this.user || !this.isOwner() || !location.protocol.startsWith("http")) return;
+    if (!this.ready || this.fromCache || !this.givenLive) return this.claudeSoon(10000); // (not from an old copy)
+    this.claudeMark = null;
+    const st = APP.getState(), by = new Map(st.tasks.map(t => [t.id, t])), names = new Map(APP.statuses().map(s => [s.id, s.name])), tasks = {};
+    this.claudeOpen().forEach(t => {
+      const g = this.given.get(t.id);
+      tasks[t.id] = { at: g.at, title: g.title, description: g.description, subs: (g.subs || []).map(s => ({ title: s.title, description: s.description, done: !by.has(s.id) || APP.finished(by.get(s.id)) })),
+        status: names.get(t.status) || "", due: t.dueDate || "", hold: this.claudeNow()[t.id] !== this.claudeSig(g) };
+    });
+    const text = canon(tasks), uid = this.user.uid;
+    if (text === this.claudeSent || (this.claudeSent === null && !Object.keys(tasks).length && !this.given.size)) return;
+    try {
+      const d = await this.videoCall("PUT", "", { tasks }, "/api/claude");
+      if (d.ok && this.user && this.user.uid === uid) this.claudeSent = text; else if (d.why !== "off") this.claudeSoon(60000);
+    } catch (_) { this.claudeSoon(60000); }
+  }
+  // How far it is: when TreeFlow opens or comes back on the screen, and every minute while there are tasks with Claude
+  async claudeAsk() {
+    clearTimeout(this.claudeAsking);
+    if (!this.user || !this.isOwner() || !location.protocol.startsWith("http")) return;
+    if (!document.hidden && (this.given.size || ($("claude-modal") || { classList: { contains: () => false } }).classList.contains("open"))) {
+      const uid = this.user.uid;
+      try {
+        const d = await this.videoCall("GET", "", null, "/api/claude");
+        if (!this.user || this.user.uid !== uid) return;
+        if (d.states) { const news = canon(d.states) !== canon(this.claudeStates) || this.claudeKey !== d.key; this.claudeStates = d.states; this.claudeKey = d.key; if (news) this.claudeChanged(); }
+      } catch (_) {}
+    }
+    clearTimeout(this.claudeAsking);
+    this.claudeAsking = setTimeout(() => this.claudeAsk(), 60000);
+  }
+  openClaude() { this.modal("claude-modal", "Tasks with Claude 🔒").classList.add("open"); this.newKey = ""; this.drawClaude(); this.claudeAsk(); }
+  drawClaude() {
+    const bd = $("claude-modal"), body = bd.querySelector(".tm-body"), list = this.claudeOpen(), key = this.claudeKey;
+    const made = key ? new Date(key).toLocaleDateString([], { day: "numeric", month: "short" }) : "";
+    body.innerHTML = (list.length ? `<div class="claude-list">${list.map(t => `<button type="button" class="pick-item" data-id="${esc(t.id)}"><span class="pick-main"><span class="pick-name">${esc(t.title)}</span>${APP.claudeChip(this.claudeOf(t.id))}</span></button>`).join("")}</div>`
+      : `<p class="data-note" style="font-size:14px">None yet. Open a task and tap “Give to Claude”, or use the ⋯ of a group. Then write “do my TreeFlow tasks” in your Claude project.</p>`)
+      + `<div class="claude-key">${this.newKey ? `<b>Your new key</b><p class="data-note">Shown only this once. Never put it in a chat. In your Claude project, open Settings, Cloud environment, Network secrets, and add:</p>
+          <dl><dt>Host</dt><dd>${esc(location.host)}</dd><dt>Header</dt><dd>X-TreeFlow-Key</dd><dt>Value</dt><dd>the key</dd></dl><button type="button" class="btn btn-primary claude-copy">Copy key</button>`
+        : key === undefined ? "" : key ? `<b>Claude can open these tasks</b><p class="data-note">Key made on ${esc(made)}. It opens only the tasks in this list.</p><div class="claude-acts"><button type="button" class="btn claude-new">Make a new key</button><button type="button" class="btn danger-text claude-off">Stop Claude</button></div>`
+        : `<b>Claude can't open these tasks yet</b><p class="data-note">Make a private key once. It opens only the tasks in this list.</p><button type="button" class="btn btn-primary claude-new">Make a key</button>`}</div>`;
+    body.querySelectorAll("[data-id]").forEach(b => b.addEventListener("click", () => { bd.classList.remove("open"); APP.openTask(b.dataset.id); }));
+    const on = (cls, fn) => { const b = body.querySelector(cls); if (b) b.addEventListener("click", () => fn(b)); };
+    on(".claude-copy", () => APP.copyText(this.newKey, "Key copied"));
+    on(".claude-new", async (b) => {
+      if (key && !b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "The old key stops. Sure?"; return; }
+      b.disabled = true;
+      try { const d = await this.videoCall("POST", "/key", null, "/api/claude"); if (!d.key) throw new Error("key"); this.newKey = d.key; this.claudeKey = Date.now(); } catch (_) { APP.toast("Couldn't make a key. Check your internet."); }
+      this.drawClaude();
+    });
+    on(".claude-off", async (b) => {
+      if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = "Tap again to stop"; return; }
+      try { const d = await this.videoCall("DELETE", "/key", null, "/api/claude"); if (!d.ok) throw new Error("key"); this.claudeKey = 0; APP.toast("Stopped. The key doesn't work any more"); } catch (_) { APP.toast("Couldn't do that. Check your internet."); }
+      this.drawClaude();
+    });
+  }
   // This person's reminders for the server: { zone, list: { task: { time, on, days, set, title } } }
   remindText() {
     const st = APP.getState(), titles = new Map([...(st.trash || []), ...st.tasks].map(t => [t.id, t.title])), list = {};
@@ -1547,7 +1699,7 @@ class Team {
   async pushStart() {
     if (this.pushBegun) return;
     this.pushBegun = true;
-    document.addEventListener("visibilitychange", () => { if (document.hidden) { this.sendNews(); this.sendPlan(); } });
+    document.addEventListener("visibilitychange", () => { if (document.hidden) { this.sendNews(); this.sendPlan(); if (this.given.size) this.claudeSend(); } else this.claudeAsk(); });
     window.addEventListener("online", () => this.sendNews());
     this.tellWaiting();
     this.planSoon();
@@ -1725,6 +1877,7 @@ class Team {
       + `<button type="button" class="more-item" role="menuitem" data-team="team">Team</button>`
       + (this.isOwner() ? `<button type="button" class="more-item" role="menuitem" data-team="settings">Team settings</button>` : "")
       + (this.isOwner() ? `<button type="button" class="more-item" role="menuitem" data-team="backup">Download team backup</button>` : "")
+      + (this.isOwner() ? `<button type="button" class="more-item" role="menuitem" data-team="claude">${this.claudeMenu()}</button>` : "")
       + `<button type="button" class="more-item" role="menuitem" data-team="push">Notifications</button>`
       + `<button type="button" class="more-item" role="menuitem" data-team="signout">Sign out</button>`;
     box.querySelector('[data-team="push"]').addEventListener("click", () => { closeMore(); this.openPush(); });
@@ -1735,6 +1888,8 @@ class Team {
     box.querySelector('[data-team="reports"]').addEventListener("click", () => { closeMore(); APP.openReports(); });
     const bk = box.querySelector('[data-team="backup"]');
     if (bk) bk.addEventListener("click", () => { closeMore(); this.downloadBackup(); });
+    const cl = box.querySelector('[data-team="claude"]');
+    if (cl) cl.addEventListener("click", () => { closeMore(); this.openClaude(); });
     const sb = box.querySelector('[data-team="settings"]');
     if (sb) sb.addEventListener("click", () => { closeMore(); this.openSettingsModal(); });
     box.querySelector('[data-team="signout"]').addEventListener("click", () => { closeMore(); this.signOut(); });
