@@ -13584,7 +13584,7 @@
           keep();
         }
         function look() {
-          if (document.hidden || quiet()) return;
+          if (document.hidden) return;
           load();
           if (whose === null || (TEAM_MODE && answered !== whose) || kept.off) return;
           const at = [isTaskSheetOpen() ? voiceBox() : "", state.activeViewId, document.querySelector("#comments-page.open") ? "c" : ""].join("|");
@@ -13616,7 +13616,7 @@
           document.addEventListener("click", (e) => { const t = e.target.closest ? e.target : null; if (t) Object.keys(USES).forEach(id => { if (t.closest(USES[id])) used(id); }); }, true);
           document.addEventListener("input", (e) => { if (!e.isTrusted) return; typed = true; if (now) hide(); }, true);
           ["pointerdown", "scroll"].forEach(ev => document.addEventListener(ev, () => { if (now) put(); else calm = Date.now(); }, true));
-          setInterval(look, 300);
+          if (!quiet()) setInterval(look, 300);
         }
         return { start, used, toggle, fromTeam };
       })();
