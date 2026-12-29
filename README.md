@@ -51,6 +51,7 @@ On the hosted site, TreeFlow is a shared team space: sign in with Google, invite
 - **Owner:**
   - invites people by email, sets each person's weekly capacity, and removes people;
   - controls **Team settings**: preferences, each with an optional 🔒 lock for everyone, and member permissions (delete own/any tasks, change priorities, save views, edit tags).
+- **🔒 = only you see it.** Everything only the owner sees or can change carries it (`ownerMark`, `lockTag`), also the Claude label on a task. Not on ☆ (its menu has it) and not on “Save for team” buttons, which share with everyone.
 - **Views:** the owner saves views for 👥 Team or 🔒 Only me. Members' views are always their own.
 - **Assigning:** tap the 👤 chip on a row, or Assign in the task sheet. Subtasks without their own person follow their parent.
   - The picker shows each person's hours due in the next 7 days against their weekly hours.

@@ -730,9 +730,9 @@ class Team {
     if (tagsBtn) { tagsBtn.hidden = !owner && !this.perm("devEditTags"); }
     // Owner-only menu items
     ["btn-open-samples", "btn-open-delete-all"].forEach(id => { const el = $(id); if (el) el.hidden = !owner; });
-    [["btn-open-samples", "Sample tasks"], ["btn-open-delete-all", "Delete all tasks"], ["btn-inspect", "Inspector"]].forEach(([id, name]) => {
-      const el = $(id), tag = el && el.querySelector(".only-me");
-      if (el && owner && !tag) el.insertAdjacentHTML("beforeend", APP.ownTag(name)); else if (tag && !owner) tag.remove();
+    [["btn-open-samples", "Sample tasks"], ["btn-open-delete-all", "Delete all tasks"], ["btn-inspect", "Inspector"], ["btn-manage-tags", "Tags", this.perm("devEditTags")]].forEach(([id, name, all]) => {
+      const el = $(id), tag = el && el.querySelector(".only-me"), mine = owner && !all;
+      if (el && mine && !tag) el.insertAdjacentHTML("beforeend", APP.ownTag(name)); else if (tag && !mine) tag.remove();
     });
   }
 
@@ -1910,8 +1910,8 @@ class Team {
       + `<button type="button" class="more-item" role="menuitem" data-team="plan">Week plan</button>`
       + `<button type="button" class="more-item" role="menuitem" data-team="reports">Reports</button>`
       + `<button type="button" class="more-item" role="menuitem" data-team="team">Team</button>`
-      + (this.isOwner() ? `<button type="button" class="more-item" role="menuitem" data-team="settings">Team settings</button>` : "")
-      + (this.isOwner() ? `<button type="button" class="more-item" role="menuitem" data-team="backup">Download team backup</button>` : "")
+      + (this.isOwner() ? `<button type="button" class="more-item" role="menuitem" data-team="settings">Team settings${APP.ownTag("Team settings")}</button>` : "")
+      + (this.isOwner() ? `<button type="button" class="more-item" role="menuitem" data-team="backup">Download team backup${APP.ownTag("Backup")}</button>` : "")
       + (this.isOwner() ? `<button type="button" class="more-item" role="menuitem" data-team="claude">${this.claudeMenu()}</button>` : "")
       + `<button type="button" class="more-item" role="menuitem" data-team="push">Notifications</button>`
       + `<button type="button" class="more-item" role="menuitem" data-team="signout">Sign out</button>`;
@@ -1985,7 +1985,7 @@ class Team {
       + `</div>`
       + `<div class="tm-link"><span class="tm-link-url" title="${esc(this.siteLink())}">${esc(this.siteLink().replace(/^https?:\/\//, ""))}</span><button type="button" class="btn tm-copy-link">Copy link</button></div>`
       + (owner ? `<form class="team-add" autocomplete="off"><input class="input" type="email" placeholder="teammate@gmail.com" aria-label="Email to invite" required /><button type="submit" class="btn btn-primary">Invite</button></form>
-          <p class="data-note" style="margin-top:8px">They sign in with Google using this email. Only people you invite can open the team.</p>` : `<p class="data-note">Only the owner can add or remove people.</p>`);
+          <p class="data-note" style="margin-top:8px">🔒 Only you can invite, remove and set the hours. They sign in with Google using this email. Only people you invite can open the team.</p>` : `<p class="data-note">Only the owner can add or remove people.</p>`);
     body.querySelector(".tm-copy-link").addEventListener("click", (ev) => this.copySiteLink(ev.currentTarget));
     if (!owner) return;
     const { updateDoc, arrayUnion, arrayRemove, deleteField } = this.fb;
@@ -2017,7 +2017,7 @@ class Team {
   }
 
   // ---------- Team settings (owner) ----------
-  openSettingsModal() { const bd = this.modal("team-settings-modal", "Team settings"); this.renderSettingsModal(); bd.classList.add("open"); this.loadCost(); }
+  openSettingsModal() { const bd = this.modal("team-settings-modal", "Team settings 🔒"); this.renderSettingsModal(); bd.classList.add("open"); this.loadCost(); }
 
   // ---------- Running cost (owner): worker/cost.js adds it up ----------
   async loadCost() {
@@ -2056,7 +2056,7 @@ class Team {
     body.querySelectorAll("[data-go]").forEach(b => b.addEventListener("click", () => { this.costMonth = months[at + Number(b.dataset.go)].m; this.drawCost(); }));
   }
   openCost() {
-    const bd = this.modal("cost-modal", "Running cost"), months = this.cost && this.cost.data ? this.cost.data.months : [];
+    const bd = this.modal("cost-modal", "Running cost 🔒"), months = this.cost && this.cost.data ? this.cost.data.months : [];
     this.costMonth = new Date().toISOString().slice(0, 7);
     if (months.length && !months.some(x => x.m === this.costMonth)) this.costMonth = months[months.length - 1].m;
     bd.classList.add("open");
