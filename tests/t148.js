@@ -21,7 +21,7 @@ const path = require('path');
   await p.tap('#mode-execute'); await p.waitForTimeout(150);
   const chip = async (n) => { await p.locator('#views-bar .view-chip', { hasText: n }).first().tap(); await p.waitForTimeout(250); };
   await chip('Today');
-  const G = '#task-output .extra-group';
+  const G = '#task-output .extra-group:not([data-group-id="goals"])'; // (Goals has its own tests)
   const rows = (sel) => p.$$eval(sel + ' .task-title-btn', e => e.map(x => x.textContent.trim()).join(','));
   const names = () => p.$$eval(G + ' > .group-header .group-header-left', e => e.map(x => x.textContent.trim()).join(','));
   const pill = async () => (await p.textContent('#task-count-pill')).trim();

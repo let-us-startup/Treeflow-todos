@@ -35,8 +35,8 @@ const path = require('path');
   await p.tap('#mode-plan'); await p.waitForTimeout(200); await drawer(true); ok(!(await p.isVisible('#row-show-priority')), 'Plan has no such option');
 
   const d = await start({ viewport: { width: 1440, height: 900 } });
-  ok(!(await d.$('.col-side')) && await d.isVisible('#btn-add-view-group'), 'desktop: nothing for the left column, so the list is full width');
-  await d.evaluate(() => { const s = window.TreeFlowApp.getState(); s.tasks[0].isGoal = true; s.showGoals = true; window.TreeFlowApp.render(); }); await d.waitForTimeout(150);
+  ok(await d.$('.col-side #prio-lane') === null && await d.$('.col-side [data-group-id="goals"]') !== null && await d.isVisible('#btn-add-view-group'), 'desktop: Goals in the left column');
+  await d.evaluate(() => { const s = window.TreeFlowApp.getState(); s.tasks[0].isGoal = true; window.TreeFlowApp.render(); }); await d.waitForTimeout(150);
   ok(await d.isVisible('.col-side [data-group-id="goals"]') && !(await d.$('#prio-lane')), 'desktop: with a goal, Goals is on the left by itself');
   ok(!errs.length, 'no errors ' + errs.join(' | '));
   await b.close(); process.exit(fails ? 1 : 0);

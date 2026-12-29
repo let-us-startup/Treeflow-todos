@@ -2686,6 +2686,22 @@
     .prio-coming-caret { transition: transform .15s ease; }
     .prio-coming[aria-expanded="true"] .prio-coming-caret { transform: rotate(90deg); }
     .prio-coming-list { margin-top: 8px; }
+    /* Suggested goals, and the reminder when there are none */
+    .goal-hint-head { margin: 2px 4px 8px; font-size: 13.5px; color: var(--text-secondary); }
+    .goal-hint-list { border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+    .goal-hint-line + .goal-hint-list { margin-top: 8px; }
+    .goal-hint { display: flex; align-items: center; gap: 6px; padding: 4px 4px 4px 0; }
+    .goal-hint + .goal-hint { border-top: 1px solid var(--border); }
+    .goal-hint-words { flex: 1; min-width: 0; display: grid; gap: 1px; padding: 5px 4px 5px 12px; border: 0; background: none; color: var(--text-primary); font: inherit; text-align: left; cursor: pointer; }
+    .goal-hint-name { font-size: 14px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+    .goal-hint-sub { font-size: 12.5px; color: var(--text-secondary); }
+    .goal-yes, .goal-pick { flex: none; white-space: nowrap; min-height: 36px; padding: 6px 10px; font-size: 13px; }
+    .goal-no { flex: none; border: 0; background: none; }
+    .goal-hint-more { margin: 8px 4px 0; font-size: 13px; color: var(--text-secondary); }
+    .goal-other { display: block; min-height: 36px; padding: 8px 4px 0; border: 0; background: none; color: var(--text-secondary); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+    .goal-other:hover { color: var(--text-primary); }
+    .goal-ask { display: flex; align-items: center; gap: 10px; padding: 2px 4px; }
+    .goal-ask p { flex: 1; margin: 0; font-size: 13.5px; line-height: 1.35; color: var(--text-secondary); }
     .prio-more:hover { color: var(--text-primary); background: var(--bg-hover); }
     .mini-badge.prio-badge { background: var(--warning-soft); border-color: rgba(245, 158, 11, 0.4); color: var(--warning); font-weight: 600; }
     .mini-badge.prio-badge.top { background: var(--accent); border-color: var(--accent); color: #fff; }
@@ -3521,505 +3537,505 @@
   </style>
 </head>
 <body>
-  <div data-src-line="3524" class="app-shell">
+  <div data-src-line="3540" class="app-shell">
     <!-- Top area: slides away while you scroll down the list, comes back as soon as you scroll up -->
-    <div data-src-line="3526" id="top-chrome" class="top-chrome">
+    <div data-src-line="3542" id="top-chrome" class="top-chrome">
     <!-- Top Header -->
-    <header data-src-line="3528" class="top-header">
-      <div data-src-line="3529" class="brand">
-        <div data-src-line="3530" class="brand-mark">T</div>
-        <div data-src-line="3531">
-          <div data-src-line="3532" class="brand-title">TreeFlow</div>
-          <div data-src-line="3533" class="brand-sub">Hierarchical tasks &amp; nested focus</div>
+    <header data-src-line="3544" class="top-header">
+      <div data-src-line="3545" class="brand">
+        <div data-src-line="3546" class="brand-mark">T</div>
+        <div data-src-line="3547">
+          <div data-src-line="3548" class="brand-title">TreeFlow</div>
+          <div data-src-line="3549" class="brand-sub">Hierarchical tasks &amp; nested focus</div>
         </div>
       </div>
 
-      <div data-src-line="3537" class="header-actions">
-        <button data-src-line="3538" id="btn-search-toggle" type="button" class="icon-btn" title="Search" aria-label="Search" aria-expanded="false" aria-controls="search-bar">
-          <svg data-src-line="3539" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle data-src-line="3539" cx="11" cy="11" r="8"></circle><line data-src-line="3539" x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+      <div data-src-line="3553" class="header-actions">
+        <button data-src-line="3554" id="btn-search-toggle" type="button" class="icon-btn" title="Search" aria-label="Search" aria-expanded="false" aria-controls="search-bar">
+          <svg data-src-line="3555" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle data-src-line="3555" cx="11" cy="11" r="8"></circle><line data-src-line="3555" x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
         </button>
-  <button data-src-line="3541" id="btn-toggle-drawer" type="button" class="icon-btn" title="Filters & Grouping" aria-label="Filters & Grouping" aria-expanded="false">
-        <svg data-src-line="3542" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <line data-src-line="3543" x1="4" y1="21" x2="4" y2="14"></line>
-          <line data-src-line="3544" x1="4" y1="10" x2="4" y2="3"></line>
-          <line data-src-line="3545" x1="12" y1="21" x2="12" y2="12"></line>
-          <line data-src-line="3546" x1="12" y1="8" x2="12" y2="3"></line>
-          <line data-src-line="3547" x1="20" y1="21" x2="20" y2="16"></line>
-          <line data-src-line="3548" x1="20" y1="12" x2="20" y2="3"></line>
-          <line data-src-line="3549" x1="1" y1="14" x2="7" y2="14"></line>
-          <line data-src-line="3550" x1="9" y1="8" x2="15" y2="8"></line>
-          <line data-src-line="3551" x1="17" y1="16" x2="23" y2="16"></line>
+  <button data-src-line="3557" id="btn-toggle-drawer" type="button" class="icon-btn" title="Filters & Grouping" aria-label="Filters & Grouping" aria-expanded="false">
+        <svg data-src-line="3558" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <line data-src-line="3559" x1="4" y1="21" x2="4" y2="14"></line>
+          <line data-src-line="3560" x1="4" y1="10" x2="4" y2="3"></line>
+          <line data-src-line="3561" x1="12" y1="21" x2="12" y2="12"></line>
+          <line data-src-line="3562" x1="12" y1="8" x2="12" y2="3"></line>
+          <line data-src-line="3563" x1="20" y1="21" x2="20" y2="16"></line>
+          <line data-src-line="3564" x1="20" y1="12" x2="20" y2="3"></line>
+          <line data-src-line="3565" x1="1" y1="14" x2="7" y2="14"></line>
+          <line data-src-line="3566" x1="9" y1="8" x2="15" y2="8"></line>
+          <line data-src-line="3567" x1="17" y1="16" x2="23" y2="16"></line>
         </svg>
-        <span data-src-line="3553" id="filter-badge-dot" class="filter-badge-dot"></span>
+        <span data-src-line="3569" id="filter-badge-dot" class="filter-badge-dot"></span>
       </button>
-        <button data-src-line="3555" id="btn-more" type="button" class="icon-btn" title="More" aria-label="More" aria-haspopup="menu" aria-expanded="false">
-          <svg data-src-line="3556" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle data-src-line="3556" cx="5" cy="12" r="1.8"></circle><circle data-src-line="3556" cx="12" cy="12" r="1.8"></circle><circle data-src-line="3556" cx="19" cy="12" r="1.8"></circle></svg>
+        <button data-src-line="3571" id="btn-more" type="button" class="icon-btn" title="More" aria-label="More" aria-haspopup="menu" aria-expanded="false">
+          <svg data-src-line="3572" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle data-src-line="3572" cx="5" cy="12" r="1.8"></circle><circle data-src-line="3572" cx="12" cy="12" r="1.8"></circle><circle data-src-line="3572" cx="19" cy="12" r="1.8"></circle></svg>
         </button>
-        <div data-src-line="3558" id="more-menu" class="more-menu" role="menu">
-          <button data-src-line="3559" id="btn-copy-place" type="button" class="more-item" role="menuitem" hidden></button>
-          <button data-src-line="3560" id="btn-manage-tags" type="button" class="more-item" role="menuitem">Tags</button>
-          <button data-src-line="3561" id="btn-manage-statuses" type="button" class="more-item" role="menuitem">Statuses</button>
-          <button data-src-line="3562" id="btn-open-data" type="button" class="more-item" role="menuitem">Export &amp; Import</button>
-          <button data-src-line="3563" id="btn-open-samples" type="button" class="more-item" role="menuitem">Sample tasks</button>
-          <button data-src-line="3564" id="btn-look" type="button" class="more-item" role="menuitem">Look: Classic</button>
-          <button data-src-line="3565" id="btn-theme-toggle" type="button" class="more-item" role="menuitem">Light mode</button>
-          <button data-src-line="3566" id="btn-timer-awake" type="button" class="more-item" role="menuitemcheckbox" aria-checked="true">Keep screen on during timer: On</button>
-          <button data-src-line="3567" id="btn-tips" type="button" class="more-item" role="menuitemcheckbox" aria-checked="true">Tips: On</button>
-          <button data-src-line="3568" id="btn-open-trash" type="button" class="more-item" role="menuitem">Trash</button>
-          <button data-src-line="3569" id="btn-open-delete-all" type="button" class="more-item more-item-danger" role="menuitem">Delete all tasks</button>
+        <div data-src-line="3574" id="more-menu" class="more-menu" role="menu">
+          <button data-src-line="3575" id="btn-copy-place" type="button" class="more-item" role="menuitem" hidden></button>
+          <button data-src-line="3576" id="btn-manage-tags" type="button" class="more-item" role="menuitem">Tags</button>
+          <button data-src-line="3577" id="btn-manage-statuses" type="button" class="more-item" role="menuitem">Statuses</button>
+          <button data-src-line="3578" id="btn-open-data" type="button" class="more-item" role="menuitem">Export &amp; Import</button>
+          <button data-src-line="3579" id="btn-open-samples" type="button" class="more-item" role="menuitem">Sample tasks</button>
+          <button data-src-line="3580" id="btn-look" type="button" class="more-item" role="menuitem">Look: Classic</button>
+          <button data-src-line="3581" id="btn-theme-toggle" type="button" class="more-item" role="menuitem">Light mode</button>
+          <button data-src-line="3582" id="btn-timer-awake" type="button" class="more-item" role="menuitemcheckbox" aria-checked="true">Keep screen on during timer: On</button>
+          <button data-src-line="3583" id="btn-tips" type="button" class="more-item" role="menuitemcheckbox" aria-checked="true">Tips: On</button>
+          <button data-src-line="3584" id="btn-open-trash" type="button" class="more-item" role="menuitem">Trash</button>
+          <button data-src-line="3585" id="btn-open-delete-all" type="button" class="more-item more-item-danger" role="menuitem">Delete all tasks</button>
         </div>
-        <input data-src-line="3571" id="file-import-input" type="file" accept=".json,application/json,.csv,text/csv" style="display:none" />
+        <input data-src-line="3587" id="file-import-input" type="file" accept=".json,application/json,.csv,text/csv" style="display:none" />
       </div>
     </header>
 
     <!-- Prominent Top View Switcher Bar -->
-    <section data-src-line="3576" class="views-panel" aria-label="Views">
-      <div data-src-line="3577" id="top-modes" class="mode-switch top-modes" role="group" aria-label="View">
-        <button data-src-line="3578" id="mode-plan" type="button" class="mode-btn" data-mode="plan" aria-pressed="false" title="Every task, as a tree">Plan</button>
-        <button data-src-line="3579" id="mode-execute" type="button" class="mode-btn" data-mode="execute" aria-pressed="false" title="Work through tasks: priority first, by time, deadlines or timeline">Execute</button>
-        <button data-src-line="3580" id="mode-recent" type="button" class="mode-btn" data-mode="recent" aria-pressed="false" title="What was finished, added and changed, day by day">Activity</button>
-        <button data-src-line="3581" id="mode-team" type="button" class="mode-btn" data-mode="team" aria-pressed="false" hidden title="Each person's work: today, tomorrow, yesterday or this week">Team</button>
+    <section data-src-line="3592" class="views-panel" aria-label="Views">
+      <div data-src-line="3593" id="top-modes" class="mode-switch top-modes" role="group" aria-label="View">
+        <button data-src-line="3594" id="mode-plan" type="button" class="mode-btn" data-mode="plan" aria-pressed="false" title="Every task, as a tree">Plan</button>
+        <button data-src-line="3595" id="mode-execute" type="button" class="mode-btn" data-mode="execute" aria-pressed="false" title="Work through tasks: priority first, by time, deadlines or timeline">Execute</button>
+        <button data-src-line="3596" id="mode-recent" type="button" class="mode-btn" data-mode="recent" aria-pressed="false" title="What was finished, added and changed, day by day">Activity</button>
+        <button data-src-line="3597" id="mode-team" type="button" class="mode-btn" data-mode="team" aria-pressed="false" hidden title="Each person's work: today, tomorrow, yesterday or this week">Team</button>
       </div>
     </section>
-    <div data-src-line="3584" id="subviews-row" class="subviews-row" hidden>
-      <nav data-src-line="3585" id="views-bar" class="views-bar subviews-bar" aria-label="Execute views"></nav>
-      <button data-src-line="3586" id="btn-save-view" type="button" class="btn views-save" title="Save the current grouping, sorting and filters as a view" aria-label="Save view"><span data-src-line="3586" aria-hidden="true">+</span><span data-src-line="3586" class="views-save-label"> Save View</span></button>
+    <div data-src-line="3600" id="subviews-row" class="subviews-row" hidden>
+      <nav data-src-line="3601" id="views-bar" class="views-bar subviews-bar" aria-label="Execute views"></nav>
+      <button data-src-line="3602" id="btn-save-view" type="button" class="btn views-save" title="Save the current grouping, sorting and filters as a view" aria-label="Save view"><span data-src-line="3602" aria-hidden="true">+</span><span data-src-line="3602" class="views-save-label"> Save View</span></button>
     </div>
 
     <!-- Search Bar + Collapsible Filter Drawer Toggle -->
-    <div data-src-line="3590" id="search-bar" class="search-filter-bar" hidden>
-      <div data-src-line="3591" class="search-wrap">
-        <svg data-src-line="3592" class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-          <circle data-src-line="3593" cx="11" cy="11" r="8"></circle>
-          <line data-src-line="3594" x1="21" y1="21" x2="16.65" y2="16.65"></line>
+    <div data-src-line="3606" id="search-bar" class="search-filter-bar" hidden>
+      <div data-src-line="3607" class="search-wrap">
+        <svg data-src-line="3608" class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle data-src-line="3609" cx="11" cy="11" r="8"></circle>
+          <line data-src-line="3610" x1="21" y1="21" x2="16.65" y2="16.65"></line>
         </svg>
-        <input data-src-line="3596" id="search-input" class="search-input" type="text" placeholder="Search tasks, notes, or tags..." autocomplete="off" />
-        <button data-src-line="3597" id="search-clear" type="button" class="search-clear" title="Close search" aria-label="Clear and close search">✕</button>
+        <input data-src-line="3612" id="search-input" class="search-input" type="text" placeholder="Search tasks, notes, or tags..." autocomplete="off" />
+        <button data-src-line="3613" id="search-clear" type="button" class="search-clear" title="Close search" aria-label="Clear and close search">✕</button>
       </div>
-      <button data-src-line="3599" id="btn-search-parents" type="button" class="search-parents" aria-pressed="false" title="Show the tasks above each match" hidden>Show parents</button>
+      <button data-src-line="3615" id="btn-search-parents" type="button" class="search-parents" aria-pressed="false" title="Show the tasks above each match" hidden>Show parents</button>
     </div>
 
     <!-- Collapsible Filter Drawer -->
-    <section data-src-line="3603" id="filter-drawer" class="filter-drawer" aria-label="Filters and Grouping">
-      <div data-src-line="3604" class="modal-header filter-dialog-head"><h3 data-src-line="3604" class="modal-title">Filters &amp; Grouping</h3><button data-src-line="3604" type="button" id="btn-x-drawer" class="icon-btn" aria-label="Close">✕</button></div>
-      <form data-src-line="3605" id="view-name-form" class="view-name-row" hidden novalidate>
-        <span data-src-line="3606" id="view-name-text" class="view-name-text"></span>
-        <input data-src-line="3607" id="view-name-input" class="input" type="text" maxlength="40" autocomplete="off" aria-label="View name" hidden />
-        <button data-src-line="3608" id="btn-view-rename" type="button" class="btn">Rename</button>
-        <button data-src-line="3609" id="btn-view-rename-cancel" type="button" class="btn" hidden>Cancel</button>
-        <button data-src-line="3610" id="btn-view-rename-save" type="submit" class="btn btn-primary" hidden>Save</button>
-        <p data-src-line="3611" id="view-name-error" class="view-name-error" role="alert" hidden></p>
+    <section data-src-line="3619" id="filter-drawer" class="filter-drawer" aria-label="Filters and Grouping">
+      <div data-src-line="3620" class="modal-header filter-dialog-head"><h3 data-src-line="3620" class="modal-title">Filters &amp; Grouping</h3><button data-src-line="3620" type="button" id="btn-x-drawer" class="icon-btn" aria-label="Close">✕</button></div>
+      <form data-src-line="3621" id="view-name-form" class="view-name-row" hidden novalidate>
+        <span data-src-line="3622" id="view-name-text" class="view-name-text"></span>
+        <input data-src-line="3623" id="view-name-input" class="input" type="text" maxlength="40" autocomplete="off" aria-label="View name" hidden />
+        <button data-src-line="3624" id="btn-view-rename" type="button" class="btn">Rename</button>
+        <button data-src-line="3625" id="btn-view-rename-cancel" type="button" class="btn" hidden>Cancel</button>
+        <button data-src-line="3626" id="btn-view-rename-save" type="submit" class="btn btn-primary" hidden>Save</button>
+        <p data-src-line="3627" id="view-name-error" class="view-name-error" role="alert" hidden></p>
       </form>
-      <div data-src-line="3613" class="drawer-grid">
-        <div data-src-line="3614">
-          <label data-src-line="3615" class="field-label" for="group-by-primary">Group By</label>
-          <select data-src-line="3616" id="group-by-primary" class="select">
-            <option data-src-line="3617" value="none">None (Hierarchy)</option>
-            <option data-src-line="3618" value="tagGroup:priority">Priority</option>
-            <option data-src-line="3619" value="tagGroup:time">Time</option>
-            <option data-src-line="3620" value="tagGroup:context">Context</option>
-            <option data-src-line="3621" value="due">Due Date</option>
-            <option data-src-line="3622" value="status">Status</option>
+      <div data-src-line="3629" class="drawer-grid">
+        <div data-src-line="3630">
+          <label data-src-line="3631" class="field-label" for="group-by-primary">Group By</label>
+          <select data-src-line="3632" id="group-by-primary" class="select">
+            <option data-src-line="3633" value="none">None (Hierarchy)</option>
+            <option data-src-line="3634" value="tagGroup:priority">Priority</option>
+            <option data-src-line="3635" value="tagGroup:time">Time</option>
+            <option data-src-line="3636" value="tagGroup:context">Context</option>
+            <option data-src-line="3637" value="due">Due Date</option>
+            <option data-src-line="3638" value="status">Status</option>
           </select>
         </div>
 
-        <div data-src-line="3626">
-          <label data-src-line="3627" class="field-label" for="group-by-secondary">Then By (Sub-group)</label>
-          <select data-src-line="3628" id="group-by-secondary" class="select">
-            <option data-src-line="3629" value="none">None</option>
-            <option data-src-line="3630" value="tagGroup:priority">Priority</option>
-            <option data-src-line="3631" value="tagGroup:time">Time</option>
-            <option data-src-line="3632" value="tagGroup:context">Context</option>
-            <option data-src-line="3633" value="due">Due Date</option>
-            <option data-src-line="3634" value="status">Status</option>
+        <div data-src-line="3642">
+          <label data-src-line="3643" class="field-label" for="group-by-secondary">Then By (Sub-group)</label>
+          <select data-src-line="3644" id="group-by-secondary" class="select">
+            <option data-src-line="3645" value="none">None</option>
+            <option data-src-line="3646" value="tagGroup:priority">Priority</option>
+            <option data-src-line="3647" value="tagGroup:time">Time</option>
+            <option data-src-line="3648" value="tagGroup:context">Context</option>
+            <option data-src-line="3649" value="due">Due Date</option>
+            <option data-src-line="3650" value="status">Status</option>
           </select>
         </div>
 
-        <div data-src-line="3638">
-          <label data-src-line="3639" class="field-label" for="sort-by">Sort Tasks</label>
-          <select data-src-line="3640" id="sort-by" class="select">
-            <option data-src-line="3641" value="manual">Manual Order</option>
-            <option data-src-line="3642" value="priority">Priority</option>
-            <option data-src-line="3643" value="dueAsc">Due Date (Earliest)</option>
-            <option data-src-line="3644" value="startAsc">Start Date (Earliest)</option>
-            <option data-src-line="3645" value="estAsc">Estimate (Shortest)</option>
-            <option data-src-line="3646" value="estDesc">Estimate (Longest)</option>
-            <option data-src-line="3647" value="status">Status</option>
-            <option data-src-line="3648" value="recent">Most Recent</option>
-            <option data-src-line="3649" value="newest">Newest Created</option>
-            <option data-src-line="3650" value="oldest">Oldest Created</option>
-            <option data-src-line="3651" value="titleAsc">Title (A–Z)</option>
+        <div data-src-line="3654">
+          <label data-src-line="3655" class="field-label" for="sort-by">Sort Tasks</label>
+          <select data-src-line="3656" id="sort-by" class="select">
+            <option data-src-line="3657" value="manual">Manual Order</option>
+            <option data-src-line="3658" value="priority">Priority</option>
+            <option data-src-line="3659" value="dueAsc">Due Date (Earliest)</option>
+            <option data-src-line="3660" value="startAsc">Start Date (Earliest)</option>
+            <option data-src-line="3661" value="estAsc">Estimate (Shortest)</option>
+            <option data-src-line="3662" value="estDesc">Estimate (Longest)</option>
+            <option data-src-line="3663" value="status">Status</option>
+            <option data-src-line="3664" value="recent">Most Recent</option>
+            <option data-src-line="3665" value="newest">Newest Created</option>
+            <option data-src-line="3666" value="oldest">Oldest Created</option>
+            <option data-src-line="3667" value="titleAsc">Title (A–Z)</option>
           </select>
         </div>
       </div>
 
-      <div data-src-line="3656" class="toggle-row">
-        <label data-src-line="3657" id="row-show-priority" class="check-label">
-          <input data-src-line="3658" id="chk-show-priority" type="checkbox" />
+      <div data-src-line="3672" class="toggle-row">
+        <label data-src-line="3673" id="row-show-priority" class="check-label">
+          <input data-src-line="3674" id="chk-show-priority" type="checkbox" />
           Show Priority box
         </label>
-        <label data-src-line="3661" id="row-show-goals" class="check-label">
-          <input data-src-line="3662" id="chk-show-goals" type="checkbox" />
+        <label data-src-line="3677" id="row-show-goals" class="check-label">
+          <input data-src-line="3678" id="chk-show-goals" type="checkbox" />
           Show Goals box
         </label>
-        <label data-src-line="3665" class="check-label">
-          <input data-src-line="3666" id="chk-show-completed" type="checkbox" />
+        <label data-src-line="3681" class="check-label">
+          <input data-src-line="3682" id="chk-show-completed" type="checkbox" />
           Show completed
         </label>
-        <label data-src-line="3669" class="check-label">
-          <input data-src-line="3670" id="chk-include-subtasks" type="checkbox" checked />
+        <label data-src-line="3685" class="check-label">
+          <input data-src-line="3686" id="chk-include-subtasks" type="checkbox" checked />
           Match subtasks in filters
         </label>
-        <label data-src-line="3673" class="check-label">
-          <input data-src-line="3674" id="chk-flat-view" type="checkbox" />
+        <label data-src-line="3689" class="check-label">
+          <input data-src-line="3690" id="chk-flat-view" type="checkbox" />
           Flat View (deduplicated)
         </label>
-        <label data-src-line="3677" class="check-label">
-          <input data-src-line="3678" id="chk-prompt-time" type="checkbox" checked />
+        <label data-src-line="3693" class="check-label">
+          <input data-src-line="3694" id="chk-prompt-time" type="checkbox" checked />
           Suggest an estimate and due date after adding a task
         </label>
-        <label data-src-line="3681" class="check-label">
-          <input data-src-line="3682" id="chk-hide-done-parents" type="checkbox" />
+        <label data-src-line="3697" class="check-label">
+          <input data-src-line="3698" id="chk-hide-done-parents" type="checkbox" />
           Hide completed tasks (incl. parents with all subtasks done)
         </label>
       </div>
 
-      <div data-src-line="3687" class="tag-filter-section">
-        <div data-src-line="3688" class="field-label">Filter by Due</div>
-        <div data-src-line="3689" id="drawer-due-pills" class="tag-pills-wrap"></div>
+      <div data-src-line="3703" class="tag-filter-section">
+        <div data-src-line="3704" class="field-label">Filter by Due</div>
+        <div data-src-line="3705" id="drawer-due-pills" class="tag-pills-wrap"></div>
       </div>
 
-      <div data-src-line="3692" class="tag-filter-section">
-        <div data-src-line="3693" class="field-label">Filter by Status</div>
-        <div data-src-line="3694" id="drawer-status-pills" class="tag-pills-wrap"></div>
+      <div data-src-line="3708" class="tag-filter-section">
+        <div data-src-line="3709" class="field-label">Filter by Status</div>
+        <div data-src-line="3710" id="drawer-status-pills" class="tag-pills-wrap"></div>
       </div>
 
-      <div data-src-line="3697" class="tag-filter-section">
-        <div data-src-line="3698" class="field-label">Filter by Tags</div>
-        <div data-src-line="3699" id="drawer-tag-pills" class="tag-pills-wrap"></div>
+      <div data-src-line="3713" class="tag-filter-section">
+        <div data-src-line="3714" class="field-label">Filter by Tags</div>
+        <div data-src-line="3715" id="drawer-tag-pills" class="tag-pills-wrap"></div>
       </div>
 
-      <div data-src-line="3702" class="drawer-footer">
-        <p data-src-line="3703" id="drawer-scope-note" class="drawer-scope-note"></p>
-        <button data-src-line="3704" id="btn-drawer-delete-view" type="button" class="btn" hidden>Delete view</button>
-        <button data-src-line="3705" id="btn-reset-filters" type="button" class="btn">Reset Filters</button>
-        <button data-src-line="3706" id="btn-drawer-save-view" type="button" class="btn">Save as view</button>
-        <button data-src-line="3707" id="btn-drawer-update-view" type="button" class="btn" hidden>Save</button>
-        <button data-src-line="3708" id="btn-drawer-team-view" type="button" class="btn" hidden>Save for team</button>
-        <button data-src-line="3709" id="btn-close-drawer" type="button" class="btn btn-primary">Done</button>
+      <div data-src-line="3718" class="drawer-footer">
+        <p data-src-line="3719" id="drawer-scope-note" class="drawer-scope-note"></p>
+        <button data-src-line="3720" id="btn-drawer-delete-view" type="button" class="btn" hidden>Delete view</button>
+        <button data-src-line="3721" id="btn-reset-filters" type="button" class="btn">Reset Filters</button>
+        <button data-src-line="3722" id="btn-drawer-save-view" type="button" class="btn">Save as view</button>
+        <button data-src-line="3723" id="btn-drawer-update-view" type="button" class="btn" hidden>Save</button>
+        <button data-src-line="3724" id="btn-drawer-team-view" type="button" class="btn" hidden>Save for team</button>
+        <button data-src-line="3725" id="btn-close-drawer" type="button" class="btn btn-primary">Done</button>
       </div>
     </section>
 
     <!-- Context Toolbar -->
-    <div data-src-line="3714" class="context-toolbar">
-      <div data-src-line="3715" class="context-title-group">
-        <h2 data-src-line="3716" id="active-view-heading" class="active-view-heading">Plan</h2>
-        <span data-src-line="3717" id="task-count-pill" class="count-pill" hidden>0 tasks</span>
-        <button data-src-line="3718" id="person-filter-chip" type="button" class="person-chip" hidden aria-label="Show tasks for"></button>
-        <button data-src-line="3719" id="week-filter-chip" type="button" class="person-chip on" hidden title="Showing only tasks planned for this week. Tap to show all.">📅 This week ✕</button>
+    <div data-src-line="3730" class="context-toolbar">
+      <div data-src-line="3731" class="context-title-group">
+        <h2 data-src-line="3732" id="active-view-heading" class="active-view-heading">Plan</h2>
+        <span data-src-line="3733" id="task-count-pill" class="count-pill" hidden>0 tasks</span>
+        <button data-src-line="3734" id="person-filter-chip" type="button" class="person-chip" hidden aria-label="Show tasks for"></button>
+        <button data-src-line="3735" id="week-filter-chip" type="button" class="person-chip on" hidden title="Showing only tasks planned for this week. Tap to show all.">📅 This week ✕</button>
       </div>
 
-      <button data-src-line="3722" id="btn-az" type="button" class="az-btn" aria-label="Sort A to Z" hidden>A–Z</button>
-      <button data-src-line="3723" id="btn-done-toggle" type="button" class="prio-done-toggle done-toggle" style="display:none"></button>
-      <button data-src-line="3724" id="btn-expand-collapse-all" type="button" class="btn icon-only-btn" title="Collapse all" aria-label="Collapse all"></button>
+      <button data-src-line="3738" id="btn-az" type="button" class="az-btn" aria-label="Sort A to Z" hidden>A–Z</button>
+      <button data-src-line="3739" id="btn-done-toggle" type="button" class="prio-done-toggle done-toggle" style="display:none"></button>
+      <button data-src-line="3740" id="btn-expand-collapse-all" type="button" class="btn icon-only-btn" title="Collapse all" aria-label="Collapse all"></button>
     </div>
 
     </div>
 
     <!-- Focus Breadcrumb Bar -->
-    <div data-src-line="3730" id="focus-bar" class="focus-bar">
-      <div data-src-line="3731" id="breadcrumbs" class="breadcrumbs"></div>
-      <button data-src-line="3732" id="btn-focus-back" type="button" class="btn" title="Back" aria-label="Back">←</button>
+    <div data-src-line="3746" id="focus-bar" class="focus-bar">
+      <div data-src-line="3747" id="breadcrumbs" class="breadcrumbs"></div>
+      <button data-src-line="3748" id="btn-focus-back" type="button" class="btn" title="Back" aria-label="Back">←</button>
     </div>
 
     <!-- Focused Root Task Card -->
-    <div data-src-line="3736" id="focused-root-container"></div>
+    <div data-src-line="3752" id="focused-root-container"></div>
 
     <!-- Main Task Output -->
-    <section data-src-line="3739" id="team-page" class="team-page" aria-label="Team"></section>
-    <main data-src-line="3740" id="task-output"></main>
+    <section data-src-line="3755" id="team-page" class="team-page" aria-label="Team"></section>
+    <main data-src-line="3756" id="task-output"></main>
   </div>
 
   <!-- Team mode sign-in screen (filled in by team.js) -->
-  <div data-src-line="3744" id="team-gate" role="dialog" aria-modal="true" aria-label="Sign in">
-    <div data-src-line="3745" class="tg-card">
-      <div data-src-line="3746" class="tg-logo" aria-hidden="true">T</div>
-      <div data-src-line="3747" id="team-gate-body"><div data-src-line="3747" class="tg-spinner" aria-hidden="true"></div><div data-src-line="3747" class="tg-text">Loading TreeFlow…</div></div>
+  <div data-src-line="3760" id="team-gate" role="dialog" aria-modal="true" aria-label="Sign in">
+    <div data-src-line="3761" class="tg-card">
+      <div data-src-line="3762" class="tg-logo" aria-hidden="true">T</div>
+      <div data-src-line="3763" id="team-gate-body"><div data-src-line="3763" class="tg-spinner" aria-hidden="true"></div><div data-src-line="3763" class="tg-text">Loading TreeFlow…</div></div>
     </div>
   </div>
 
   <!-- Task timer bar (shown while a timer runs) -->
-  <div data-src-line="3752" id="timer-bar" class="timer-bar" role="timer" aria-live="off" hidden>
-    <button data-src-line="3753" id="tb-open" type="button" class="tb-main" title="Open this task">
-      <svg data-src-line="3754" class="tb-ring" width="34" height="34" viewBox="0 0 36 36" aria-hidden="true"><circle data-src-line="3754" class="track" cx="18" cy="18" r="15" fill="none" stroke-width="3"></circle><circle data-src-line="3754" id="tb-ring-bar" class="bar" cx="18" cy="18" r="15" fill="none" stroke-width="3" stroke-linecap="round" stroke-dasharray="94.25" stroke-dashoffset="0"></circle></svg>
-      <span data-src-line="3755" id="tb-time" class="tb-time">0:00</span>
-      <span data-src-line="3756" class="tb-text"><span data-src-line="3756" id="tb-title" class="tb-title"></span><span data-src-line="3756" id="tb-sub" class="tb-sub"></span></span>
+  <div data-src-line="3768" id="timer-bar" class="timer-bar" role="timer" aria-live="off" hidden>
+    <button data-src-line="3769" id="tb-open" type="button" class="tb-main" title="Open this task">
+      <svg data-src-line="3770" class="tb-ring" width="34" height="34" viewBox="0 0 36 36" aria-hidden="true"><circle data-src-line="3770" class="track" cx="18" cy="18" r="15" fill="none" stroke-width="3"></circle><circle data-src-line="3770" id="tb-ring-bar" class="bar" cx="18" cy="18" r="15" fill="none" stroke-width="3" stroke-linecap="round" stroke-dasharray="94.25" stroke-dashoffset="0"></circle></svg>
+      <span data-src-line="3771" id="tb-time" class="tb-time">0:00</span>
+      <span data-src-line="3772" class="tb-text"><span data-src-line="3772" id="tb-title" class="tb-title"></span><span data-src-line="3772" id="tb-sub" class="tb-sub"></span></span>
     </button>
-    <button data-src-line="3758" id="tb-pause" type="button" class="tb-btn" aria-label="Pause"></button>
-    <button data-src-line="3759" id="tb-plus" type="button" class="tb-btn" aria-label="Add 5 minutes" title="Add 5 minutes">+5</button>
-    <button data-src-line="3760" id="tb-stop" type="button" class="tb-btn" aria-label="Stop timer" title="Stop timer"><svg data-src-line="3760" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><rect data-src-line="3760" x="5" y="5" width="14" height="14" rx="2" fill="currentColor"></rect></svg></button>
+    <button data-src-line="3774" id="tb-pause" type="button" class="tb-btn" aria-label="Pause"></button>
+    <button data-src-line="3775" id="tb-plus" type="button" class="tb-btn" aria-label="Add 5 minutes" title="Add 5 minutes">+5</button>
+    <button data-src-line="3776" id="tb-stop" type="button" class="tb-btn" aria-label="Stop timer" title="Stop timer"><svg data-src-line="3776" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><rect data-src-line="3776" x="5" y="5" width="14" height="14" rx="2" fill="currentColor"></rect></svg></button>
   </div>
 
   <!-- Timer dialog: "Time's up", "Switch timer?", "How long?" -->
-  <div data-src-line="3764" id="timer-dialog" class="modal-backdrop timer-dialog" role="dialog" aria-modal="true" aria-labelledby="td-title">
-    <div data-src-line="3765" class="modal">
-      <div data-src-line="3766" id="td-icon" class="td-icon" aria-hidden="true">⏰</div>
-      <div data-src-line="3767" id="td-title" class="td-title"></div>
-      <div data-src-line="3768" id="td-text" class="td-text"></div>
-      <div data-src-line="3769" id="td-actions" class="td-actions"></div>
+  <div data-src-line="3780" id="timer-dialog" class="modal-backdrop timer-dialog" role="dialog" aria-modal="true" aria-labelledby="td-title">
+    <div data-src-line="3781" class="modal">
+      <div data-src-line="3782" id="td-icon" class="td-icon" aria-hidden="true">⏰</div>
+      <div data-src-line="3783" id="td-title" class="td-title"></div>
+      <div data-src-line="3784" id="td-text" class="td-text"></div>
+      <div data-src-line="3785" id="td-actions" class="td-actions"></div>
     </div>
   </div>
 
   <!-- Floating Inspector Button -->
-  <button data-src-line="3774" id="btn-inspect" type="button" class="inspect-fab" data-tfi="1" title="Inspector: pick any element and comment on it" aria-label="Open inspector" aria-pressed="false">
-    <svg data-src-line="3775" class="ico-open" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle data-src-line="3775" cx="12" cy="12" r="7"></circle><circle data-src-line="3775" cx="12" cy="12" r="2"></circle><path data-src-line="3775" d="M12 2v3M12 19v3M2 12h3M19 12h3"></path></svg>
-    <span data-src-line="3776" class="ico-close">✕</span>
-    <span data-src-line="3777" id="inspect-fab-count" class="inspect-fab-count"></span>
+  <button data-src-line="3790" id="btn-inspect" type="button" class="inspect-fab" data-tfi="1" title="Inspector: pick any element and comment on it" aria-label="Open inspector" aria-pressed="false">
+    <svg data-src-line="3791" class="ico-open" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle data-src-line="3791" cx="12" cy="12" r="7"></circle><circle data-src-line="3791" cx="12" cy="12" r="2"></circle><path data-src-line="3791" d="M12 2v3M12 19v3M2 12h3M19 12h3"></path></svg>
+    <span data-src-line="3792" class="ico-close">✕</span>
+    <span data-src-line="3793" id="inspect-fab-count" class="inspect-fab-count"></span>
   </button>
 
   <!-- Floating Add Task Button -->
-  <button data-src-line="3781" id="fab-add-task" type="button" class="fab-add" title="Create a new task">
-    <span data-src-line="3782">+</span>
-    <span data-src-line="3783">Add Task</span>
+  <button data-src-line="3797" id="fab-add-task" type="button" class="fab-add" title="Create a new task">
+    <span data-src-line="3798">+</span>
+    <span data-src-line="3799">Add Task</span>
   </button>
 
   <!-- Task Create / Edit Bottom Sheet -->
-  <div data-src-line="3787" id="task-sheet-backdrop" class="sheet-backdrop"></div>
-  <div data-src-line="3788" id="task-sheet" class="sheet" role="dialog" aria-modal="true" aria-label="Task">
-    <div data-src-line="3789" class="sheet-grab" id="sheet-grab"></div>
-    <form data-src-line="3790" id="task-form" class="sheet-body" autocomplete="off">
-      <div data-src-line="3791" class="sheet-in-row">
-        <span data-src-line="3792" class="sheet-in-label">In</span>
-        <button data-src-line="3793" id="loc-trigger" type="button" class="loc-trigger" aria-haspopup="tree" aria-expanded="false">
-          <svg data-src-line="3794" class="loc-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle data-src-line="3794" cx="11" cy="11" r="8"></circle><line data-src-line="3794" x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-          <span data-src-line="3795" id="loc-trigger-text" class="loc-trigger-text">Top level</span>
-          <span data-src-line="3796" class="caret">▾</span>
+  <div data-src-line="3803" id="task-sheet-backdrop" class="sheet-backdrop"></div>
+  <div data-src-line="3804" id="task-sheet" class="sheet" role="dialog" aria-modal="true" aria-label="Task">
+    <div data-src-line="3805" class="sheet-grab" id="sheet-grab"></div>
+    <form data-src-line="3806" id="task-form" class="sheet-body" autocomplete="off">
+      <div data-src-line="3807" class="sheet-in-row">
+        <span data-src-line="3808" class="sheet-in-label">In</span>
+        <button data-src-line="3809" id="loc-trigger" type="button" class="loc-trigger" aria-haspopup="tree" aria-expanded="false">
+          <svg data-src-line="3810" class="loc-ico" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle data-src-line="3810" cx="11" cy="11" r="8"></circle><line data-src-line="3810" x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
+          <span data-src-line="3811" id="loc-trigger-text" class="loc-trigger-text">Top level</span>
+          <span data-src-line="3812" class="caret">▾</span>
         </button>
-        <div data-src-line="3798" id="loc-dropdown" class="loc-dropdown">
-          <div data-src-line="3799" class="loc-dd-top">
-            <input data-src-line="3800" id="loc-dd-search" class="loc-dd-search" type="text" placeholder="Search" enterkeyhint="go" />
-            <button data-src-line="3801" type="button" id="loc-dd-add" class="loc-dd-add" title="New task here" aria-label="New task here"><svg data-src-line="3801" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path data-src-line="3801" d="M12 5v14M5 12h14"></path></svg></button>
+        <div data-src-line="3814" id="loc-dropdown" class="loc-dropdown">
+          <div data-src-line="3815" class="loc-dd-top">
+            <input data-src-line="3816" id="loc-dd-search" class="loc-dd-search" type="text" placeholder="Search" enterkeyhint="go" />
+            <button data-src-line="3817" type="button" id="loc-dd-add" class="loc-dd-add" title="New task here" aria-label="New task here"><svg data-src-line="3817" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path data-src-line="3817" d="M12 5v14M5 12h14"></path></svg></button>
           </div>
-          <div data-src-line="3803" id="loc-dd-list" class="loc-dd-list" role="tree"></div>
+          <div data-src-line="3819" id="loc-dd-list" class="loc-dd-list" role="tree"></div>
         </div>
-        <div data-src-line="3805" id="loc-suggest" class="loc-suggest" hidden>
-          <span data-src-line="3806" id="loc-ups-head" class="loc-ups-head" hidden>Put it in</span>
-          <div data-src-line="3807" id="loc-tree" class="loc-tree"></div>
-          <button data-src-line="3808" id="loc-all" type="button" class="loc-all" title="Search all tasks again" hidden>Everywhere</button>
-          <button data-src-line="3809" id="loc-no" type="button" class="loc-no" aria-label="Hide suggestions for this task" title="Hide suggestions for this task" hidden><svg data-src-line="3809" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path data-src-line="3809" d="M6 6l12 12M18 6L6 18"></path></svg></button>
-          <button data-src-line="3810" id="loc-more" type="button" class="loc-more" aria-haspopup="tree" title="More places that match" hidden></button>
+        <div data-src-line="3821" id="loc-suggest" class="loc-suggest" hidden>
+          <span data-src-line="3822" id="loc-ups-head" class="loc-ups-head" hidden>Put it in</span>
+          <div data-src-line="3823" id="loc-tree" class="loc-tree"></div>
+          <button data-src-line="3824" id="loc-all" type="button" class="loc-all" title="Search all tasks again" hidden>Everywhere</button>
+          <button data-src-line="3825" id="loc-no" type="button" class="loc-no" aria-label="Hide suggestions for this task" title="Hide suggestions for this task" hidden><svg data-src-line="3825" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path data-src-line="3825" d="M6 6l12 12M18 6L6 18"></path></svg></button>
+          <button data-src-line="3826" id="loc-more" type="button" class="loc-more" aria-haspopup="tree" title="More places that match" hidden></button>
         </div>
       </div>
-      <div data-src-line="3813" id="lock-note" class="lock-note" hidden></div>
+      <div data-src-line="3829" id="lock-note" class="lock-note" hidden></div>
 
-      <div data-src-line="3815" class="sheet-title-row">
-        <textarea data-src-line="3816" id="task-title-input" class="sheet-title-input" rows="1" enterkeyhint="done" placeholder="Task name" required></textarea>
-        <button data-src-line="3817" id="btn-clear-title" type="button" class="sheet-copy-btn" title="Clear the name" aria-label="Clear the name" hidden><svg data-src-line="3817" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path data-src-line="3817" d="M6 6l12 12M18 6L6 18"></path></svg></button>
-        <button data-src-line="3818" id="btn-copy-title" type="button" class="sheet-copy-btn" title="Copy title and description" aria-label="Copy title and description"><svg data-src-line="3818" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect data-src-line="3818" x="9" y="9" width="12" height="12" rx="2"></rect><path data-src-line="3818" d="M5 15V5a2 2 0 0 1 2-2h10"></path></svg></button>
-        <button data-src-line="3819" id="btn-voice" type="button" class="sheet-copy-btn mic-btn" title="Say the task" aria-label="Say the task" hidden><svg data-src-line="3819" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect data-src-line="3819" x="9" y="3" width="6" height="11" rx="3"></rect><path data-src-line="3819" d="M5 11a7 7 0 0 0 14 0M12 18v3"></path></svg></button>
+      <div data-src-line="3831" class="sheet-title-row">
+        <textarea data-src-line="3832" id="task-title-input" class="sheet-title-input" rows="1" enterkeyhint="done" placeholder="Task name" required></textarea>
+        <button data-src-line="3833" id="btn-clear-title" type="button" class="sheet-copy-btn" title="Clear the name" aria-label="Clear the name" hidden><svg data-src-line="3833" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path data-src-line="3833" d="M6 6l12 12M18 6L6 18"></path></svg></button>
+        <button data-src-line="3834" id="btn-copy-title" type="button" class="sheet-copy-btn" title="Copy title and description" aria-label="Copy title and description"><svg data-src-line="3834" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect data-src-line="3834" x="9" y="9" width="12" height="12" rx="2"></rect><path data-src-line="3834" d="M5 15V5a2 2 0 0 1 2-2h10"></path></svg></button>
+        <button data-src-line="3835" id="btn-voice" type="button" class="sheet-copy-btn mic-btn" title="Say the task" aria-label="Say the task" hidden><svg data-src-line="3835" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect data-src-line="3835" x="9" y="3" width="6" height="11" rx="3"></rect><path data-src-line="3835" d="M5 11a7 7 0 0 0 14 0M12 18v3"></path></svg></button>
       </div>
-      <div data-src-line="3821" id="title-ai" class="title-ai" role="status" hidden>✨ Title from the recording</div>
-      <div data-src-line="3822" class="name-tools">
-        <button data-src-line="3823" id="btn-name-to-sub" type="button" class="name-to-sub" title="Make this a subtask, then type the main task" hidden><span data-src-line="3823" aria-hidden="true">↳</span> Move down to subtask</button>
-        <div data-src-line="3824" id="name-trim" class="name-trim" role="status" hidden><span data-src-line="3824" id="name-trim-text"></span><button data-src-line="3824" id="name-trim-undo" type="button">Undo</button></div>
+      <div data-src-line="3837" id="title-ai" class="title-ai" role="status" hidden>✨ Title from the recording</div>
+      <div data-src-line="3838" class="name-tools">
+        <button data-src-line="3839" id="btn-name-to-sub" type="button" class="name-to-sub" title="Make this a subtask, then type the main task" hidden><span data-src-line="3839" aria-hidden="true">↳</span> Move down to subtask</button>
+        <div data-src-line="3840" id="name-trim" class="name-trim" role="status" hidden><span data-src-line="3840" id="name-trim-text"></span><button data-src-line="3840" id="name-trim-undo" type="button">Undo</button></div>
       </div>
-      <div data-src-line="3826" id="voice-bar" class="voice-bar" hidden></div>
-      <div data-src-line="3827" id="voice-note" class="voice-note" role="status" hidden></div>
-      <textarea data-src-line="3828" id="task-desc-input" class="sheet-desc-input" rows="1" placeholder="Add description"></textarea>
-      <div data-src-line="3829" id="sheet-link" class="sheet-link"></div>
+      <div data-src-line="3842" id="voice-bar" class="voice-bar" hidden></div>
+      <div data-src-line="3843" id="voice-note" class="voice-note" role="status" hidden></div>
+      <textarea data-src-line="3844" id="task-desc-input" class="sheet-desc-input" rows="1" placeholder="Add description"></textarea>
+      <div data-src-line="3845" id="sheet-link" class="sheet-link"></div>
 
-      <div data-src-line="3831" id="sheet-chips" class="sheet-chips"></div>
-      <div data-src-line="3832" id="group-options" class="group-options"></div>
-      <div data-src-line="3833" id="sheet-files" class="sheet-files"></div>
-      <div data-src-line="3834" id="sheet-repeat-history" hidden></div>
-      <div data-src-line="3835" id="sheet-subtasks" class="sheet-subtasks">
-        <div data-src-line="3836" class="sub-head"><span data-src-line="3836" class="sub-head-title">Subtasks</span><span data-src-line="3836" id="sub-head-note" class="sub-head-note"></span></div>
-        <div data-src-line="3837" id="sub-list" class="sub-list" role="list"></div>
-        <button data-src-line="3838" id="btn-add-subrow" type="button" class="sub-add">＋ Add subtask</button>
-        <button data-src-line="3839" id="btn-make-subs" type="button" class="sub-add" title="Make subtasks from the description, as it reads now" hidden></button>
-        <div data-src-line="3840" id="sub-hint" class="sub-hint" hidden>Enter adds the next one · ⇥ nests it under the one above · paste a list to add many</div>
+      <div data-src-line="3847" id="sheet-chips" class="sheet-chips"></div>
+      <div data-src-line="3848" id="group-options" class="group-options"></div>
+      <div data-src-line="3849" id="sheet-files" class="sheet-files"></div>
+      <div data-src-line="3850" id="sheet-repeat-history" hidden></div>
+      <div data-src-line="3851" id="sheet-subtasks" class="sheet-subtasks">
+        <div data-src-line="3852" class="sub-head"><span data-src-line="3852" class="sub-head-title">Subtasks</span><span data-src-line="3852" id="sub-head-note" class="sub-head-note"></span></div>
+        <div data-src-line="3853" id="sub-list" class="sub-list" role="list"></div>
+        <button data-src-line="3854" id="btn-add-subrow" type="button" class="sub-add">＋ Add subtask</button>
+        <button data-src-line="3855" id="btn-make-subs" type="button" class="sub-add" title="Make subtasks from the description, as it reads now" hidden></button>
+        <div data-src-line="3856" id="sub-hint" class="sub-hint" hidden>Enter adds the next one · ⇥ nests it under the one above · paste a list to add many</div>
       </div>
       <!-- Team mode: who created/edited the task, and comments (filled in by team.js) -->
-      <div data-src-line="3843" id="sheet-team" class="sheet-team" hidden></div>
+      <div data-src-line="3859" id="sheet-team" class="sheet-team" hidden></div>
     </form>
-    <div data-src-line="3845" class="sheet-footer">
-      <button data-src-line="3846" id="btn-delete-task" type="button" class="btn btn-ghost-danger" style="display:none;">Delete</button>
-      <button data-src-line="3847" id="btn-save-task" type="button" class="btn btn-primary" style="margin-left:auto;">Create Task</button>
+    <div data-src-line="3861" class="sheet-footer">
+      <button data-src-line="3862" id="btn-delete-task" type="button" class="btn btn-ghost-danger" style="display:none;">Delete</button>
+      <button data-src-line="3863" id="btn-save-task" type="button" class="btn btn-primary" style="margin-left:auto;">Create Task</button>
     </div>
   </div>
 
   <!-- Tag Groups & Tags Manager Modal -->
-  <div data-src-line="3852" id="tags-modal-backdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="tags-modal-title">
-    <div data-src-line="3853" class="modal modal-lg">
-      <div data-src-line="3854" class="modal-header">
-        <h3 data-src-line="3855" id="tags-modal-title" class="modal-title">Manage Tag Groups &amp; Tags</h3>
-        <button data-src-line="3856" id="btn-close-tags-modal" type="button" class="icon-btn" aria-label="Close">✕</button>
+  <div data-src-line="3868" id="tags-modal-backdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="tags-modal-title">
+    <div data-src-line="3869" class="modal modal-lg">
+      <div data-src-line="3870" class="modal-header">
+        <h3 data-src-line="3871" id="tags-modal-title" class="modal-title">Manage Tag Groups &amp; Tags</h3>
+        <button data-src-line="3872" id="btn-close-tags-modal" type="button" class="icon-btn" aria-label="Close">✕</button>
       </div>
 
-      <div data-src-line="3859" id="tag-groups-list"></div>
+      <div data-src-line="3875" id="tag-groups-list"></div>
 
-      <div data-src-line="3861" class="tag-group-card" style="margin-top:14px;">
-        <div data-src-line="3862" class="field-label">Create New Tag Group</div>
-        <div data-src-line="3863" style="display:flex; gap:8px; flex-wrap:wrap;">
-          <input data-src-line="3864" id="new-group-name" class="input" type="text" placeholder="e.g. Energy, Project, Domain" style="flex:1; min-width:180px;" />
-          <label data-src-line="3865" class="check-label">
-            <input data-src-line="3866" id="new-group-mandatory" type="checkbox" />
+      <div data-src-line="3877" class="tag-group-card" style="margin-top:14px;">
+        <div data-src-line="3878" class="field-label">Create New Tag Group</div>
+        <div data-src-line="3879" style="display:flex; gap:8px; flex-wrap:wrap;">
+          <input data-src-line="3880" id="new-group-name" class="input" type="text" placeholder="e.g. Energy, Project, Domain" style="flex:1; min-width:180px;" />
+          <label data-src-line="3881" class="check-label">
+            <input data-src-line="3882" id="new-group-mandatory" type="checkbox" />
             Mandatory
           </label>
-          <button data-src-line="3869" id="btn-add-tag-group" type="button" class="btn btn-primary">+ Add Group</button>
+          <button data-src-line="3885" id="btn-add-tag-group" type="button" class="btn btn-primary">+ Add Group</button>
         </div>
       </div>
 
-      <div data-src-line="3873" class="modal-footer">
-        <div data-src-line="3874"></div>
-        <button data-src-line="3875" id="btn-done-tags-modal" type="button" class="btn btn-primary">Done</button>
+      <div data-src-line="3889" class="modal-footer">
+        <div data-src-line="3890"></div>
+        <button data-src-line="3891" id="btn-done-tags-modal" type="button" class="btn btn-primary">Done</button>
       </div>
     </div>
   </div>
 
   <!-- Share a private view with the team -->
-  <div data-src-line="3881" id="shareview-backdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="shareview-title">
-    <div data-src-line="3882" class="modal">
-      <div data-src-line="3883" class="modal-header">
-        <h3 data-src-line="3884" id="shareview-title" class="modal-title"></h3>
-        <button data-src-line="3885" type="button" class="icon-btn" data-no aria-label="Close">✕</button>
+  <div data-src-line="3897" id="shareview-backdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="shareview-title">
+    <div data-src-line="3898" class="modal">
+      <div data-src-line="3899" class="modal-header">
+        <h3 data-src-line="3900" id="shareview-title" class="modal-title"></h3>
+        <button data-src-line="3901" type="button" class="icon-btn" data-no aria-label="Close">✕</button>
       </div>
-      <p data-src-line="3887" id="shareview-text" class="data-note"></p>
-      <div data-src-line="3888" class="delete-all-actions">
-        <span data-src-line="3889" class="spacer"></span>
-        <button data-src-line="3890" type="button" class="btn" data-no>Cancel</button>
-        <button data-src-line="3891" id="btn-shareview-yes" type="button" class="btn btn-primary">Share</button>
+      <p data-src-line="3903" id="shareview-text" class="data-note"></p>
+      <div data-src-line="3904" class="delete-all-actions">
+        <span data-src-line="3905" class="spacer"></span>
+        <button data-src-line="3906" type="button" class="btn" data-no>Cancel</button>
+        <button data-src-line="3907" id="btn-shareview-yes" type="button" class="btn btn-primary">Share</button>
       </div>
     </div>
   </div>
 
   <!-- Save view -->
-  <div data-src-line="3897" id="saveview-backdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="saveview-title">
-    <div data-src-line="3898" class="modal">
-      <div data-src-line="3899" class="modal-header">
-        <h3 data-src-line="3900" id="saveview-title" class="modal-title">Save view</h3>
-        <button data-src-line="3901" id="btn-close-saveview" type="button" class="icon-btn" aria-label="Close">✕</button>
+  <div data-src-line="3913" id="saveview-backdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="saveview-title">
+    <div data-src-line="3914" class="modal">
+      <div data-src-line="3915" class="modal-header">
+        <h3 data-src-line="3916" id="saveview-title" class="modal-title">Save view</h3>
+        <button data-src-line="3917" id="btn-close-saveview" type="button" class="icon-btn" aria-label="Close">✕</button>
       </div>
-      <p data-src-line="3903" class="data-note">Saves the current grouping, sorting and filters as a view. It appears under Execute.</p>
-      <form data-src-line="3904" id="saveview-form" class="saveview-form" autocomplete="off">
-        <label data-src-line="3905" class="field-label" for="saveview-name">Name</label>
-        <input data-src-line="3906" id="saveview-name" class="input" type="text" maxlength="40" placeholder="e.g. Errands this week" />
-        <p data-src-line="3907" id="saveview-error" class="import-error" role="alert" hidden></p>
-        <div data-src-line="3908" id="saveview-scope" class="saveview-scope" role="radiogroup" aria-label="Who sees this view" hidden>
-          <label data-src-line="3909"><input data-src-line="3909" type="radio" name="saveview-scope" value="team" checked /><span data-src-line="3909">👥 Team<small data-src-line="3909">Everyone sees it</small></span></label>
-          <label data-src-line="3910"><input data-src-line="3910" type="radio" name="saveview-scope" value="personal" /><span data-src-line="3910">🔒 Only me<small data-src-line="3910">Just for you</small></span></label>
+      <p data-src-line="3919" class="data-note">Saves the current grouping, sorting and filters as a view. It appears under Execute.</p>
+      <form data-src-line="3920" id="saveview-form" class="saveview-form" autocomplete="off">
+        <label data-src-line="3921" class="field-label" for="saveview-name">Name</label>
+        <input data-src-line="3922" id="saveview-name" class="input" type="text" maxlength="40" placeholder="e.g. Errands this week" />
+        <p data-src-line="3923" id="saveview-error" class="import-error" role="alert" hidden></p>
+        <div data-src-line="3924" id="saveview-scope" class="saveview-scope" role="radiogroup" aria-label="Who sees this view" hidden>
+          <label data-src-line="3925"><input data-src-line="3925" type="radio" name="saveview-scope" value="team" checked /><span data-src-line="3925">👥 Team<small data-src-line="3925">Everyone sees it</small></span></label>
+          <label data-src-line="3926"><input data-src-line="3926" type="radio" name="saveview-scope" value="personal" /><span data-src-line="3926">🔒 Only me<small data-src-line="3926">Just for you</small></span></label>
         </div>
-        <div data-src-line="3912" class="delete-all-actions">
-          <span data-src-line="3913" class="spacer"></span>
-          <button data-src-line="3914" id="btn-saveview-cancel" type="button" class="btn">Cancel</button>
-          <button data-src-line="3915" id="btn-saveview-confirm" type="submit" class="btn btn-primary">Save view</button>
+        <div data-src-line="3928" class="delete-all-actions">
+          <span data-src-line="3929" class="spacer"></span>
+          <button data-src-line="3930" id="btn-saveview-cancel" type="button" class="btn">Cancel</button>
+          <button data-src-line="3931" id="btn-saveview-confirm" type="submit" class="btn btn-primary">Save view</button>
         </div>
       </form>
     </div>
   </div>
 
   <!-- Delete all tasks -->
-  <div data-src-line="3922" id="delete-all-backdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="delete-all-title">
-    <div data-src-line="3923" class="modal">
-      <div data-src-line="3924" class="modal-header">
-        <h3 data-src-line="3925" id="delete-all-title" class="modal-title">Delete all tasks?</h3>
-        <button data-src-line="3926" id="btn-close-delete-all" type="button" class="icon-btn" aria-label="Close">✕</button>
+  <div data-src-line="3938" id="delete-all-backdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="delete-all-title">
+    <div data-src-line="3939" class="modal">
+      <div data-src-line="3940" class="modal-header">
+        <h3 data-src-line="3941" id="delete-all-title" class="modal-title">Delete all tasks?</h3>
+        <button data-src-line="3942" id="btn-close-delete-all" type="button" class="icon-btn" aria-label="Close">✕</button>
       </div>
-      <p data-src-line="3928" id="delete-all-summary" class="delete-all-summary"></p>
-      <p data-src-line="3929" class="data-note">Tags, views and settings stay. The tasks stay in Trash for 3 days, then they are deleted forever. Download a backup if you might want them later.</p>
-      <div data-src-line="3930" class="delete-all-actions">
-        <button data-src-line="3931" id="btn-delete-all-backup" type="button" class="btn">Download a backup first</button>
-        <span data-src-line="3932" class="spacer"></span>
-        <button data-src-line="3933" id="btn-delete-all-cancel" type="button" class="btn">Cancel</button>
-        <button data-src-line="3934" id="btn-delete-all-confirm" type="button" class="btn btn-danger">Delete all</button>
+      <p data-src-line="3944" id="delete-all-summary" class="delete-all-summary"></p>
+      <p data-src-line="3945" class="data-note">Tags, views and settings stay. The tasks stay in Trash for 3 days, then they are deleted forever. Download a backup if you might want them later.</p>
+      <div data-src-line="3946" class="delete-all-actions">
+        <button data-src-line="3947" id="btn-delete-all-backup" type="button" class="btn">Download a backup first</button>
+        <span data-src-line="3948" class="spacer"></span>
+        <button data-src-line="3949" id="btn-delete-all-cancel" type="button" class="btn">Cancel</button>
+        <button data-src-line="3950" id="btn-delete-all-confirm" type="button" class="btn btn-danger">Delete all</button>
       </div>
     </div>
   </div>
 
   <!-- Sample tasks -->
-  <div data-src-line="3940" id="sample-modal-backdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="sample-modal-title">
-    <div data-src-line="3941" class="modal">
-      <div data-src-line="3942" class="modal-header">
-        <h3 data-src-line="3943" id="sample-modal-title" class="modal-title">Sample tasks</h3>
-        <button data-src-line="3944" id="btn-close-sample-modal" type="button" class="icon-btn" aria-label="Close">✕</button>
+  <div data-src-line="3956" id="sample-modal-backdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="sample-modal-title">
+    <div data-src-line="3957" class="modal">
+      <div data-src-line="3958" class="modal-header">
+        <h3 data-src-line="3959" id="sample-modal-title" class="modal-title">Sample tasks</h3>
+        <button data-src-line="3960" id="btn-close-sample-modal" type="button" class="icon-btn" aria-label="Close">✕</button>
       </div>
-      <p data-src-line="3946" class="data-note">Load a ready-made project to try TreeFlow's features. It's added to your own tasks, and you can remove it in one tap.</p>
-      <div data-src-line="3947" class="sample-card">
-        <div data-src-line="3948" class="sample-card-head">
-          <span data-src-line="3949" class="sample-card-title">App development</span>
-          <span data-src-line="3950" id="sample-appdev-size" class="count-pill"></span>
+      <p data-src-line="3962" class="data-note">Load a ready-made project to try TreeFlow's features. It's added to your own tasks, and you can remove it in one tap.</p>
+      <div data-src-line="3963" class="sample-card">
+        <div data-src-line="3964" class="sample-card-head">
+          <span data-src-line="3965" class="sample-card-title">App development</span>
+          <span data-src-line="3966" id="sample-appdev-size" class="count-pill"></span>
         </div>
-        <p data-src-line="3952" class="sample-desc">An app launch: five projects (app, backend, website, feedback, team admin) and two one-off tasks. Up to four levels deep, with finished branches, overdue and upcoming due dates, 5m, 30m and 2h+ tasks, and five priority tasks.</p>
-        <button data-src-line="3953" id="btn-load-sample" type="button" class="btn btn-primary">Load sample</button>
+        <p data-src-line="3968" class="sample-desc">An app launch: five projects (app, backend, website, feedback, team admin) and two one-off tasks. Up to four levels deep, with finished branches, overdue and upcoming due dates, 5m, 30m and 2h+ tasks, and five priority tasks.</p>
+        <button data-src-line="3969" id="btn-load-sample" type="button" class="btn btn-primary">Load sample</button>
       </div>
-      <div data-src-line="3955" id="sample-loaded" class="sample-loaded" hidden>
-        <p data-src-line="3956" id="sample-loaded-text"></p>
-        <button data-src-line="3957" id="btn-remove-sample" type="button" class="btn btn-ghost-danger">Remove sample tasks</button>
+      <div data-src-line="3971" id="sample-loaded" class="sample-loaded" hidden>
+        <p data-src-line="3972" id="sample-loaded-text"></p>
+        <button data-src-line="3973" id="btn-remove-sample" type="button" class="btn btn-ghost-danger">Remove sample tasks</button>
       </div>
     </div>
   </div>
 
   <!-- Export & Import -->
-  <div data-src-line="3963" id="data-modal-backdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="data-modal-title">
-    <div data-src-line="3964" class="modal">
-      <div data-src-line="3965" class="modal-header">
-        <h3 data-src-line="3966" id="data-modal-title" class="modal-title">Export &amp; Import</h3>
-        <button data-src-line="3967" id="btn-close-data-modal" type="button" class="icon-btn" aria-label="Close">✕</button>
+  <div data-src-line="3979" id="data-modal-backdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="data-modal-title">
+    <div data-src-line="3980" class="modal">
+      <div data-src-line="3981" class="modal-header">
+        <h3 data-src-line="3982" id="data-modal-title" class="modal-title">Export &amp; Import</h3>
+        <button data-src-line="3983" id="btn-close-data-modal" type="button" class="icon-btn" aria-label="Close">✕</button>
       </div>
 
-      <section data-src-line="3970" class="data-section" aria-labelledby="export-heading">
-        <h4 data-src-line="3971" id="export-heading" class="data-heading">Export</h4>
-        <p data-src-line="3972" id="export-summary" class="data-summary"></p>
-        <div data-src-line="3973" class="data-actions">
-          <button data-src-line="3974" id="btn-export-download" type="button" class="btn btn-primary">Download backup</button>
-          <button data-src-line="3975" id="btn-export-copy" type="button" class="btn">Copy as text</button>
-        </div>
-        <p data-src-line="3977" class="data-note">One .json file with every task and subtask, tags, priority order and views. Import it here later, or on another device.</p>
-        <textarea data-src-line="3978" id="export-text" class="textarea data-text" readonly hidden aria-label="Backup text"></textarea>
-      </section>
-
-      <section data-src-line="3981" id="copies-section" class="data-section" aria-labelledby="copies-heading" hidden>
-        <h4 data-src-line="3982" id="copies-heading" class="data-heading">Automatic copies</h4>
-        <p data-src-line="3983" class="data-note">One copy a day, kept for 7 days on this device only.</p>
-        <div data-src-line="3984" id="copies-list"></div>
-      </section>
-
-      <section data-src-line="3987" class="data-section" aria-labelledby="import-heading">
-        <h4 data-src-line="3988" id="import-heading" class="data-heading">Import</h4>
+      <section data-src-line="3986" class="data-section" aria-labelledby="export-heading">
+        <h4 data-src-line="3987" id="export-heading" class="data-heading">Export</h4>
+        <p data-src-line="3988" id="export-summary" class="data-summary"></p>
         <div data-src-line="3989" class="data-actions">
-          <button data-src-line="3990" id="btn-import-file" type="button" class="btn">Choose file…</button>
-          <button data-src-line="3991" id="btn-import-paste" type="button" class="btn" aria-expanded="false">Paste text</button>
+          <button data-src-line="3990" id="btn-export-download" type="button" class="btn btn-primary">Download backup</button>
+          <button data-src-line="3991" id="btn-export-copy" type="button" class="btn">Copy as text</button>
         </div>
-        <textarea data-src-line="3993" id="import-text" class="textarea data-text" hidden placeholder="Paste a TreeFlow backup or a ClickUp CSV export here"></textarea>
-        <p data-src-line="3994" id="import-error" class="import-error" role="alert" hidden></p>
-        <div data-src-line="3995" id="import-preview" class="import-preview" hidden>
-          <p data-src-line="3996" id="import-summary" class="import-summary"></p>
-          <p data-src-line="3997" id="import-note" class="import-note" hidden></p>
-          <label data-src-line="3998" class="import-choice">
-            <input data-src-line="3999" id="import-mode-merge" type="radio" name="import-mode" value="merge" checked />
-            <span data-src-line="4000"><b data-src-line="4000">Add to my tasks</b><small data-src-line="4000">Keeps everything you have and adds the backup's tasks. Tasks you already have are skipped, and tags with the same name are combined.</small></span>
+        <p data-src-line="3993" class="data-note">One .json file with every task and subtask, tags, priority order and views. Import it here later, or on another device.</p>
+        <textarea data-src-line="3994" id="export-text" class="textarea data-text" readonly hidden aria-label="Backup text"></textarea>
+      </section>
+
+      <section data-src-line="3997" id="copies-section" class="data-section" aria-labelledby="copies-heading" hidden>
+        <h4 data-src-line="3998" id="copies-heading" class="data-heading">Automatic copies</h4>
+        <p data-src-line="3999" class="data-note">One copy a day, kept for 7 days on this device only.</p>
+        <div data-src-line="4000" id="copies-list"></div>
+      </section>
+
+      <section data-src-line="4003" class="data-section" aria-labelledby="import-heading">
+        <h4 data-src-line="4004" id="import-heading" class="data-heading">Import</h4>
+        <div data-src-line="4005" class="data-actions">
+          <button data-src-line="4006" id="btn-import-file" type="button" class="btn">Choose file…</button>
+          <button data-src-line="4007" id="btn-import-paste" type="button" class="btn" aria-expanded="false">Paste text</button>
+        </div>
+        <textarea data-src-line="4009" id="import-text" class="textarea data-text" hidden placeholder="Paste a TreeFlow backup or a ClickUp CSV export here"></textarea>
+        <p data-src-line="4010" id="import-error" class="import-error" role="alert" hidden></p>
+        <div data-src-line="4011" id="import-preview" class="import-preview" hidden>
+          <p data-src-line="4012" id="import-summary" class="import-summary"></p>
+          <p data-src-line="4013" id="import-note" class="import-note" hidden></p>
+          <label data-src-line="4014" class="import-choice">
+            <input data-src-line="4015" id="import-mode-merge" type="radio" name="import-mode" value="merge" checked />
+            <span data-src-line="4016"><b data-src-line="4016">Add to my tasks</b><small data-src-line="4016">Keeps everything you have and adds the backup's tasks. Tasks you already have are skipped, and tags with the same name are combined.</small></span>
           </label>
-          <label data-src-line="4002" class="import-choice">
-            <input data-src-line="4003" id="import-mode-replace" type="radio" name="import-mode" value="replace" />
-            <span data-src-line="4004"><b data-src-line="4004">Replace everything</b><small data-src-line="4004">Your current tasks, tags and views are swapped for the backup's.</small></span>
+          <label data-src-line="4018" class="import-choice">
+            <input data-src-line="4019" id="import-mode-replace" type="radio" name="import-mode" value="replace" />
+            <span data-src-line="4020"><b data-src-line="4020">Replace everything</b><small data-src-line="4020">Your current tasks, tags and views are swapped for the backup's.</small></span>
           </label>
-          <button data-src-line="4006" id="btn-import-confirm" type="button" class="btn btn-primary">Import</button>
+          <button data-src-line="4022" id="btn-import-confirm" type="button" class="btn btn-primary">Import</button>
         </div>
       </section>
     </div>
   </div>
 
-  <div data-src-line="4012" id="toast" class="toast" role="status" aria-live="polite"></div>
+  <div data-src-line="4028" id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <div data-src-line="4014" id="time-snackbar" class="time-snackbar" role="status" aria-live="polite">
-    <div data-src-line="4015" class="ts-row">
-      <div data-src-line="4016" id="ts-lines" class="ts-lines"></div>
-      <div data-src-line="4017" class="ts-side">
-        <button data-src-line="4018" id="ts-dismiss" type="button" class="ts-dismiss" aria-label="Dismiss">✕</button>
-        <button data-src-line="4019" id="ts-who" type="button" class="ts-who" hidden></button>
+  <div data-src-line="4030" id="time-snackbar" class="time-snackbar" role="status" aria-live="polite">
+    <div data-src-line="4031" class="ts-row">
+      <div data-src-line="4032" id="ts-lines" class="ts-lines"></div>
+      <div data-src-line="4033" class="ts-side">
+        <button data-src-line="4034" id="ts-dismiss" type="button" class="ts-dismiss" aria-label="Dismiss">✕</button>
+        <button data-src-line="4035" id="ts-who" type="button" class="ts-who" hidden></button>
       </div>
     </div>
-    <div data-src-line="4022" class="ts-bar"><div data-src-line="4022" id="ts-bar-fill" class="ts-bar-fill"></div></div>
+    <div data-src-line="4038" class="ts-bar"><div data-src-line="4038" id="ts-bar-fill" class="ts-bar-fill"></div></div>
   </div>
 
   <script>
@@ -4369,7 +4385,7 @@
       function treeViewObj() {
         return { id: TREE_VIEW_ID, name: "Tree", builtin: true, groupByPrimary: "none", groupBySecondary: "none", sortBy: "manual",
           showCompleted: state.showCompleted, includeSubtasks: true, flatView: false, selectedTagIds: [], dueFilter: [], hiddenGroups: [], groupOpts: [],
-          showGoals: Boolean(state.showGoals), showPriority: Boolean(state.showPriority) }; // the Priority box: as in the view you came from
+          hideGoals: Boolean(state.hideGoals), showPriority: Boolean(state.showPriority) }; // the Priority box: as in the view you came from
       }
       function activeViewObj() {
         return state.activeViewId === TREE_VIEW_ID ? treeViewObj() : state.views.find(v => v.id === state.activeViewId);
@@ -7183,7 +7199,7 @@
         state.groupsShut = true;
         state.groupExpansionInitialized = false;
         state.allExpandedState = false;
-        state.collapsedGroupKeys = Object.fromEntries(extras.map(x => [XG_KEY + x.g.id, true]));
+        state.collapsedGroupKeys = Object.fromEntries(extras.filter(x => x.g !== GOALS_GROUP || x.tasks.length).map(x => [XG_KEY + x.g.id, true])); // (no goals yet: the reminder stays open)
         if (!startFoldSaved) { startFoldSaved = true; setTimeout(saveState, 0); }
       }
       ["pointerdown", "keydown"].forEach(ev => document.addEventListener(ev, () => { startFold = false; }, true));
@@ -7259,7 +7275,7 @@
         state.groupHides = hidesOf(view);
         peeking.clear();
         state.showPriority = Boolean(view.showPriority);
-        state.showGoals = Boolean(view.showGoals);
+        state.hideGoals = Boolean(view.hideGoals);
         state.groupExpansionInitialized = false;
         state.collapsedGroupKeys = {};
         state.groupsShut = false;
@@ -7270,7 +7286,7 @@
       // Entering a task in Execute: start on Tree, keeping a snapshot of the screen you came from.
       // Back at the top level: that snapshot comes back exactly (unsaved filter changes included).
       const OUTER_KEYS = ["activeViewId", "groupByPrimary", "groupBySecondary", "sortBy", "showCompleted", "includeSubtasks", "flatView",
-        "showPriorityLane", "prioShowAll", "showHiddenParents", "selectedTagIds", "statusFilter", "dueFilter", "hiddenGroups", "groupOpts", "groupHides", "showPriority", "showGoals",
+        "showPriorityLane", "prioShowAll", "showHiddenParents", "selectedTagIds", "statusFilter", "dueFilter", "hiddenGroups", "groupOpts", "groupHides", "showPriority", "hideGoals",
         "groupExpansionInitialized", "collapsedGroupKeys", "groupsShut"];
       const screenSnap = () => JSON.parse(JSON.stringify(Object.fromEntries(OUTER_KEYS.map(k => [k, state[k]]))));
       // All of where you are: the screen, the task you're in, the person, the search
@@ -7282,7 +7298,7 @@
       // In Activity (and the Chat look) the search only narrows what is on the screen, as before.
       const allSearch = () => Boolean(state.searchBack) && searching() && state.activeViewId === PLAN_VIEW_ID;
       function searchEverything() {
-        loadViewFields({ ...treeViewObj(), id: PLAN_VIEW_ID, showPriority: false, showGoals: false });
+        loadViewFields({ ...treeViewObj(), id: PLAN_VIEW_ID, showPriority: false, hideGoals: false });
         state.showCompleted = true;
       }
       function beginSearch() {
@@ -7857,15 +7873,15 @@
           groupByPrimary: state.groupByPrimary, groupBySecondary: state.groupBySecondary, sortBy: state.sortBy,
           showCompleted: state.showCompleted, includeSubtasks: state.includeSubtasks, flatView: Boolean(state.flatView),
           selectedTagIds: [...state.selectedTagIds], dueFilter: [...(state.dueFilter || [])],
-          hiddenGroups: (state.hiddenGroups || []).map(g => ({ ...g })), groupOpts: groupOptList(state.groupOpts), groupHides: hideList(state.groupHides), showPriority: Boolean(state.showPriority), showGoals: Boolean(state.showGoals)
+          hiddenGroups: (state.hiddenGroups || []).map(g => ({ ...g })), groupOpts: groupOptList(state.groupOpts), groupHides: hideList(state.groupHides), showPriority: Boolean(state.showPriority), hideGoals: Boolean(state.hideGoals)
         };
       }
       function viewDiffersFromState(view) {
         const a = viewFieldsFromState();
         const b = { groupByPrimary: view.groupByPrimary || "none", groupBySecondary: view.groupBySecondary || "none", sortBy: view.sortBy || "manual",
           showCompleted: view.showCompleted !== undefined ? view.showCompleted : true, includeSubtasks: view.includeSubtasks !== undefined ? view.includeSubtasks : true,
-          flatView: Boolean(view.flatView), selectedTagIds: view.selectedTagIds || [], dueFilter: view.dueFilter || [], hiddenGroups: view.hiddenGroups || [], showPriority: Boolean(view.showPriority), showGoals: Boolean(view.showGoals) };
-        return ["groupByPrimary", "groupBySecondary", "sortBy", "showCompleted", "includeSubtasks", "flatView", "showPriority", "showGoals"].some(k => a[k] !== b[k])
+          flatView: Boolean(view.flatView), selectedTagIds: view.selectedTagIds || [], dueFilter: view.dueFilter || [], hiddenGroups: view.hiddenGroups || [], showPriority: Boolean(view.showPriority), hideGoals: Boolean(view.hideGoals) };
+        return ["groupByPrimary", "groupBySecondary", "sortBy", "showCompleted", "includeSubtasks", "flatView", "showPriority", "hideGoals"].some(k => a[k] !== b[k])
           || [...a.selectedTagIds].sort().join() !== [...b.selectedTagIds].sort().join()
           || [...a.dueFilter].sort().join() !== [...b.dueFilter].sort().join()
           || hiddenKeysOf(a.hiddenGroups) !== hiddenKeysOf(b.hiddenGroups)
@@ -8084,7 +8100,7 @@
         document.getElementById("sort-by").value = state.sortBy;
         document.getElementById("chk-show-completed").checked = Boolean(state.showCompleted);
         document.getElementById("chk-show-priority").checked = Boolean(state.showPriority);
-        document.getElementById("chk-show-goals").checked = Boolean(state.showGoals);
+        document.getElementById("chk-show-goals").checked = !state.hideGoals;
         const act = activityShown();
         drawer.querySelector(".drawer-grid").hidden = drawer.querySelector(".toggle-row").hidden = act;
         document.getElementById("btn-drawer-save-view").hidden = act;
@@ -8107,7 +8123,7 @@
           state.groupBySecondary !== (activeView ? activeView.groupBySecondary : "none") ||
           state.showCompleted !== (activeView ? activeView.showCompleted : true) ||
           Boolean(state.showPriority) !== Boolean(activeView && activeView.showPriority) ||
-          Boolean(state.showGoals) !== Boolean(activeView && activeView.showGoals) ||
+          Boolean(state.hideGoals) !== Boolean(activeView && activeView.hideGoals) ||
           Boolean(state.flatView) !== Boolean(activeView ? activeView.flatView : false);
 
         document.getElementById("filter-badge-dot").classList.toggle("visible", hasNonDefaultFilter);
@@ -12518,7 +12534,95 @@
         const days = repeatDaysOf(t);
         return priorityDay(t) || (days.length ? nextRepeatDate(days, daysFromNowISO(0), true) : "");
       }
-      function goalWaits(t) { return !isDoneNow(t) && goalDay(t) > daysFromNowISO(0); }
+      // With work inside it for today (yours, when a person is picked) it doesn't wait.
+      function goalWaits(t) {
+        const today = daysFromNowISO(0), kids = getEstimates().kids;
+        const busy = (id) => (kids.get(id) || []).some(c => (!c.isFolder && !isDoneNow(c) && !isParked(c) && goalDay(c) && goalDay(c) <= today && personFilterOk(c)) || busy(c.id));
+        return !isDoneNow(t) && goalDay(t) > today && !busy(t.id);
+      }
+      // ---- Suggested goals: the biggest task (folders aside) above the tasks listed here, when it has enough subtasks and no
+      // goal in it or above it. A teammate gets only those with work of theirs inside; the owner all. ✕ (notGoal) is for everyone.
+      const GOAL_HINT_SUBS = 3, GOAL_HINTS_SHOWN = 3;
+      let goalHintsOpen = false;
+      function chainFinder() { // like getAncestorChain, with one look-up table for many tasks
+        const byId = new Map(state.tasks.map(t => [t.id, t]));
+        return (t) => { const out = []; for (let c = t, n = 0; c && n++ < 200; c = c.parentId ? byId.get(c.parentId) : null) out.unshift(c); return out; };
+      }
+      function goalHints(list) {
+        const kids = getEstimates().kids, today = daysFromNowISO(0), chainOf = chainFinder(), out = new Map(), me = teamOn() && !teamApi().isOwner() ? myUid() : null;
+        const ends = (id) => (kids.get(id) || []).flatMap(c => kids.has(c.id) ? ends(c.id) : c.isFolder ? [] : [c]);
+        const goalIn = (id) => (kids.get(id) || []).some(c => (c.isGoal && !isDoneNow(c)) || goalIn(c.id));
+        list.forEach(t => {
+          if (t.isFolder || isDoneNow(t)) return;
+          const chain = chainOf(t), m = chain.find(c => !c.isFolder);
+          if (!m || chain.some(c => c.isGoal)) return;
+          if (!out.has(m.id)) {
+            const all = m.notGoal || isDoneNow(m) || isParked(m) || goalIn(m.id) ? [] : ends(m.id);
+            out.set(m.id, { m, all: all.length, done: all.filter(c => isDoneNow(c)).length, today: 0, mine: !me, day: "9999" });
+          }
+          const x = out.get(m.id), d = goalDay(t);
+          if (me && isFor(t, me)) x.mine = true;
+          if (d && d < x.day) x.day = d;
+          if (d && d <= today && !kids.has(t.id)) x.today++;
+        });
+        return [...out.values()].filter(x => x.all >= GOAL_HINT_SUBS && x.mine)
+          .sort((a, b) => !!b.today - !!a.today || b.all - a.all || a.day.localeCompare(b.day));
+      }
+      function markGoal(id, yes) {
+        const set = (goal, not) => {
+          const t = state.tasks.find(x => x.id === id);
+          if (!t) return;
+          if (goal) t.isGoal = true; else if (t.isGoal) t.isGoal = false;
+          if (not) t.notGoal = true; else if (t.notGoal) t.notGoal = false;
+          t.updatedAt = Date.now();
+          saveState();
+          renderAll();
+        };
+        const t = state.tasks.find(x => x.id === id);
+        if (!t) return;
+        const was = [Boolean(t.isGoal), Boolean(t.notGoal)];
+        set(yes, !yes);
+        showToastUndo(yes ? `“${t.title.length > 40 ? t.title.slice(0, 39) + "…" : t.title}” is now a goal` : "Not suggested again", () => set(...was));
+      }
+      // Any open task can be a goal: the top ones of the tasks listed here, those with subtasks first
+      function openGoalPick(list) {
+        const kids = getEstimates().kids, chainOf = chainFinder(), tops = new Map();
+        list.forEach(t => { const m = !t.isFolder && !isDoneNow(t) && chainOf(t).find(c => !c.isFolder); if (m && !m.isGoal && !isDoneNow(m)) tops.set(m.id, m); });
+        const count = (t) => (kids.get(t.id) || []).length;
+        openPickList({ title: "Pick a goal", note: `A goal is something big you want to achieve.${teamOn() ? " The whole team sees it." : ""}`, items: [
+          { id: "goal-pick-new", html: `<span class="pick-main"><span class="pick-name">＋ New goal</span></span>`, onClick: () => openTaskModal({ preset: { goal: true } }) },
+          ...[...tops.values()].sort((a, b) => !!count(b) - !!count(a)).map(t => ({
+            html: `<span class="pick-main"><span class="pick-name">${escapeHtml(t.title)}</span>${count(t) ? `<span class="pick-sub">${count(t)} ${count(t) === 1 ? "subtask" : "subtasks"}</span>` : ""}</span>`, onClick: () => markGoal(t.id, true) }))
+        ] });
+      }
+      // At the end of Goals: the suggestions behind one line; with no goals yet, open, or else a reminder to pick one
+      function appendGoalHints(body, list, none) {
+        const hints = goalHints(list), no = personFiltering() ? "No goals here yet." : "No goals yet.";
+        if (!hints.length && !none) return;
+        const el = document.createElement("div");
+        el.className = "goal-hints";
+        body.appendChild(el);
+        if (!hints.length) {
+          el.classList.add("goal-ask");
+          el.innerHTML = `<p>${no} What do you want to achieve?</p><button type="button" class="btn goal-pick">🎯 Pick a goal</button>`;
+          el.lastChild.addEventListener("click", () => openGoalPick(list));
+          return;
+        }
+        const open = none || goalHintsOpen, shown = open ? hints.slice(0, GOAL_HINTS_SHOWN) : [], more = hints.length - shown.length;
+        el.innerHTML = (none ? `<p class="goal-hint-head">${no} Are any of these your big goals?</p>`
+          : `<button type="button" class="prio-coming goal-hint-line" aria-expanded="${open}"><span>${hints.length} suggested ${hints.length === 1 ? "goal" : "goals"}</span><span class="prio-coming-caret" aria-hidden="true">›</span></button>`)
+          + (open ? `<div class="goal-hint-list">${shown.map(x => `<div class="goal-hint" data-hint="${escapeHtml(x.m.id)}"><button type="button" class="goal-hint-words" title="Open the task"><span class="goal-hint-name">${escapeHtml(x.m.title)}</span><span class="goal-hint-sub">${x.done} of ${x.all} done${x.today ? ` · ${x.today} for today` : ""}</span></button><button type="button" class="btn goal-yes" aria-label="Make ${escapeHtml(x.m.title)} a goal">🎯 Make goal</button><button type="button" class="icon-btn goal-no" title="Not a goal" aria-label="${escapeHtml(x.m.title)} is not a goal">✕</button></div>`).join("")}</div>${more ? `<p class="goal-hint-more">${more} more after these</p>` : ""}` : "")
+          + (none ? `<button type="button" class="goal-other">Pick another task</button>` : "");
+        const on = (sel, fn) => { const b = el.querySelector(sel); if (b) b.addEventListener("click", fn); };
+        on(".goal-hint-line", () => { goalHintsOpen = !goalHintsOpen; renderTaskOutput(); });
+        on(".goal-other", () => openGoalPick(list));
+        el.querySelectorAll(".goal-hint").forEach(r => {
+          const id = r.dataset.hint;
+          r.querySelector(".goal-hint-words").addEventListener("click", () => focusOnTask(id));
+          r.querySelector(".goal-yes").addEventListener("click", () => markGoal(id, true));
+          r.querySelector(".goal-no").addEventListener("click", () => markGoal(id, false));
+        });
+      }
       let goalsComingOpen = false;
       function appendComingGoals(body, coming, draw) {
         const b = document.createElement("button");
@@ -12537,8 +12641,8 @@
       // [{ g, tasks, parts: [{ bucket, tasks }] | null }] for the view on screen: Goals first, then the view's own groups. Inside a task: only groups with something in it.
       function extraGroupsHere() {
         if (!inExecuteView() || searching()) return [];
-        const tagMap = getTagMap(), goals = state.focusedTaskId || !state.showGoals ? [] : goalsHere(); // off until a view turns it on
-        return (goals.length ? [{ g: GOALS_GROUP, tasks: goals, parts: null }] : []).concat(extraGroupsOf(activeViewObj()).map(g => withFilters({
+        const tagMap = getTagMap(), goals = state.focusedTaskId || state.hideGoals ? null : goalsHere(); // always there, unless a view turns it off
+        return (goals ? [{ g: GOALS_GROUP, tasks: goals, parts: null }] : []).concat(extraGroupsOf(activeViewObj()).map(g => withFilters({
           searchQuery: "", selectedTagIds: strList(g.selectedTagIds), dueFilter: strList(g.dueFilter), statusFilter: strList(g.statusFilter),
           hiddenGroups: [], groupByPrimary: g.groupByPrimary || "none", groupBySecondary: "none", sortBy: g.sortBy || "manual", flatView: true, includeSubtasks: false
         }, () => {
@@ -12583,13 +12687,14 @@
         extras.forEach(({ g, tasks: every, parts: split }) => {
           if (!every.length && state.focusedTaskId) return;
           const only = strList(g.selectedTagIds).length === 1 ? tagMap.get(g.selectedTagIds[0]) : null;
-          const opt = g === GOALS_GROUP ? groupOpt("goals", "goals") : g, spec = g === GOALS_GROUP ? "goals" : "xg", hide = hidesFor(spec, g.id), out = every.filter(t => leftOut(t, hide));
+          const noGoals = g === GOALS_GROUP && !every.length;
+          const opt = noGoals ? { noHours: true, noCount: true } : g === GOALS_GROUP ? groupOpt("goals", "goals") : g, spec = g === GOALS_GROUP ? "goals" : "xg", hide = hidesFor(spec, g.id), out = every.filter(t => leftOut(t, hide));
           const coming = g === GOALS_GROUP ? every.filter(t => !out.includes(t) && goalWaits(t)).sort((a, b) => goalDay(a).localeCompare(goalDay(b))) : [];
           const left = every.filter(t => !out.includes(t) && !coming.includes(t)), tasks = g === GOALS_GROUP ? inGroupOrder(left, opt) : left, parts = split && split.map(p => ({ ...p, tasks: p.tasks.filter(t => !out.includes(t)) })).filter(p => p.tasks.length);
           const x = build(XG_KEY + g.id, g.name || "Group", only && only.color, tasks, false, opt);
           x.section.dataset.groupId = g.id;
           x.section.dataset.bucket = XG_KEY + g.id;
-          if (can || !state.focusedTaskId) {
+          if (!noGoals && (can || !state.focusedTaskId)) {
             const m = document.createElement("span");
             m.className = "group-menu-btn";
             m.setAttribute("role", "button");
@@ -12601,7 +12706,8 @@
             m.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") open(e); });
             x.head.querySelector(".group-head-counts").appendChild(m);
           }
-          if (!every.length) x.body.innerHTML = `<p class="extra-empty">No tasks match this group right now.</p>`;
+          if (noGoals) {} // (the suggestions, or the reminder, say it)
+          else if (!every.length) x.body.innerHTML = `<p class="extra-empty">No tasks match this group right now.</p>`;
           else if (parts) parts.forEach(p => {
             const y = build(`${XG_KEY}${g.id} > ${p.bucket.key}`, p.bucket.label, p.bucket.color, p.tasks, true, opt, p.bucket.key);
             y.body.appendChild(listOf(p.tasks));
@@ -12611,6 +12717,7 @@
           else if (coming.length) x.body.innerHTML = `<p class="extra-empty">No goals for today.</p>`;
           if (coming.length) appendComingGoals(x.body, coming, listOf);
           appendLeftOut(x.body, out, spec, g.id, listOf);
+          if (g === GOALS_GROUP) appendGoalHints(x.body, state.tasks.filter(t => visibleSet.has(t.id)), noGoals);
           container.appendChild(x.section);
         });
       }
@@ -15756,7 +15863,7 @@
             startDate: "",
             estimateMin: preset && preset.estimateMin ? preset.estimateMin : null,
             openGroupId: null, locOpen: false, locKbIndex: -1,
-            prio: Boolean(preset && preset.prio), doNow: false, wasTop: false, folder: false, goal: false, doneTo: null, lock: false, lockDirect: false, repeatDays: [], status: (preset && preset.status) || null, reminder: null,
+            prio: Boolean(preset && preset.prio), doNow: false, wasTop: false, folder: false, goal: Boolean(preset && preset.goal), doneTo: null, lock: false, lockDirect: false, repeatDays: [], status: (preset && preset.status) || null, reminder: null,
             ...defaultPeople()
           };
           document.getElementById("task-title-input").value = "";
@@ -18631,7 +18738,7 @@
           renderAll();
         });
         document.getElementById("chk-show-goals").addEventListener("change", (e) => {
-          state.showGoals = e.target.checked;
+          state.hideGoals = !e.target.checked;
           saveState();
           renderAll();
         });
@@ -18699,7 +18806,7 @@
           state.includeSubtasks = true;
           state.flatView = false;
           state.showPriority = false;
-          state.showGoals = false;
+          state.hideGoals = false;
           state.showPriorityLane = false;
           state.groupExpansionInitialized = false;
           state.collapsedGroupKeys = {};
@@ -18798,7 +18905,7 @@
             groupHides: hideList(state.groupHides),
             groupOpts: groupOptList(state.groupOpts),
             showPriority: Boolean(state.showPriority),
-            showGoals: Boolean(state.showGoals)
+            hideGoals: Boolean(state.hideGoals)
           };
           const groups = extraGroupsOf(activeViewObj());
           if (groups.length) newView.extraGroups = groups.map(g => ({ ...g, id: uid("group") }));
@@ -19274,7 +19381,7 @@
           state.groupOpts = groupOptList(v.groupOpts);
           state.groupHides = hidesOf(v);
           state.showPriority = Boolean(v.showPriority);
-          state.showGoals = Boolean(v.showGoals);
+          state.hideGoals = Boolean(v.hideGoals);
         },
         // Apply changes that came from the team (no sync back), save on this device and redraw.
         // opts.soon: a burst of updates (e.g. hundreds of tasks at once) redraws once, a moment later.

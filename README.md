@@ -7,7 +7,8 @@ A hierarchical task planner in a single HTML file. No build step and no server: 
 - **Plan / Execute / Recent** views; Execute has Timeline, By Time, Deadlines and saved views
 - Priority lane with "Do it now", press-and-hold reorder (Priority lane and Plan)
 - A priority task with a later date waits under "Coming up" until its start date (or its due date when it has no start); "Do it now" starts it today
-- Goals wait for their day in the same way: a goal with a later date is under "Coming up" at the end of the Goals box, one that repeats shows on its days, one without a date always shows
+- Goals wait for their day in the same way: a goal with a later date is under "Coming up" at the end of the Goals box, unless there is work for today inside it; one that repeats shows on its days, one without a date always shows
+- The Goals box is always there in Execute (Filters & Grouping turns it off for a view). It suggests big tasks (3 or more subtasks) as goals to the people who work on them, or reminds you to pick one
 - A task from a start to a due date splits its time left equally over the days left ("1h a day"); the Timeline groups count only their days
 - Sort one group its own way (⋯ on the group › Sort this group)
 - Hide a task for a few hours (tap its circle, or ★): it leaves Execute and Priority and comes back by itself; "hidden for now · Show" at the end of each group brings it up. In a team only for the person who hid it (`state.snoozed`)

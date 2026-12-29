@@ -11,7 +11,7 @@ const { chromium, devices } = require('playwright');
     s.tasks = list.map((x, i) => ({ title: x.id, parentId: null, completed: false, tagIds: [], createdAt: n + i, updatedAt: n, order: i, dueDate: today, startDate: '', estimateMin: 60, ...x }));
     s.snoozed = {}; s.focusedTaskId = null; s.showCompleted = false; document.getElementById('mode-execute').click(); s.showPriority = true; s.groupByPrimary = group; s.groupBySecondary = 'none'; s.collapsedGroupKeys = {}; window.TreeFlowApp.render();
   }, { list, group }); await wait(); };
-  const groups = p.locator('#task-output .group-section'), inGroups = (id) => groups.locator(`.task-row[data-task-id="${id}"]`).count(), lane = p.locator('#prio-lane'), inLane = (id) => lane.locator(`.task-row[data-task-id="${id}"]`).count();
+  const groups = p.locator('#task-output .group-section:not(.extra-group)'), inGroups = (id) => groups.locator(`.task-row[data-task-id="${id}"]`).count(), lane = p.locator('#prio-lane'), inLane = (id) => lane.locator(`.task-row[data-task-id="${id}"]`).count();
   const any = (id) => p.locator(`#task-output .task-row[data-task-id="${id}"]`).first(), pick = async (n) => { await p.click(`#pick-backdrop .pick-item:has(.pick-name:text-is("${n}"))`); await wait(); };
   const hide = async (id, n = '2 hours') => { await any(id).locator('.task-checkbox').click(); await wait(); await p.click('#pick-snooze'); await wait(); await pick(n); };
   await set([{ id: 'a' }, { id: 'kid', parentId: 'a' }, { id: 'b' }, { id: 'p1', prioRank: 1 }, { id: 'p2', prioRank: 2 }]);

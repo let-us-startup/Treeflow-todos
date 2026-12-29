@@ -33,7 +33,7 @@ const { chromium, devices } = require('playwright');
   ok((await shown()).includes('Running'), 'a range task still shows under Today');
   ok(!(await shown()).includes('Tomorrow job'), "Tomorrow's task is gone");
   for (const g of ['This Week', 'Later', 'No dates']) { if ((await groups()).includes(g)) await hide(g); }
-  ok(await groups() === 'Overdue,Today', 'only Overdue and Today left: ' + await groups());
+  ok(await groups() === '🎯 Goals,Overdue,Today', 'only Overdue and Today left: ' + await groups());
   ok(/hidden groups/.test(await p.textContent('#task-output .hidden-groups-line')), 'line lists hidden groups: ' + (await p.textContent('#task-output .hidden-groups-line')).trim());
   ok(!(await p.isVisible('#task-count-pill')), 'Execute view with hidden groups: no count pill');
   await shot('hidden-groups');
@@ -51,7 +51,7 @@ const { chromium, devices } = require('playwright');
   await p.tap('#views-bar .view-chip:has-text("Timeline")'); await p.waitForTimeout(250);
   ok(/Tomorrow/.test(await groups()), 'Timeline view still has all groups');
   await p.tap('#views-bar .view-chip:has-text("Today")'); await p.waitForTimeout(250);
-  ok(await groups() === 'Overdue,Today', 'Today view: Overdue and Today');
+  ok(await groups() === '🎯 Goals,Overdue,Today', 'Today view: Overdue and Today');
 
   // Show one again from the line, then Update view
   await p.tap('#task-output .hidden-groups-show'); await p.waitForTimeout(200);

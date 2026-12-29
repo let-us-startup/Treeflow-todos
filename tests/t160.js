@@ -1,4 +1,4 @@
-// The Goals box is off until a view turns it on. A–Z: a switch for Plan; inside a task always your own order, places to pick always by name.
+// The Goals box is on until a view turns it off. A–Z: a switch for Plan; inside a task always your own order, places to pick always by name.
 const { chromium, devices } = require('playwright');
 const path = require('path');
 (async () => {
@@ -10,10 +10,10 @@ const path = require('path');
   let p = await start(devices['iPhone 13']);
   // Goals
   const goals = () => p.locator('.extra-group[data-group-id="goals"]').count(), view = async (n) => { await p.locator('#views-bar .view-chip', { hasText: n }).first().tap(); await p.waitForTimeout(200); };
-  await p.tap('#mode-execute'); await p.waitForTimeout(200); ok(!(await goals()) && await p.locator('#task-output .task-row[data-task-id="goal"]').count() > 0, 'Goals box hidden; the goal is still in the list'); ok(!(await p.isVisible('#btn-az')), 'no A–Z button in Execute');
-  await p.tap('#btn-toggle-drawer'); await p.waitForTimeout(250); ok(!(await p.isChecked('#chk-show-goals')), 'option is off'); await p.locator('#row-show-goals').scrollIntoViewIfNeeded(); await p.screenshot({ path: path.resolve(__dirname, '../screenshots/show-goals-option.png') });
-  await p.tap('#row-show-goals'); await p.waitForTimeout(200); ok(await goals() === 1, 'on: shows at once'); await p.tap('#btn-drawer-update-view'); await p.waitForTimeout(200); if (await p.isVisible('#btn-close-drawer')) await p.tap('#btn-close-drawer'); await p.waitForTimeout(200);
-  await view('Deadlines'); ok(!(await goals()), 'another view keeps its own'); await view('Timeline'); ok(await goals() === 1, 'saved for this one'); await p.reload(); await p.waitForTimeout(300); ok(await goals() === 1, 'also after a reload');
+  await p.tap('#mode-execute'); await p.waitForTimeout(200); ok(await goals() === 1, 'Goals box is there'); ok(!(await p.isVisible('#btn-az')), 'no A–Z button in Execute');
+  await p.tap('#btn-toggle-drawer'); await p.waitForTimeout(250); ok(await p.isChecked('#chk-show-goals'), 'option is on'); await p.locator('#row-show-goals').scrollIntoViewIfNeeded(); await p.screenshot({ path: path.resolve(__dirname, '../screenshots/show-goals-option.png') });
+  await p.tap('#row-show-goals'); await p.waitForTimeout(200); ok(!(await goals()) && await p.locator('#task-output .task-row[data-task-id="goal"]').count() > 0, 'off: gone at once, the goal is still in the list'); await p.tap('#btn-drawer-update-view'); await p.waitForTimeout(200); if (await p.isVisible('#btn-close-drawer')) await p.tap('#btn-close-drawer'); await p.waitForTimeout(200);
+  await view('Deadlines'); ok(await goals() === 1, 'another view keeps its own'); await view('Timeline'); ok(!(await goals()), 'saved for this one'); await p.reload(); await p.waitForTimeout(300); ok(!(await goals()), 'also after a reload');
   // A–Z
   const rows = () => p.$$eval('#task-output .task-row', e => e.filter(x => x.offsetParent).map(x => x.dataset.taskId).join());
   await p.tap('#mode-plan'); await p.waitForTimeout(200); const own = await rows(); ok(own === 'Zoo,Task 10,task 2,Alpha task,Bank,goal', 'Plan: your own order ' + own);
@@ -34,6 +34,6 @@ const path = require('path');
   const say = await hold('Alpha task'); ok(!/A–Z|To reorder/.test(say), 'and it can be moved there ' + say); await p.waitForTimeout(450);
   await p.evaluate(() => { const s = window.TreeFlowApp.getState(); s.focusedTaskId = null; document.getElementById('mode-plan').click(); }); await p.waitForTimeout(200); ok(await rows() === az && await p.isVisible('#btn-az'), 'Plan keeps its A–Z'); await p.evaluate(() => { const s = window.TreeFlowApp.getState(); s.focusedTaskId = 'Zoo'; window.TreeFlowApp.render(); }); await p.waitForTimeout(150); ok(await rows() === 'Task 10,task 2,Alpha task' && !(await p.isVisible('#btn-az')), 'opened from Plan: the same');
   p = await start({ ...devices['iPhone 13'], viewport: { width: 320, height: 600 } }); await p.tap('#mode-plan'); await p.waitForTimeout(150); ok(await p.evaluate(() => { const t = ['btn-az', 'btn-done-toggle', 'btn-expand-collapse-all'].map(i => document.getElementById(i).getBoundingClientRect()); return t.every(r => Math.abs(r.top - t[0].top) < 3) && document.documentElement.scrollWidth <= innerWidth; }), 'small phone: buttons on one line');
-  p = await start({ viewport: { width: 1440, height: 900 } }); await p.click('#mode-execute'); await p.waitForTimeout(200); ok(!(await p.$('.col-side')), 'desktop: no boxes, full width'); await p.click('#mode-plan'); await p.waitForTimeout(200); ok(await p.isVisible('#btn-az'), 'desktop: button there');
+  p = await start({ viewport: { width: 1440, height: 900 } }); await p.click('#mode-execute'); await p.waitForTimeout(200); ok(await p.$('.col-side [data-group-id="goals"]') !== null, 'desktop: Goals on the left'); await p.click('#mode-plan'); await p.waitForTimeout(200); ok(await p.isVisible('#btn-az'), 'desktop: button there');
   ok(!errs.length, 'no errors ' + errs.join(' | ')); await b.close(); process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

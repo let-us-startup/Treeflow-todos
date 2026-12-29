@@ -15,7 +15,7 @@ const { chromium, devices } = require('playwright');
     ].map((t, i) => ({ parentId: null, completed: false, createdAt: Date.now() - (10 - i) * 1000, startDate: '', ...t }));
     localStorage.setItem('treeflow_state_v1', JSON.stringify(s)); }, { m1: iso(-1), p5: iso(5), p0: iso(0), p1: iso(1), m2: iso(-2) });
   await p.reload(); await p.waitForTimeout(150);
-  const tree = () => p.evaluate(() => [...document.querySelectorAll('#task-output > .group-section')].map(sec => {
+  const tree = () => p.evaluate(() => [...document.querySelectorAll('#task-output > .group-section:not(.extra-group)')].map(sec => {
     const h = sec.querySelector(':scope > .group-head-row .group-header').textContent.replace(/\s+/g, ' ').trim();
     const closed = sec.querySelector(':scope > .group-body.collapsed') ? ' [closed]' : '';
     const subs = [...sec.querySelectorAll(':scope > .group-body > .group-section')].map(ss => {

@@ -23,7 +23,7 @@ const path = require('path');
   const lines = async (id, root) => (await row(id, root).locator('.row-path').allInnerTexts()).map(x => x.replace(/\s+/g, ' ').trim()).join(' | ');
   const goals = () => p.$$eval(G + ' .task-title-btn', e => e.map(x => x.textContent.trim()).join(','));
   await today();
-  ok(await p.locator(G).count() === 0 && /^Work ›/.test(await lines('x')), 'no goals yet: no area, the path as before: ' + await lines('x'));
+  ok(await p.locator(G + ' .goal-hints').count() === 1 && await goals() === '' && /^Work ›/.test(await lines('x')), 'no goals yet: it asks for one, the path as before: ' + await lines('x'));
   // Mark it in the task's sheet
   const sheetFor = async (title) => { await p.tap('#mode-plan'); await p.waitForTimeout(200); await p.evaluate((t) => { const n = [...document.querySelectorAll('#task-output .task-row')].find(r => r.querySelector('.task-title-btn').textContent.trim() === t); n.querySelector('[title="Edit task"]').click(); }, title); await p.waitForTimeout(300); };
   await sheetFor('Launch app v1');
@@ -59,7 +59,7 @@ const path = require('path');
   ok(await p.locator(G).count() === 1 && await p.locator('.group-section:not(.extra-group) .row-goal').count() >= 1, 'every Execute view');
   await p.tap('#mode-plan'); await p.waitForTimeout(200); ok(await p.locator(G).count() === 0 && await p.locator('.row-goal').count() === 0, 'Plan tree: neither');
   // Done
-  await today(); await p.evaluate(() => { const t = window.TreeFlowApp.getState().tasks.find(t => t.id === 'a'); t.completed = true; t.completedAt = Date.now(); window.TreeFlowApp.render(); }); ok(await p.locator(G).count() === 0, 'finished goal: hidden with completed tasks');
+  await today(); await p.evaluate(() => { const t = window.TreeFlowApp.getState().tasks.find(t => t.id === 'a'); t.completed = true; t.completedAt = Date.now(); window.TreeFlowApp.render(); }); ok(await goals() === '', 'finished goal: hidden with completed tasks');
   await p.evaluate(() => { const t = window.TreeFlowApp.getState().tasks.find(t => t.id === 'a'); t.completed = false; window.TreeFlowApp.render(); });
   // A new task as a goal, a folder as a goal, a subtask as a goal
   await p.evaluate(() => document.getElementById('fab-add-task').click()); await p.waitForTimeout(250); await p.fill('#task-title-input', 'Get 100 customers'); await p.tap('#sheet-more-chip'); await p.tap('#more-folder'); await p.tap('#sheet-more-chip'); await p.tap('#more-goal'); await p.tap('#btn-save-task'); await p.waitForTimeout(400);
