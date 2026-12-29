@@ -4,7 +4,8 @@ const path = require('path');
 const { own, ok, wait, until, twoPeople, shot, done, URL: HOME } = require('./helpers');
 const MP4 = path.resolve(__dirname, '../fixtures/clip.mp4');
 (async () => {
-  const { ai, serve, S: Step } = await require('./video-server')();
+  const { w, ai, serve, S: Step } = await require('./video-server')();
+  const brief = (t) => ({ todo: [t] }), briefText = (t) => w.briefOf(JSON.stringify({ brief: brief(t) }));
   const browser = await chromium.launch(); let { A, B } = await twoPeople(browser); const errs = A.errs, ctx = A.context();
   for (const P of [A, B]) { await P.context().route(/\/api\/(video|file)/, serve); await P.reload(); await until(() => P.evaluate(() => window.__tfTeam && window.__tfTeam.ready), 15000); }
   const BOX = '#steps-backdrop.open ', gate = () => { let f; const p = new Promise(r => { f = r; }); p.free = f; return p; };
@@ -13,7 +14,7 @@ const MP4 = path.resolve(__dirname, '../fixtures/clip.mp4');
   const go = (t) => A.evaluate((t) => { const s = window.TreeFlowApp.getState(); s.focusedTaskId = t ? s.tasks.find(x => x.title === t).id : null; window.TreeFlowApp.render(); }, t);
   // Created while the AI is still writing
   const early = async (title, steps, goal) => {
-    ai.title = title; ai.brief = { goal }; ai.answer = steps; ai.hold = gate(); await go(null); await A.evaluate(() => document.querySelector('.fab-add').click()); await wait(350);
+    ai.title = title; ai.brief = brief(goal); ai.answer = steps; ai.hold = gate(); await go(null); await A.evaluate(() => document.querySelector('.fab-add').click()); await wait(350);
     await A.evaluate(() => { document.getElementById('loc-trigger').click(); }); await wait(150); await A.evaluate(() => { const o = [...document.querySelectorAll('#loc-dropdown .loc-opt-name')].find(x => /Top level/.test(x.textContent)); if (o) o.click(); }); await wait(100); await until(() => A.locator('#sheet-attach-chip').count()); const c = A.waitForEvent('filechooser'); await A.tap('#sheet-attach-chip'); await wait(200); await A.locator('#pick-backdrop.open .pick-item').filter({ hasText: 'Screen recording' }).tap(); await (await c).setFiles(own(MP4));
     await until(async () => /Listening/.test(await txt('#sheet-files .video-card'))); await A.tap('#btn-save-task'); await wait(300); ai.hold.free(); ai.hold = null; ok(await until(() => task(title), 9000), 'created before the AI was finished: ' + title);
   };
@@ -39,9 +40,9 @@ const MP4 = path.resolve(__dirname, '../fixtures/clip.mp4');
   await A.tap('#video-dock'); await wait(300); ok(!(await A.locator(BOX + '.video-step').count()) && await txt(BOX + '.steps-yes') === 'Save', 'its only step is the title: nothing to tick: ' + await txt(BOX) + JSON.stringify((await task('Timer sound')).video.added)); await A.tap(BOX + '.steps-yes'); ok(await until(async () => !(await dock())), 'all reviewed: the bar is gone');
   // ---- written again
   const again = async () => { await A.locator('.focused-root-card .video-more').tap(); await wait(200); await A.locator('#pick-backdrop.open .pick-item').filter({ hasText: 'Write the steps again' }).tap(); return until(async () => /to review/.test(await dock()), 12000); };
-  await go('Fix paying'); ai.title = 'Payments on Android'; ai.brief = { goal: 'New text.' }; ai.answer = [Step('Repair the Pay button', '00:02'), Step('Tell the customers', '00:09')]; ok(await again(), 'written again: to review ' + await dock()); t = await task('Fix paying'); ok(t && t.desc === 'My words', 'nothing changed yet');
-  await A.tap('#video-dock'); await wait(300); const val = async () => [await A.inputValue(BOX + '.review-title'), await A.inputValue(BOX + '.review-desc')].join(' / '); ok(await val() === 'Fix paying / My words\n\nGoal\nNew text.' && await txt(BOX + '.steps-yes') === 'Save with 1 subtask', 'added below; what is a subtask already isn\'t ticked: ' + await val()); await shot(A, 't201-again');
-  await A.locator(BOX + '.seg button').nth(1).tap(); ok(await val() === 'Payments on Android / Goal\nNew text.', 'Replace it: ' + await val()); await A.locator(BOX + '.seg button').nth(0).tap(); ok(/^Fix paying/.test(await val()), 'and back'); await A.locator(BOX + '.seg button').nth(1).tap(); await A.tap(BOX + '.steps-yes');
-  t = await until(() => task('Payments on Android', B)); ok(t && t.desc === 'Goal\nNew text.' && t.kids === 'Repair the Pay button|Test with an old phone|Tell the customers' && !t.video.again, 'replaced; no subtask is deleted: ' + JSON.stringify(t && [t.desc, t.kids])); ok(await until(async () => !(await dock())), 'reviewed');
+  await go('Fix paying'); ai.title = 'Payments on Android'; ai.brief = brief('New text.'); ai.answer = [Step('Repair the Pay button', '00:02'), Step('Tell the customers', '00:09')]; ok(await again(), 'written again: to review ' + await dock()); t = await task('Fix paying'); ok(t && t.desc === 'My words', 'nothing changed yet');
+  await A.tap('#video-dock'); await wait(300); const val = async () => [await A.inputValue(BOX + '.review-title'), await A.inputValue(BOX + '.review-desc')].join(' / '); ok(await val() === `Fix paying / My words\n\n${briefText('New text.')}` && await txt(BOX + '.steps-yes') === 'Save with 1 subtask', 'added below; what is a subtask already isn\'t ticked: ' + await val()); await shot(A, 't201-again');
+  await A.locator(BOX + '.seg button').nth(1).tap(); ok(await val() === `Payments on Android / ${briefText('New text.')}`, 'Replace it: ' + await val()); await A.locator(BOX + '.seg button').nth(0).tap(); ok(/^Fix paying/.test(await val()), 'and back'); await A.locator(BOX + '.seg button').nth(1).tap(); await A.tap(BOX + '.steps-yes');
+  t = await until(() => task('Payments on Android', B)); ok(t && t.desc === briefText('New text.') && t.kids === 'Repair the Pay button|Test with an old phone|Tell the customers' && !t.video.again, 'replaced; no subtask is deleted: ' + JSON.stringify(t && [t.desc, t.kids])); ok(await until(async () => !(await dock())), 'reviewed');
   done(A, B);
 })().catch(e => { console.error(e); process.exit(1); });

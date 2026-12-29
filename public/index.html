@@ -1211,7 +1211,7 @@
     .video-tick[aria-checked="true"] > span { background: var(--accent); border-color: var(--accent); color: #fff; }
     .danger-text { color: var(--danger); }
     .focused-root-left > div { flex: 1; min-width: 0; }
-    .focused-root-desc { overflow-wrap: anywhere; }
+    .focused-root-desc { overflow-wrap: anywhere; } .ref-missing { display: inline-block; padding: 1px 5px; border-radius: 5px; background: var(--warning-soft); color: var(--warning); font-weight: 700; }
     .brief-box { margin-top: 12px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--bg-surface-2); }
     .brief-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--text-muted); }
     .brief-head .btn { flex-shrink: 0; color: var(--text-primary); height: 34px; padding: 0 12px; font-size: 13px; }
@@ -8889,7 +8889,7 @@
                 </button>`}
                 <div>
                   <div class="focused-root-title${goalClass(focusedTask)}">${linkHtml(focusedTask.title)}${lockMark(focusedTask)}</div>
-                  ${focusedTask.description && !aiDesc ? `<div class="focused-root-desc">${linkHtml(focusedTask.description)}</div>` : ""}
+                  ${focusedTask.description && !aiDesc ? `<div class="focused-root-desc">${descHtml(focusedTask.description)}</div>` : ""}
                   <div class="focused-root-link"></div>
                   ${chipsHtml ? `<div class="focused-root-chips">${chipsHtml}</div>` : ""}
                   <div class="focused-root-meta">${focusedTask.isFolder ? folderCardMeta(focusedTask) : focusEstimateHtml(focusedTask) + spentHtml(focusedTask) + startHtml}${tagsHtml}</div>
@@ -8932,10 +8932,12 @@
 
       // The description when it was written from the recording: three lines of it, and a button to take all of it to an AI
       const briefOpen = new Set();
+      // A to-do that still waits for its code reference stands out (REFERENCE in worker/video.js), until someone puts the reference there
+      function descHtml(text) { return linkHtml(text).replace(/\[⚠\uFE0F? REFERENCE NEEDED[^\]]*\]/g, '<mark class="ref-missing">$&</mark>'); }
       function briefBox(after, task) {
         const el = document.createElement("div"), open = briefOpen.has(task.id);
         el.className = "brief-box" + (open ? " open" : "");
-        el.innerHTML = `<div class="brief-head"><span>✨ Written from the recording</span><button type="button" class="btn brief-copy">⧉ Copy for AI</button></div><div class="focused-root-desc">${linkHtml(task.description)}</div><button type="button" class="brief-more" aria-expanded="${open}">${open ? "Show less ▴" : "Show more ▾"}</button>`;
+        el.innerHTML = `<div class="brief-head"><span>✨ Written from the recording</span><button type="button" class="btn brief-copy">⧉ Copy for AI</button></div><div class="focused-root-desc">${descHtml(task.description)}</div><button type="button" class="brief-more" aria-expanded="${open}">${open ? "Show less ▴" : "Show more ▾"}</button>`;
         after.after(el);
         const text = el.querySelector(".focused-root-desc"), more = el.querySelector(".brief-more");
         more.hidden = !open && text.scrollHeight <= text.clientHeight + 1;
@@ -16892,7 +16894,7 @@
         if (!chat.feed && teamOn()) { const mine = chat; mine.feed = teamApi().chatFeed(task.id, () => { if (chat === mine) drawChatNow(); }); }
         drawChatHead(pg, task, split);
         const long = String(task.description || "").trim();
-        setHtml(pg.querySelector(".chat-pinned"), long && chat.tab === "all" ? `<div class="chat-pin${chat.pinOpen ? " open" : ""}" data-do="pin" title="Description">${ci("doc", 1)}<div>${linkHtml(long)}</div></div>` : "");
+        setHtml(pg.querySelector(".chat-pinned"), long && chat.tab === "all" ? `<div class="chat-pin${chat.pinOpen ? " open" : ""}" data-do="pin" title="Description">${ci("doc", 1)}<div>${descHtml(long)}</div></div>` : "");
         const was = list.scrollTop, html = chat.tab === "tasks" ? chatTasksHtml(task) : chat.tab === "files" ? chatFilesHtml(task) : chatAllHtml(task);
         list.classList.toggle("top", chat.tab !== "all");
         if (setHtml(list, html)) {
