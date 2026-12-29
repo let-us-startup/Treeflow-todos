@@ -18,5 +18,10 @@ const task = (p, id) => p.evaluate((id) => window.TreeFlowApp.getState().tasks.f
   ok(/^Later\s*2$/.test((await B.innerText('.later-group .group-header')).trim()), 'Execute: Later 2: ' + JSON.stringify(await B.innerText('.later-group .group-header')));
   await A.tap('#mode-team'); await wait(400); await A.click('#team-page [data-range="today"]'); await wait(250); const c = await A.innerText(`#team-page .wl-card[data-person="${ub}"]`); console.log(JSON.stringify(c)); ok(/1 to go · 30m/.test(c), 'their work: only the 30m left');
   await status(B, 'one', 'Open'); ok(await until(async () => { const t = await task(A, 'one'); return !t.status && !t.laterAt; }), 'back for everyone');
+  // put aside today and then given today's date by the owner: back for the member at once
+  await local(A, `st.tasks.push(Object.assign({ id: 'new', title: 'new', parentId: null, completed: false, tagIds: [], createdAt: Date.now(), dueDate: '', assigneeUid: a.ub }));`, { ub });
+  await until(async () => !!(await task(B, 'new'))); await status(B, 'new', 'Later'); ok(await until(async () => (await task(A, 'new')).status === 'later') && await parked(B, 'new'), 'a new task, put aside by the member');
+  await A.tap('#mode-plan'); await wait(300); await A.locator('#task-output .task-row[data-task-id="new"] [data-quick="due"]').first().tap(); await wait(250); await A.tap(`#dates-backdrop .dp-day[data-iso="${await A.evaluate(() => new Date().toLocaleDateString('en-CA'))}"]`);
+  ok(await until(async () => { const t = await task(B, 'new'); return t.dueDate && !t.status && !t.laterAt; }), 'the owner dates it today: Open again for the member'); await wait(300); ok(!(await parked(B, 'new')), 'and in their list');
   done(A, B);
 })().catch(e => { console.error(e); process.exit(1); });

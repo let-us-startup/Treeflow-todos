@@ -5802,7 +5802,7 @@
           else { hideTimeSnackbar(); showToast(kind === "time" && !picked.due ? `Estimate set: ${text}` : [picked.time, picked.due].filter(Boolean).join(" · ")); }
         };
         const setEst = (min) => set("time", (t) => { t.estimateMin = min; }, formatMinutes(min));
-        const setDue = (iso) => set("due", (t) => { settleLater(t); t.dueDate = iso; }, `Due ${dayChipLabel(iso)}`);
+        const setDue = (iso) => set("due", (t) => { settleLater(t, iso); t.dueDate = iso; }, `Due ${dayChipLabel(iso)}`);
         const typeTime = (opts) => {
           tsPinned = true;
           pauseTimeSnackbar();
@@ -8119,6 +8119,8 @@
       const laterSince = (task, key) => (task.laterAt && task.laterAt[key]) || 1;
       // Its due date has arrived since it was put aside (one that was already here when you chose Later doesn't count)
       function dueArrived(task, since) { const d = task.dueDate; return Boolean(d) && d <= daysFromNowISO(0) && d > isoOfMs(since); }
+      // Given today's date (or an earlier one) after its parent was put aside: laterAt.back remembers when
+      function cameBack(task, since) { return Boolean(task.laterAt && task.laterAt.back >= since && task.dueDate && task.dueDate <= daysFromNowISO(0)); }
       function ownLaterSince(task, who) {
         if (task.isFolder || task.completed) return 0;
         if (ownStatusFor(task, who)) return !isTicked(task, who) && isLaterStatus(rawStatus(task, who)) ? laterSince(task, who) : 0;
@@ -8142,21 +8144,26 @@
         const who = uid === undefined ? viewUid() : uid, path = [];
         for (let t = task, guard = 0; t && guard++ < 200; t = parentOf(t)) {
           const since = ownLaterSince(t, who);
-          if (since && !path.some(x => dueArrived(x, since))) return !isDoneNow(task, who);
+          if (since && !path.some(x => dueArrived(x, since) || cameBack(x, since))) return !isDoneNow(task, who);
           path.push(t);
         }
         return false;
       }
       // No work left in it now: finished or put aside
       function atRest(task) { return finished(task) || isParked(task, null); }
-      // Its due date brought it back: drop the old status for good before the date is changed
-      function settleLater(task) {
-        const back = (id, key) => isLaterStatus(id) && dueArrived(task, laterSince(task, key));
+      // Its due date brought it back: drop the old status for good before the date is changed.
+      // due: the date it gets now. Today (or earlier) brings it back at once, also when it was put aside today, or with its parent.
+      function settleLater(task, due) {
+        const today = Boolean(due) && due <= daysFromNowISO(0);
+        const back = (id, key) => isLaterStatus(id) && (today || dueArrived(task, laterSince(task, key)));
         if (back(task.status, "_")) delete task.status;
         if (task.statusBy) {
           const sb = Object.fromEntries(Object.entries(task.statusBy).filter(([u, id]) => !back(id, u)));
           if (Object.keys(sb).length !== Object.keys(task.statusBy).length) task.statusBy = Object.keys(sb).length ? sb : null;
         }
+        if (!today) return;
+        if (task.laterAt) task.laterAt = null;
+        for (let t = parentOf(task), guard = 0; t && guard++ < 200; t = parentOf(t)) if (t.laterAt) { task.laterAt = { back: Date.now() }; break; }
       }
       // The Execute lists leave put-aside tasks out (they wait at the bottom, under Later), unless you search,
       // filter by that status, or opened a task that is put aside itself
@@ -15627,13 +15634,13 @@
             // A repeating task always has a next day
             d.due = nextRepeatDate(d.repeat, daysFromNowISO(0), true);
             showToast(`Repeats ${repeatLabel(d.repeat)}: next is ${dayChipLabel(d.due)}`);
-            if (d.due !== t.dueDate) { settleLater(t); t.dueDate = d.due; t.updatedAt = Date.now(); saveState(); renderAll(); }
+            if (d.due !== t.dueDate) { settleLater(t, d.due); t.dueDate = d.due; t.updatedAt = Date.now(); saveState(); renderAll(); }
             bd.classList.remove("open");
             return;
           }
           if ((t.startDate || "") === d.start && (t.dueDate || "") === d.due) return;
           t.startDate = d.start;
-          settleLater(t);
+          settleLater(t, d.due !== (t.dueDate || "") ? d.due : "");
           t.dueDate = d.due;
           t.updatedAt = Date.now();
           saveState();
@@ -15702,7 +15709,7 @@
           const next = WEEKDAY_ORDER.filter(n => days.includes(n));
           t.repeatDays = next.length ? next : null;
           // A repeating task always has a day it's next due on
-          if (next.length && !t.dueDate) t.dueDate = nextRepeatDate(next, daysFromNowISO(0), true);
+          if (next.length && !t.dueDate) { const due = nextRepeatDate(next, daysFromNowISO(0), true); settleLater(t, due); t.dueDate = due; }
           t.updatedAt = Date.now();
           saveState();
           renderAll();
@@ -17682,7 +17689,7 @@
             if (task) {
               task.title = title;
               task.description = description;
-              if (dueDate !== (task.dueDate || "")) settleLater(task);
+              if (dueDate !== (task.dueDate || "")) settleLater(task, dueDate);
               task.dueDate = dueDate;
               task.startDate = startDate;
               task.estimateMin = modalState.estimateMin || null;
@@ -17720,6 +17727,7 @@
             if (repeatDays.length) createdTask.repeatDays = repeatDays;
             if (teamOn() && (modalState.people || []).length && canSetPeople({ assigneeUid: null }, modalState.people)) setPeople(createdTask, modalState.people);
             state.tasks.push(createdTask);
+            settleLater(createdTask, dueDate); // for today, in a task that is put aside
             rememberPicks(modalState);
             rememberPlace(modalState.selectedParentId); // adding into a task counts like opening it
           }
@@ -17755,6 +17763,7 @@
               if (rep.length) t.repeatDays = [...rep];
               if (teamOn() && (d.people || []).length && canSetPeople({ assigneeUid: null }, d.people)) setPeople(t, d.people);
               state.tasks.push(t);
+              settleLater(t, due);
               if (d.prio && canPrio()) subPrio.push([t, !!d.doNow]);
               if (d.status && !d.folder) subStatuses.push([t, d.status]);
               subCount++;
