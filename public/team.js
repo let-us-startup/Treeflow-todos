@@ -188,6 +188,7 @@ class Team {
     this.reading = new Set();         // the feeds of comments on screen in full
     this.commentDrafts = new Map();   // task id -> a comment typed on the page but not sent: { text, lock }
     this.privates = new Map();        // task id -> this person's private comments on it, oldest first
+    this.reminders = new Map();       // task id -> this person's own reminder on it
     this.feeds = new Set();           // the comment feeds that are open, to show a new private comment in
   }
 
@@ -258,6 +259,10 @@ class Team {
       markAllRead: (ids) => this.markAllRead(ids),
       ago: (ms) => this.ago(ms),
       privateNotes: (id) => this.privates.get(id) || [],
+      reminderOf: (id) => this.reminders.get(id) || null,
+      setReminder: (id, rem) => this.setReminder(id, rem),
+      pushState: () => (!this.pushCan() ? "none" : Notification.permission === "denied" ? "blocked" : this.pushChoice().on && Notification.permission === "granted" ? "on" : "off"),
+      turnOnPush: () => this.turnOnPush(),
       openComments: (id) => { if (this.remoteTasks.has(id)) this.openCommentsPage(id); },
       members: () => (this.teamData && this.teamData.members) || {},
       user: () => this.user
@@ -454,6 +459,12 @@ class Team {
       this.renderSheetTeam();
       if (this.ready) setTimeout(() => APP.render(), 0);
     }, (err) => this.listenError(err, "extra")));
+    // Their reminders, kept the same way. The server gets a copy with the plan (sendPlan), and sends them at their time
+    this.unsubs.push(onSnapshot(collection(this.db, "users", this.user.uid, "reminders"), { includeMetadataChanges: true }, (snap) => {
+      this.reminders = new Map(snap.docs.map(d => [d.id, d.data()]));
+      this.remindersLive = !snap.metadata.fromCache;
+      if (this.remindersLive && !snap.metadata.hasPendingWrites && this.ready && this.remindSent !== this.remindText()) { this.planFast = true; this.planSoon(); }
+    }, (err) => this.listenError(err, "extra")));
     this.unsubs.push(onSnapshot(collection(this.db, "users", this.user.uid, "views"), (snap) => {
       this.personalViews = snap.docs.map(d => ({ ...d.data(), id: d.id, scope: "personal", builtin: false })).filter(v => !this.teamViews.some(t => t.id === v.id));
       this.viewsLoaded.personal = true;
@@ -498,6 +509,9 @@ class Team {
     this.closeCommentsPage();
     this.commentDrafts.clear();
     this.privates.clear();
+    this.reminders.clear();
+    this.remindersLive = false;
+    this.remindSent = null;
     this.viewsLoaded = { team: false, personal: false };
     const box = document.getElementById("team-menu-items");
     if (box) box.remove();
@@ -1488,15 +1502,31 @@ class Team {
 
   // For the notification at 8 in the morning the server has everyone's tasks of the next two weeks, counted here:
   // sent a little after a change, and when TreeFlow opens
-  planSoon(ms = 15000) { this.planDue = true; clearTimeout(this.planTimer); this.planTimer = setTimeout(() => this.sendPlan(), ms); }
+  setReminder(id, rem) {
+    const was = this.reminders.get(id);
+    if (!this.user || JSON.stringify(rem || null) === JSON.stringify(was || null)) return;
+    const { doc, setDoc, deleteDoc } = this.fb, ref = doc(this.db, "users", this.user.uid, "reminders", id);
+    if (rem) this.reminders.set(id, plain(rem)); else this.reminders.delete(id);
+    (rem ? setDoc(ref, plain(rem)) : deleteDoc(ref)).catch(err => this.writeError(err));
+  }
+  // This person's reminders for the server: { zone, list: { task: { time, on, days, set, title } } }
+  remindText() {
+    const st = APP.getState(), titles = new Map([...(st.trash || []), ...st.tasks].map(t => [t.id, t.title])), list = {};
+    [...this.reminders.keys()].sort().forEach(id => { const { time, on, days, set } = this.reminders.get(id); if (titles.has(id)) list[id] = { time, on, days, set, title: String(titles.get(id)).slice(0, 120) }; });
+    return JSON.stringify({ zone: Intl.DateTimeFormat().resolvedOptions().timeZone, list });
+  }
+  // (a changed reminder goes at once: it can be for the next minute)
+  planSoon(ms = 15000) { this.planDue = true; if (this.planFast) ms = Math.min(ms, 800); clearTimeout(this.planTimer); this.planTimer = setTimeout(() => this.sendPlan(), ms); }
   async sendPlan() {
     clearTimeout(this.planTimer);
     if (!this.planDue || !this.user || !location.protocol.startsWith("http")) return;
     if (!this.ready || this.fromCache) return this.planSoon(30000); // (not from an old copy)
-    this.planDue = false;
+    this.planDue = this.planFast = false;
+    const mine = this.remindersLive ? this.remindText() : null, news = mine && mine !== this.remindSent, uid = this.user.uid;
     try {
-      const res = await fetch("/api/push/plan", { method: "POST", headers: { Authorization: "Bearer " + await this.user.getIdToken(), "Content-Type": "application/json" }, body: JSON.stringify({ people: APP.dayPlan(14) }) });
+      const res = await fetch("/api/push/plan", { method: "POST", headers: { Authorization: "Bearer " + await this.user.getIdToken(), "Content-Type": "application/json" }, body: JSON.stringify({ people: APP.dayPlan(14), tasks: APP.remindTasks(), ...(news ? { mine: JSON.parse(mine) } : {}) }) });
       if (res.status >= 500) this.planSoon(60000);
+      else if (res.ok && news && this.user && this.user.uid === uid) this.remindSent = mine;
     } catch (_) { this.planSoon(60000); }
   }
 
@@ -1582,7 +1612,7 @@ class Team {
   askPush() {
     const bd = this.modal("push-ask", `Get notifications on this ${DEVICE}?`), body = bd.querySelector(".tm-body"), stop = () => { try { localStorage.setItem(PUSH_ASKED, "1"); } catch (_) {} };
     stop(); // asked once, whatever the answer
-    body.innerHTML = `<div class="push-why"><p>This ${DEVICE} will alert you:</p><ul><li>every morning at 8, with your tasks for today</li><li>when someone gives you a task for <b>today</b></li><li>when someone tags you in a comment, like <b>@${esc(String((this.teamData.members[this.user.uid] || {}).name || "you").trim().split(/\s+/)[0])}</b> or <b>@all</b></li></ul><p>You get them even when TreeFlow is closed.</p></div><div class="push-acts"><button type="button" class="btn push-no">Not now</button><button type="button" class="btn btn-primary push-yes">Turn on</button></div>`;
+    body.innerHTML = `<div class="push-why"><p>This ${DEVICE} will alert you:</p><ul><li>every morning at 8, with your tasks for today</li><li>when someone gives you a task for <b>today</b></li><li>when someone tags you in a comment, like <b>@${esc(String((this.teamData.members[this.user.uid] || {}).name || "you").trim().split(/\s+/)[0])}</b> or <b>@all</b></li><li>at the time of a reminder you set on a task</li></ul><p>You get them even when TreeFlow is closed.</p></div><div class="push-acts"><button type="button" class="btn push-no">Not now</button><button type="button" class="btn btn-primary push-yes">Turn on</button></div>`;
     const close = () => bd.classList.remove("open");
     body.querySelector(".push-no").addEventListener("click", () => { close(); APP.toast("You can turn them on later: ⋯ › Notifications"); });
     body.querySelector(".push-yes").addEventListener("click", async (e) => { e.currentTarget.disabled = true; const ok = await this.turnOnPush(); close(); if (ok) APP.toast("Notifications are on"); });
@@ -1600,7 +1630,7 @@ class Team {
     const row = (k, on, label, sub) => `<label class="tset-row push-set"><span class="tset-label">${label}<small>${sub}</small></span><span class="switch"><input type="checkbox" data-push="${k}" ${on ? "checked" : ""} /><span></span></span></label>`;
     body.innerHTML = row("on", c.on, `On this ${DEVICE}`, "Each phone or computer has its own switch")
       + (c.on ? row("day", c.day, "Your day, every morning at 8", "How many tasks, and the time planned") + row("task", c.task, "You get a task for today", "Not for other days or tasks without a date") + row("comment", c.comment, "Someone tags you in a comment", "With @your name or @all")
-        + row("done", c.done, "A task you gave is finished", "Who finished it") + row("quiet", c.quiet, "Quiet at night", "9 pm to 8 am: they wait until morning")
+        + row("done", c.done, "A task you gave is finished", "Who finished it") + row("quiet", c.quiet, "Quiet at night", "9 pm to 8 am: they wait until morning. Your own reminders still come on time")
         + `<button type="button" class="btn push-test">Send me a test</button>` : "");
     body.querySelectorAll("[data-push]").forEach(inp => inp.addEventListener("change", async () => {
       const k = inp.dataset.push;

@@ -4,7 +4,7 @@ import preview from "./preview.js"; //              /api/preview…  link previe
 import { video, writeSteps } from "./video.js"; // /api/video…    videos on tasks
 import { files } from "./files.js"; //               /api/file…     attachments
 import { voice } from "./voice.js"; //               /api/voice     a task from what you say
-import { push, morning } from "./push.js"; //        /api/push…     notifications
+import { push, morning, remind } from "./push.js"; //        /api/push…     notifications
 import { cost } from "./cost.js"; //                 /api/cost      what it costs (owner)
 
 export default {
@@ -17,8 +17,12 @@ export default {
       return new Response('{"why":"error"}', { status: 500, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
     }
   },
-  // Every 15 minutes (wrangler.jsonc): notifications that waited for the morning
-  scheduled(event, env, ctx) { ctx.waitUntil(morning(env)); },
+  // Every minute (wrangler.jsonc): reminders. Every 15 minutes: the day's tasks at 8, and notifications that waited for the morning
+  scheduled(event, env, ctx) {
+    const at = new Date(event.scheduledTime);
+    ctx.waitUntil(remind(env, at).catch((err) => console.log("remind", String(err))));
+    if (at.getUTCMinutes() % 15 === 0) ctx.waitUntil(morning(env));
+  },
 };
 
 // The background job that writes a video's steps
