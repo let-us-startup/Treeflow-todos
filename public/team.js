@@ -819,7 +819,7 @@ class Team {
     const ta = box.querySelector("textarea"), send = () => { list.hidden = true; this.addComment(ta, taskIdOf()); };
     // "@": the people to tag, above the box
     const list = document.createElement("div");
-    list.className = "tag-list"; list.hidden = true;
+    list.className = "at-list"; list.hidden = true;
     list.setAttribute("role", "listbox"); list.setAttribute("aria-label", "Tag someone");
     box.querySelector(".st-new").appendChild(list);
     const typed = () => { const m = /(?:^|\s)@([^@\n]{0,40})$/.exec(ta.value.slice(0, ta.selectionStart)); return m && ta.selectionStart === ta.selectionEnd ? m[1] : null; };
@@ -1042,7 +1042,7 @@ class Team {
         <div class="st-list"></div>
         <div class="st-new"><textarea class="input" rows="1" maxlength="2000" placeholder="Comment, @ to tag" aria-label="Write a comment"></textarea><button type="button" class="btn btn-primary">Send</button></div>`;
       pg.querySelector(".cp-head .btn").addEventListener("click", () => this.closeCommentsPage());
-      document.addEventListener("keydown", (e) => { if (e.key !== "Escape" || !this.page) return; e.stopPropagation(); const l = pg.querySelector(".tag-list"); if (!l.hidden) l.hidden = true; else this.closeCommentsPage(); }, true);
+      document.addEventListener("keydown", (e) => { if (e.key !== "Escape" || !this.page) return; e.stopPropagation(); const l = pg.querySelector(".at-list"); if (!l.hidden) l.hidden = true; else this.closeCommentsPage(); }, true);
       this.wireComposer(pg, () => this.page && this.page.taskId);
       document.body.appendChild(pg);
     }
