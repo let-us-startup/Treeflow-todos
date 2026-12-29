@@ -223,6 +223,7 @@ class Team {
       subtasks: (task) => this.subtasksOf(task),
       videoSound: (path, sound) => this.videoSound(path, sound),
       videoPart: (path, piece, onSent, onStart) => this.videoPart(path, piece, onSent, onStart),
+      saveTips: (t) => { if (this.user) this.fb.setDoc(this.fb.doc(this.db, "users", this.user.uid, "prefs", "tips"), t, { merge: true }).catch(err => console.warn("Tips not saved:", err.code || err)); },
       saveOrder: (az) => this.saveOrder(az),
       canDeleteView: (v) => (v.scope === "team" ? this.isOwner() : true),
       // A private view became the team's: known at once, so it never drops out of the list in between
@@ -450,6 +451,10 @@ class Team {
       was.forEach((at, id) => { if (at > (this.seen.get(id) || 0)) this.seen.set(id, at); });
       if (this.ready) setTimeout(() => APP.applyRemote(() => {}, { soon: true }), 0);
       this.renderCard();
+    }, (err) => this.listenError(err, "extra")));
+    // Which first-time tips they have seen (asks for metadata too: otherwise "none yet" from the server doesn't come after "none" from the cache)
+    this.unsubs.push(onSnapshot(this.fb.doc(this.db, "users", this.user.uid, "prefs", "tips"), { includeMetadataChanges: true }, (snap) => {
+      if (!snap.metadata.hasPendingWrites && (snap.exists() || !snap.metadata.fromCache)) APP.tipsFrom(this.user.uid, snap.exists() ? snap.data() : {});
     }, (err) => this.listenError(err, "extra")));
     // Their private comments (🔒), kept in their own space: the rules let nobody else read it
     this.unsubs.push(onSnapshot(collection(this.db, "users", this.user.uid, "private"), (snap) => {
