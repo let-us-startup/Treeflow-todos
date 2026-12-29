@@ -7584,17 +7584,22 @@
         saveState();
         renderAll();
       }
-      // Tapping Activity starts with what happened last, of everyone. Going on to Plan or Execute puts your people filter back.
-      let actPeopleBack = null;
+      // Tapping Plan or Activity starts with everyone (Activity with what happened last). Going on to Execute puts your people filter back.
+      let peopleBack = null;
       function modeTapped(mode) {
-        const plainTap = !searching() && !state.searchBack && !chatOn();
-        if (plainTap && mode === "recent" && viewMode(state.activeViewId) !== "recent") {
-          actType = "recents";
-          actPeopleBack = { was: state.personFilter };
+        if (mode === "plan" && state.searchBack && !chatOn()) endSearch(true); // the search ends first: it brings your filter back
+        const plainTap = !searching() && !state.searchBack && !chatOn(), from = viewMode(state.activeViewId);
+        const inExecute = from === "execute" && !state.focusedTaskId; // a task opened from Plan or Activity can show Execute's views
+        if (plainTap && (mode === "plan" || (mode === "recent" && from !== "recent"))) {
+          if (mode === "recent") actType = "recents";
+          if (!peopleBack || inExecute || (from !== mode && state.personFilter)) peopleBack = { was: state.personFilter };
+          const redraw = from === mode && state.personFilter; // already there: opening it again would only scroll up
           state.personFilter = null; assigneeMemo = null;
-        } else if (mode !== "recent" && actPeopleBack) {
-          if (plainTap && viewMode(state.activeViewId) === "recent" && !state.personFilter) { state.personFilter = actPeopleBack.was; assigneeMemo = null; }
-          actPeopleBack = null;
+          saveState();
+          if (redraw) renderAll();
+        } else if (mode === "execute" && peopleBack) {
+          if (plainTap && !inExecute && !state.personFilter) { state.personFilter = peopleBack.was; assigneeMemo = null; }
+          peopleBack = null;
         }
         openMode(mode);
       }

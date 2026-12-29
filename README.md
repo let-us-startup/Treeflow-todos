@@ -71,6 +71,7 @@ On the hosted site, TreeFlow is a shared team space: sign in with Google, invite
   - tasks done per week over the last 6 weeks.
   Finishing a task records who finished it and when.
 - **Comments** in the task sheet, plus who created and last edited the task. A 💬 count shows on the row.
+- **Plan starts with everyone:** tapping Plan always shows everyone's tasks. Your own people filter is back in Execute.
 - **Activity:** what each person finished, added, changed and commented, day by day, with the day's completed work. Changes are recorded in `teams/main/activity`. A task's comments page shows them between the comments.
 - **Collapsed folders** follow you across your devices (each person has their own).
 - **Backup** (owner, ⋯ → Download team backup): a JSON file with tasks, comments, views, tags and members.

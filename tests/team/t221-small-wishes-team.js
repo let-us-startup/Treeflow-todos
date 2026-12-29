@@ -18,6 +18,14 @@ const { ok, wait, until, uidOf, twoPeople, done } = require('./helpers');
   await A.evaluate((me) => { const s = window.TreeFlowApp.getState(); s.personFilter = me; window.TreeFlowApp.render(); }, ua); await A.click('#mode-recent'); await wait(300);
   ok(/Everyone/.test(await A.innerText('#person-filter-chip')) && /Recents/.test(await A.innerText('[data-act-type].active')) && await A.isVisible(`#task-output .task-row[data-task-id="${id}"]`), 'Activity: Recents of everyone');
   await A.click('#mode-execute'); await wait(300); ok(await S('s.personFilter') === ua, 'Execute: yours again');
+  // Plan: always everyone, whatever you had chosen. Execute keeps yours
+  const chip = () => A.innerText('#person-filter-chip'), tap = async (m) => { await A.click('#mode-' + m); await wait(250); };
+  await tap('plan'); ok(/Everyone/.test(await chip()) && await S('s.personFilter') === null, 'Plan: everyone');
+  await tap('recent'); await tap('execute'); ok(await S('s.personFilter') === ua, 'by way of Activity: Execute is still yours');
+  await tap('plan'); await A.evaluate((me) => { window.TreeFlowApp.getState().personFilter = me; window.TreeFlowApp.render(); }, ua); ok(!/Everyone/.test(await chip()), 'a person can be chosen in Plan'); await tap('plan'); ok(/Everyone/.test(await chip()), 'tapping Plan again: everyone');
+  await tap('recent'); await tap('plan'); ok(/Everyone/.test(await chip()), 'from Activity to Plan: everyone'); await tap('execute'); ok(await S('s.personFilter') === ua, 'and Execute is yours');
+  await tap('team'); await tap('plan'); ok(/Everyone/.test(await chip()), 'from Team to Plan: everyone'); await tap('team'); await tap('execute'); ok(await S('s.personFilter') === ua, 'from Plan by way of Team: Execute is yours');
+  await tap('plan'); await A.evaluate((id) => window.TreeFlowApp.openTask(id), id); await wait(250); await tap('execute'); ok(await S('s.personFilter') === ua, 'from a task opened in Plan too');
   // The ⋯ menu: a 🔒 never takes the tap of its row
   await A.click('#btn-more'); await wait(200); ok(await A.evaluate(() => [...document.querySelectorAll('#more-menu .more-item')].filter(e => e.offsetWidth && e.querySelector('.only-me')).every(e => { e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return [.2, .4, .5, .6, .8].every(f => { const h = document.elementFromPoint(r.left + r.width * f, r.top + r.height / 2); return h && !h.closest('.only-me'); }); })), 'every row of the menu works where you tap it'); await A.keyboard.press('Escape');
   await done(A, B); await browser.close();
