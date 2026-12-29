@@ -189,6 +189,7 @@ class Team {
     this.commentDrafts = new Map();   // task id -> a comment typed on the page but not sent: { text, lock }
     this.privates = new Map();        // task id -> this person's private comments on it, oldest first
     this.reminders = new Map();       // task id -> this person's own reminder on it
+    this.unfollowed = new Set();      // the tasks they made whose comments they don't want to be notified of
     this.feeds = new Set();           // the comment feeds that are open, to show a new private comment in
   }
 
@@ -466,6 +467,13 @@ class Team {
       this.remindersLive = !snap.metadata.fromCache;
       if (this.remindersLive && !snap.metadata.hasPendingWrites && this.ready && this.remindSent !== this.remindText()) { this.planFast = true; this.planSoon(); }
     }, (err) => this.listenError(err, "extra")));
+    // What they unfollowed: the same way
+    this.unsubs.push(onSnapshot(collection(this.db, "users", this.user.uid, "unfollowed"), { includeMetadataChanges: true }, (snap) => {
+      this.unfollowed = new Set(snap.docs.map(d => d.id));
+      this.unfollowLive = !snap.metadata.fromCache;
+      this.drawFollow();
+      if (this.remindersLive && this.unfollowLive && !snap.metadata.hasPendingWrites && this.ready && this.remindSent !== this.remindText()) { this.planFast = true; this.planSoon(); }
+    }, (err) => this.listenError(err, "extra")));
     this.unsubs.push(onSnapshot(collection(this.db, "users", this.user.uid, "views"), (snap) => {
       this.personalViews = snap.docs.map(d => ({ ...d.data(), id: d.id, scope: "personal", builtin: false })).filter(v => !this.teamViews.some(t => t.id === v.id));
       this.viewsLoaded.personal = true;
@@ -511,7 +519,8 @@ class Team {
     this.commentDrafts.clear();
     this.privates.clear();
     this.reminders.clear();
-    this.remindersLive = false;
+    this.unfollowed.clear();
+    this.remindersLive = this.unfollowLive = false;
     this.remindSent = null;
     this.viewsLoaded = { team: false, personal: false };
     const box = document.getElementById("team-menu-items");
@@ -787,7 +796,7 @@ class Team {
     this.comments = [];
     this.commentsLoaded = false;
     box.hidden = false;
-    box.innerHTML = `<div class="st-meta"></div><div class="st-head">Comments</div><div class="st-list"><div class="st-empty">Loading…</div></div>
+    box.innerHTML = `<div class="st-meta"></div><div class="st-head">Comments<button type="button" class="follow-btn" hidden></button></div><div class="st-list"><div class="st-empty">Loading…</div></div>
       <div class="st-new">${COMMENT_BOX}</div>`;
     this.wireComposer(box, () => this.sheetTaskId);
     const { onSnapshot, collection, query, orderBy } = this.fb;
@@ -830,6 +839,7 @@ class Team {
       if (t.completed && t.completedBy) parts.push(`done by <b>${esc(this.nameOf(t.completedBy))}</b>${t.completedAt ? " " + esc(this.ago(t.completedAt)) : ""}`);
       meta.innerHTML = parts.join(" · ");
     } else meta.innerHTML = "";
+    this.drawFollow();
     const list = box.querySelector(".st-list");
     if (!this.commentsLoaded) return;
     this.renderCommentList(list, this.withPrivate(this.comments, this.sheetTaskId), this.sheetTaskId);
@@ -1095,7 +1105,7 @@ class Team {
       pg.setAttribute("role", "dialog");
       pg.setAttribute("aria-modal", "true");
       pg.setAttribute("aria-label", "Comments");
-      pg.innerHTML = `<div class="cp-head"><button type="button" class="btn" aria-label="Back">←</button><div class="cp-titles"><h3>Comments &amp; activity</h3><div class="cp-task"></div></div></div>
+      pg.innerHTML = `<div class="cp-head"><button type="button" class="btn" aria-label="Back">←</button><div class="cp-titles"><h3>Comments &amp; activity</h3><div class="cp-task"></div></div><button type="button" class="follow-btn" hidden></button></div>
         <div class="st-list"></div>
         <div class="st-new">${COMMENT_BOX}</div>`;
       pg.querySelector(".cp-head .btn").addEventListener("click", () => this.closeCommentsPage());
@@ -1115,6 +1125,7 @@ class Team {
     ta.dispatchEvent(new Event("input"));
     const page = this.page = this.chatFeed(taskId, () => { if (this.page === page) this.renderCommentsPage(); });
     APP.drawVoice();
+    this.drawFollow();
   }
   // Every comment of a task, with what happened to it (events) in between
   chatFeed(taskId, onChange) {
@@ -1196,8 +1207,8 @@ class Team {
     ta.value = ""; ta.style.height = "auto";
     this.writeActivity([{ id: ref.id, type: "comment", taskId, title: String(this.remoteTasks.get(taskId).title || "").slice(0, 500), text: text.slice(0, 500) }]);
     try { await b.commit(); } catch (err) { ta.value = text; this.writeError(err); return; }
-    const t = this.remoteTasks.get(taskId); // everyone assigned to it, and who is tagged; the others see the dot in TreeFlow
-    if (t) this.tell([...new Set([...APP.effectivePeople(t), ...tagged])].filter(u => u !== this.user.uid).map(u => ({ u, kind: "comment", task: taskId, title: t.title, text })));
+    const t = this.remoteTasks.get(taskId); // everyone assigned to it, who made it, and who is tagged; the others see the dot in TreeFlow
+    if (t) this.tell([...new Set([...APP.effectivePeople(t), t.createdBy, ...tagged])].filter(u => u !== this.user.uid).map(u => ({ u, may: u === t.createdBy && !tagged.includes(u), kind: "comment", task: taskId, title: t.title, text })));
   }
   // A private comment: only in this person's own space, so no count on the task, nothing in the activity, nobody told
   async addPrivate(ta, taskId) {
@@ -1482,12 +1493,12 @@ class Team {
       const t = tasks.get(n.task);
       if (!t || (n.kind === "task" && (APP.finished(t) || !APP.dueToday(t) || !APP.effectivePeople(t).includes(n.u))) || (n.kind === "done" && !APP.finished(t))) return; // undone since
       if (n.kind === "done" && t.parentId && all.some(x => x.kind === "done" && x.u === n.u && x.task === t.parentId)) return; // finished along with its parent
-      const key = n.kind === "comment" ? `c ${n.task} ${n.text}` : `${n.kind} ${n.u}`, g = groups.get(key) || { kind: n.kind, to: new Set(), tasks: new Map(), text: n.text || "" };
-      g.to.add(n.u); g.tasks.set(n.task, t); groups.set(key, g);
+      const key = n.kind === "comment" ? `c ${n.task} ${n.text}` : `${n.kind} ${n.u}`, g = groups.get(key) || { kind: n.kind, to: new Set(), may: new Set(), tasks: new Map(), text: n.text || "" };
+      g.to.add(n.u); if (n.may) g.may.add(n.u); g.tasks.set(n.task, t); groups.set(key, g);
     });
     const items = [...groups.values()].map(g => {
       const list = [...g.tasks.values()];
-      return { kind: g.kind, to: [...g.to], n: list.length, task: list[0].id, title: list.slice(0, 3).map(t => t.title).join(", ") + (list.length > 3 ? "…" : ""), list: list.slice(0, 40).map(t => String(t.title).slice(0, 80)), text: g.kind === "comment" ? g.text : "" };
+      return { kind: g.kind, to: [...g.to], ...(g.may.size ? { may: [...g.may] } : {}), n: list.length, task: list[0].id, title: list.slice(0, 3).map(t => t.title).join(", ") + (list.length > 3 ? "…" : ""), list: list.slice(0, 40).map(t => String(t.title).slice(0, 80)), text: g.kind === "comment" ? g.text : "" };
     });
     if (!items.length) return this.waitNews(all, true);
     const uid = this.user.uid;
@@ -1515,11 +1526,30 @@ class Team {
     if (rem) this.reminders.set(id, plain(rem)); else this.reminders.delete(id);
     (rem ? setDoc(ref, plain(rem)) : deleteDoc(ref)).catch(err => this.writeError(err));
   }
-  // This person's reminders for the server: { zone, list: { task: { time, on, days, set, title } } }
+  // Whoever made a task is told of its comments, until they unfollow it (users/{uid}/unfollowed; the server leaves them out)
+  setFollow(id, on) {
+    const { doc, setDoc, deleteDoc } = this.fb, ref = doc(this.db, "users", this.user.uid, "unfollowed", id);
+    if (on) this.unfollowed.delete(id); else this.unfollowed.add(id);
+    (on ? deleteDoc(ref) : setDoc(ref, { at: Date.now() })).catch(err => this.writeError(err));
+    this.drawFollow();
+    APP.toast(on ? "Following: you get a notification for each comment here" : "Unfollowed: no more comment notifications for this task, unless someone tags you");
+  }
+  // The button on the comments page and in the Edit box: only on a task you made
+  drawFollow() {
+    [["comments-page", this.page && this.page.taskId], ["sheet-team", this.sheetTaskId]].forEach(([box, id]) => {
+      const b = $(box) && $(box).querySelector(".follow-btn"), t = id && this.remoteTasks.get(id);
+      if (!b) return;
+      b.hidden = !t || !this.user || t.createdBy !== this.user.uid;
+      b.textContent = this.unfollowed.has(id) ? "Follow" : "Unfollow";
+      b.title = this.unfollowed.has(id) ? "Get notifications for comments on this task again" : "Stop notifications for comments on this task";
+      b.onclick = () => this.setFollow(id, this.unfollowed.has(id));
+    });
+  }
+  // This person's reminders for the server: { zone, list: { task: { time, on, days, set, title } }, off: [tasks they unfollowed] }
   remindText() {
     const st = APP.getState(), titles = new Map([...(st.trash || []), ...st.tasks].map(t => [t.id, t.title])), list = {};
     [...this.reminders.keys()].sort().forEach(id => { const { time, on, days, set } = this.reminders.get(id); if (titles.has(id)) list[id] = { time, on, days, set, title: String(titles.get(id)).slice(0, 120) }; });
-    return JSON.stringify({ zone: Intl.DateTimeFormat().resolvedOptions().timeZone, list });
+    return JSON.stringify({ zone: Intl.DateTimeFormat().resolvedOptions().timeZone, list, ...(this.unfollowLive ? { off: [...this.unfollowed].filter(id => titles.has(id)).sort() } : {}) });
   }
   // (a changed reminder goes at once: it can be for the next minute)
   planSoon(ms = 15000) { this.planDue = true; if (this.planFast) ms = Math.min(ms, 800); clearTimeout(this.planTimer); this.planTimer = setTimeout(() => this.sendPlan(), ms); }
@@ -1618,7 +1648,7 @@ class Team {
   askPush() {
     const bd = this.modal("push-ask", `Get notifications on this ${DEVICE}?`), body = bd.querySelector(".tm-body"), stop = () => { try { localStorage.setItem(PUSH_ASKED, "1"); } catch (_) {} };
     stop(); // asked once, whatever the answer
-    body.innerHTML = `<div class="push-why"><p>This ${DEVICE} will alert you:</p><ul><li>every morning at 8, with your tasks for today</li><li>when someone gives you a task for <b>today</b></li><li>when someone comments on a task assigned to you, or tags you like <b>@${esc(String((this.teamData.members[this.user.uid] || {}).name || "you").trim().split(/\s+/)[0])}</b> or <b>@all</b></li><li>at the time of a reminder you set on a task</li></ul><p>You get them even when TreeFlow is closed.</p></div><div class="push-acts"><button type="button" class="btn push-no">Not now</button><button type="button" class="btn btn-primary push-yes">Turn on</button></div>`;
+    body.innerHTML = `<div class="push-why"><p>This ${DEVICE} will alert you:</p><ul><li>every morning at 8, with your tasks for today</li><li>when someone gives you a task for <b>today</b></li><li>when someone comments on a task you made or were given, or tags you like <b>@${esc(String((this.teamData.members[this.user.uid] || {}).name || "you").trim().split(/\s+/)[0])}</b> or <b>@all</b></li><li>at the time of a reminder you set on a task</li></ul><p>You get them even when TreeFlow is closed.</p></div><div class="push-acts"><button type="button" class="btn push-no">Not now</button><button type="button" class="btn btn-primary push-yes">Turn on</button></div>`;
     const close = () => bd.classList.remove("open");
     body.querySelector(".push-no").addEventListener("click", () => { close(); APP.toast("You can turn them on later: ⋯ › Notifications"); });
     body.querySelector(".push-yes").addEventListener("click", async (e) => { e.currentTarget.disabled = true; const ok = await this.turnOnPush(); close(); if (ok) APP.toast("Notifications are on"); });
@@ -1635,7 +1665,7 @@ class Team {
     if (Notification.permission === "denied") return note("They are blocked for this site. Open the browser's site settings, allow notifications for TreeFlow, then come back here.");
     const row = (k, on, label, sub) => `<label class="tset-row push-set"><span class="tset-label">${label}<small>${sub}</small></span><span class="switch"><input type="checkbox" data-push="${k}" ${on ? "checked" : ""} /><span></span></span></label>`;
     body.innerHTML = row("on", c.on, `On this ${DEVICE}`, "Each phone or computer has its own switch")
-      + (c.on ? row("day", c.day, "Your day, every morning at 8", "How many tasks, and the time planned") + row("task", c.task, "You get a task for today", "Not for other days or tasks without a date") + row("comment", c.comment, "A comment for you", "On a task assigned to you, or with @your name or @all")
+      + (c.on ? row("day", c.day, "Your day, every morning at 8", "How many tasks, and the time planned") + row("task", c.task, "You get a task for today", "Not for other days or tasks without a date") + row("comment", c.comment, "A comment for you", "On a task you made or were given, or with @your name or @all")
         + row("done", c.done, "A task you gave is finished", "Who finished it") + row("quiet", c.quiet, "Quiet at night", "9 pm to 8 am: they wait until morning. Your own reminders still come on time")
         + `<button type="button" class="btn push-test">Send me a test</button>` : "");
     body.querySelectorAll("[data-push]").forEach(inp => inp.addEventListener("change", async () => {
