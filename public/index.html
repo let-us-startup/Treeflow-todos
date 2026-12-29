@@ -12395,6 +12395,29 @@
         return goals.filter(t => theirs.has(t.id) || personFilterOk(t)).sort((a, b) => manualOrderKey(a) - manualOrderKey(b));
       }
       const GOALS_GROUP = { id: "goals", name: "🎯 Goals" };
+      // A goal waits for its day like a priority task does (priorityDay): until its start date, or its due date without a start,
+      // it's under "Coming up" at the end of Goals. One that repeats comes on its days. Folders have no dates, so never wait.
+      function goalDay(t) {
+        if (t.isFolder) return "";
+        const days = repeatDaysOf(t);
+        return priorityDay(t) || (days.length ? nextRepeatDate(days, daysFromNowISO(0), true) : "");
+      }
+      function goalWaits(t) { return !isDoneNow(t) && goalDay(t) > daysFromNowISO(0); }
+      let goalsComingOpen = false;
+      function appendComingGoals(body, coming, draw) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "prio-coming goals-coming";
+        b.title = "Goals that move up on their day";
+        b.setAttribute("aria-expanded", String(goalsComingOpen));
+        b.innerHTML = `<span>Coming up · ${coming.length}</span><span class="prio-coming-caret" aria-hidden="true">›</span>`;
+        b.addEventListener("click", () => { goalsComingOpen = !goalsComingOpen; renderTaskOutput(); });
+        body.appendChild(b);
+        if (!goalsComingOpen) return;
+        const el = draw(coming);
+        el.classList.add("prio-coming-list");
+        body.appendChild(el);
+      }
       // [{ g, tasks, parts: [{ bucket, tasks }] | null }] for the view on screen: Goals first, then the view's own groups. Inside a task: only groups with something in it.
       function extraGroupsHere() {
         if (!inExecuteView() || searching()) return [];
@@ -12445,7 +12468,8 @@
           if (!every.length && state.focusedTaskId) return;
           const only = strList(g.selectedTagIds).length === 1 ? tagMap.get(g.selectedTagIds[0]) : null;
           const opt = g === GOALS_GROUP ? groupOpt("goals", "goals") : g, spec = g === GOALS_GROUP ? "goals" : "xg", hide = hidesFor(spec, g.id), out = every.filter(t => leftOut(t, hide));
-          const left = every.filter(t => !out.includes(t)), tasks = g === GOALS_GROUP ? inGroupOrder(left, opt) : left, parts = split && split.map(p => ({ ...p, tasks: p.tasks.filter(t => !out.includes(t)) })).filter(p => p.tasks.length);
+          const coming = g === GOALS_GROUP ? every.filter(t => !out.includes(t) && goalWaits(t)).sort((a, b) => goalDay(a).localeCompare(goalDay(b))) : [];
+          const left = every.filter(t => !out.includes(t) && !coming.includes(t)), tasks = g === GOALS_GROUP ? inGroupOrder(left, opt) : left, parts = split && split.map(p => ({ ...p, tasks: p.tasks.filter(t => !out.includes(t)) })).filter(p => p.tasks.length);
           const x = build(XG_KEY + g.id, g.name || "Group", only && only.color, tasks, false, opt);
           x.section.dataset.groupId = g.id;
           x.section.dataset.bucket = XG_KEY + g.id;
@@ -12468,6 +12492,8 @@
             x.body.appendChild(y.section);
           });
           else if (tasks.length) x.body.appendChild(listOf(tasks));
+          else if (coming.length) x.body.innerHTML = `<p class="extra-empty">No goals for today.</p>`;
+          if (coming.length) appendComingGoals(x.body, coming, listOf);
           appendLeftOut(x.body, out, spec, g.id, listOf);
           container.appendChild(x.section);
         });
