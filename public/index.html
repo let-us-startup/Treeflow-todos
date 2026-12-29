@@ -6039,6 +6039,11 @@
       setInterval(emptyOldTrash, 10 * 60000);
       setTimeout(emptyOldTrash, 8000);
       document.addEventListener("visibilitychange", () => { if (!document.hidden) setTimeout(emptyOldTrash, 3000); });
+      // Left open overnight: draw the new day's lists (what was done for today is back)
+      let drawnDay = daysFromNowISO(0);
+      const drawNewDay = () => { if (!document.hidden && drawnDay !== daysFromNowISO(0)) { drawnDay = daysFromNowISO(0); renderAll(); } };
+      document.addEventListener("visibilitychange", drawNewDay);
+      setInterval(drawNewDay, 60000);
       function openTrash() { videoBox("trash-backdrop", "Trash"); drawTrash(); }
       function drawTrash() {
         const bd = document.getElementById("trash-backdrop");
@@ -6314,7 +6319,7 @@
         return true;
       }
       function openPriorities() {
-        const candidates = state.tasks.filter(t => isPriority(t) && !isDoneNow(t) && !isParked(t) && personFilterOk(t));
+        const candidates = state.tasks.filter(t => isPriority(t) && !isDoneNow(t) && !restsToday(t) && !isParked(t) && personFilterOk(t));
         let allSubtasksDone = () => false;
         if (state.hideDoneParents && candidates.length) {
           const childrenMap = getChildrenMap(state.tasks);
@@ -6650,7 +6655,7 @@
       // Subtasks of this parent that count as done (ticked, done today, or all their own subtasks done).
       function doneKidsOf(task) {
         const kids = getEstimates().kids.get(task.id) || [];
-        return kids.filter(k => !k.isFolder && (isDoneNow(k) || lastHiddenInfo.ids.has(k.id)));
+        return kids.filter(k => !k.isFolder && (isDoneNow(k) || offToday(k) || lastHiddenInfo.ids.has(k.id)));
       }
       function toggleDoneUnder(task, shownNow) {
         if (!shownNow) {
@@ -8252,7 +8257,7 @@
         return (statusFilterOn() && state.statusFilter.includes(id)) || state.groupByPrimary === "status" || state.groupBySecondary === "status";
       }
       function doneIsHidden(task, revealIds) {
-        return !state.showCompleted && isDoneNow(task) && !state.showHiddenParents && !(revealIds && revealIds.has(task.id)) && !doneShownUnder(task) && !doneStatusAsked(task);
+        return !state.showCompleted && (isDoneNow(task) || restsToday(task)) && !state.showHiddenParents && !(revealIds && revealIds.has(task.id)) && !doneShownUnder(task) && !doneStatusAsked(task);
       }
       // Due filter: Today (incl. overdue), This week (up to Sunday, incl. overdue), No date. Picks combine (either).
       function dueFilterOn() { return Array.isArray(state.dueFilter) && state.dueFilter.length > 0; }
@@ -8272,9 +8277,52 @@
       }
       // Not a status of its own: a repeating task whose round is done. It comes back on its next day.
       const DONE_TODAY = { id: "today", name: "Done for today", color: "#10b981", done: true };
+      // A task with a start and a due date has it too, from its start until the day before it is due (on the last day, Closed
+      // finishes it). dayDone = { person ("_" when not shared): when they said so }: it counts on that day only.
+      function inRangeToday(task) {
+        const today = daysFromNowISO(0);
+        return Boolean(task && !task.isFolder && !task.completed && task.startDate && task.dueDate && task.startDate <= today && today < task.dueDate && !repeatDaysOf(task).length);
+      }
+      function offToday(task, uid) {
+        if (!task || !task.dayDone || !inRangeToday(task)) return false;
+        const who = uid === undefined ? viewUid() : uid, today = daysFromNowISO(0), on = (k) => task.dayDone[k] > 0 && isoOfMs(task.dayDone[k]) === today;
+        if (isDoneNow(task, who)) return false;
+        if (!(teamOn() && isShared(task))) return on("_");
+        return ownStatusFor(task, who) ? on(who) : effectivePeople(task).every(u => on(u) || finishedFor(task, u));
+      }
+      // Out of the lists for today: itself, or with its parent when it has no people or dates of its own (not when you opened that parent)
+      function restsToday(task) {
+        for (let t = task, guard = 0; t && guard++ < 200; t = parentOf(t)) {
+          if (offToday(t)) return true;
+          if (t.isFolder || !t.parentId || t.parentId === state.focusedTaskId || t.startDate || t.dueDate || peopleOf(t).length || repeatDaysOf(t).length) return false;
+        }
+        return false;
+      }
+      function setDayDone(task, uid, on) {
+        const key = uid || "_", today = daysFromNowISO(0), now = Date.now();
+        const d = Object.fromEntries(Object.entries(task.dayDone || {}).filter(([k, at]) => k !== key && isoOfMs(at) === today));
+        if (on) d[key] = now;
+        if (Object.keys(d).length) task.dayDone = d; else if (task.dayDone) task.dayDone = null;
+        task.updatedAt = now;
+      }
+      function restForToday(task, uid) {
+        if (!inRangeToday(task)) { showToast("Done for today works from the start date until the day before it is due"); return; }
+        const was = task.statusLast;
+        setDayDone(task, uid, true);
+        task.statusLast = teamOn() ? { at: Date.now(), id: "today", by: myUid() } : { at: Date.now(), id: "today" };
+        saveState(); renderAll();
+        showToastUndo(`Done for today${uid && uid !== myUid() ? ` for ${firstName(memberOf(uid) || {})}` : ""} · back tomorrow`, () => {
+          const t = state.tasks.find(x => x.id === task.id);
+          if (!t) return;
+          setDayDone(t, uid, false);
+          if (was) t.statusLast = was; else delete t.statusLast;
+          saveState(); renderAll();
+        });
+      }
       // The line marked in the status box: on a repeating task "Done for today" and "Closed" (it has ended) are two things
       function statusPicked(task, uid) {
         const id = statusOf(task, uid);
+        if (offToday(task, uid)) return "today";
         return id === "closed" && !task.completed && repeatDaysOf(task).length ? "today" : id;
       }
       // The day a repeating task comes back when this round is done
@@ -8307,7 +8355,7 @@
         // A repeating task: Closed ends it, once its subtasks are done. Done for today doesn't ask: they all come back.
         if (rep && id === "closed" && ownerEnds(task)) { showToast("Only the owner can end a shared repeating task"); return; }
         if (rep && id === "closed") { if (!subsHold(task, null, () => setStatus(task, id, uid))) endRepeating(task, own ? who : null); return; }
-        if (id === "today" && !rep) id = "closed";
+        if (id === "today" && !rep) { restForToday(task, own ? who : null); return; }
         const now = Date.now(), prev = statusOf(task, who), wasDone = isDoneNow(task, own ? who : null);
         if (!wasDone && id !== "today" && isDoneStatus(id) && subsHold(task, own ? who : null, () => setStatus(task, id, uid))) return;
         const doneSince = wasDone ? finishedAt(task, own ? who : null) : 0;
@@ -8332,6 +8380,7 @@
           else { if (task.completed) { task.completed = false; task.updatedAt = now; } const e = doneTodayEntry(task, null); if (e) removeRepeatRound(task.id, e.at, true); }
         }
         const t = state.tasks.find(x => x.id === task.id) || task;
+        if (t.dayDone) setDayDone(t, own ? who : null, false); // working on it again today
         if (own) {
           const sb = { ...(t.statusBy || {}) };
           if (id === "open") delete sb[who]; else sb[who] = id;
@@ -8422,14 +8471,14 @@
       const ownerEnds = (task) => teamOn() && !teamApi().isOwner() && !task.completed && repeatDaysOf(task).length > 0 && isShared(task);
       function openStatusPicker(task, uid, onPick) {
         task = state.tasks.find(t => t.id === task.id) || task;
-        const cur = onPick ? onPick.current : statusPicked(task, uid), rep = repeatDaysOf(task).length > 0 && !task.completed, noEnd = ownerEnds(task);
+        const cur = onPick ? onPick.current : statusPicked(task, uid), rep = repeatDaysOf(task).length > 0 && !task.completed, noEnd = ownerEnds(task), range = inRangeToday(task) && !isDoneNow(task, uid);
         const m = teamOn() && isShared(task) && uid && uid !== myUid() ? memberOf(uid) : null;
         const short = task.title ? (task.title.length > 30 ? task.title.slice(0, 30) + "…" : task.title) : "";
         openPickList({
           title: m ? `${firstName(m)}'s status` : short ? `Status · ${short}` : "Status",
-          items: [...(rep ? [DONE_TODAY] : []), ...statusList()].map(s => ({
+          items: [...(rep || range ? [DONE_TODAY] : []), ...statusList()].map(s => ({
             id: s.id === "today" ? "pick-done-today" : "",
-            html: `${s.id === "today" ? `<span class="today-tick" aria-hidden="true">✓</span>` : statusDot(s)}<span class="pick-main"><span class="pick-name">${escapeHtml(s.name)}</span>${s.id === "today" ? `<span class="pick-sub">Comes back ${escapeHtml(backWord(statusOf(task, uid) === "closed" && task.dueDate > daysFromNowISO(0) ? task.dueDate : roundAfter(task)))}</span>` : rep && s.id === "closed" ? `<span class="pick-sub">${noEnd ? "Only the owner can end it" : `Ends it${teamOn() && isShared(task) ? " for everyone" : ""}, won't repeat again`}</span>` : ""}${s.id !== "today" && s.done && s.id !== "closed" ? `<span class="pick-sub">Counts as done</span>` : ""}${s.later ? `<span class="pick-sub">Not now: out of Execute, back on its due date</span>` : ""}${s.id === "closed" && !rep ? `<span class="pick-sub">Done</span>` : ""}</span>${noEnd && s.id === "closed" ? `<span aria-hidden="true">🔒</span>` : ""}`,
+            html: `${s.id === "today" ? `<span class="today-tick" aria-hidden="true">✓</span>` : statusDot(s)}<span class="pick-main"><span class="pick-name">${escapeHtml(s.name)}</span>${s.id === "today" ? `<span class="pick-sub">Comes back ${escapeHtml(range ? "tomorrow" : backWord(statusOf(task, uid) === "closed" && task.dueDate > daysFromNowISO(0) ? task.dueDate : roundAfter(task)))}</span>` : rep && s.id === "closed" ? `<span class="pick-sub">${noEnd ? "Only the owner can end it" : `Ends it${teamOn() && isShared(task) ? " for everyone" : ""}, won't repeat again`}</span>` : ""}${s.id !== "today" && s.done && s.id !== "closed" ? `<span class="pick-sub">Counts as done</span>` : ""}${s.later ? `<span class="pick-sub">Not now: out of Execute, back on its due date</span>` : ""}${s.id === "closed" && !rep ? `<span class="pick-sub">${range ? "The whole task is finished" : "Done"}</span>` : ""}</span>${noEnd && s.id === "closed" ? `<span aria-hidden="true">🔒</span>` : ""}`,
             selected: s.id === cur, disabled: noEnd && s.id === "closed", disabledTip: "Only the owner can end it",
             onClick: () => { if (onPick) onPick(s.id); else setStatus(task, s.id, uid); }
           })),
@@ -8459,7 +8508,7 @@
           top,
           items: people.map(u => {
             const m = memberOf(u), s = statusById(statusPicked(task, u));
-            const at = s.id === "closed" || s.id === "today" ? (doneByOf(task)[u] || task.completedAt || (doneTodayEntry(task, u) || {}).at) : 0;
+            const at = s.id === "closed" || s.id === "today" ? (doneByOf(task)[u] || task.completedAt || (doneTodayEntry(task, u) || {}).at || (task.dayDone || {})[u]) : 0;
             return { html: `${avatarHtml(m || { uid: u, name: "?" }, "lg")}<span class="pick-main"><span class="pick-name">${m ? escapeHtml(m.name || m.email) + (u === myUid() ? " (you)" : "") : "Removed"}</span><span class="pick-sub">${statusDot(s)}${escapeHtml(s.name)}${at ? " · " + escapeHtml(activityTimeLabel(at)) : ""}</span></span><span class="pick-go" aria-hidden="true">›</span>`,
               onClick: () => openStatusPicker(task, u) };
           })
@@ -11574,6 +11623,7 @@
         if (rDays.length) badges.push(`<span class="mini-badge repeat-badge" title="Repeats ${escapeHtml(repeatLabel(rDays))}">↻ ${escapeHtml(repeatLabel(rDays))}</span>`);
         const doneToday = rDays.length ? doneTodayEntry(task) : null;
         if (doneToday) badges.push(`<button type="button" class="mini-badge repeat-done" data-repeat-undo="${doneToday.at}" title="Done today · tap to undo">✓ Done today</button>`);
+        else if (offToday(task)) badges.push(`<button type="button" class="mini-badge repeat-done" data-rest-undo title="Done for today, back tomorrow · tap to undo">✓ Done today</button>`);
         if (task.isFolder) {
           const open = folderOpenCount(task), later = folderOpenCount(task, true), left = getEstimates().eff(task, "left").min;
           badges.push(`<span class="mini-badge folder-sum" title="Open tasks inside">${open || later ? [open && `${open} open`, later && `${later} later`].filter(Boolean).join(" · ") : allSubtasks.length ? "All done" : "Empty"}${left > 0 ? ` · ${escapeHtml(formatMinutes(left))}` : ""}</span>`);
@@ -11673,6 +11723,14 @@
             el.addEventListener("click", (e) => { e.stopPropagation(); toggleDoneUnder(task, el.dataset.kidDone === "1"); });
           });
           // "✓ Done today": first tap asks, second tap marks it not done
+          metaLine.querySelectorAll("[data-rest-undo]").forEach(el => el.addEventListener("click", (e) => {
+            e.stopPropagation();
+            const own = ownStatusFor(task, viewUid());
+            if (teamOn() && isShared(task) && !own) { openWhoWhere(task); return; }
+            setDayDone(state.tasks.find(t => t.id === task.id) || task, own ? viewUid() : null, false);
+            saveState(); renderAll();
+            showToast("Not done for today · it's back in your list");
+          }));
           metaLine.querySelectorAll("[data-repeat-undo]").forEach(el => {
             let timer = null;
             el.addEventListener("click", (e) => {
@@ -11806,7 +11864,7 @@
         let all;
         try {
           Object.assign(state, { showCompleted: true, hideDoneParents: false, showHiddenParents: false });
-          all = getFilteredTasks().filter(t => isDoneNow(t));
+          all = getFilteredTasks().filter(t => isDoneNow(t) || offToday(t));
         } finally {
           Object.assign(state, saved);
           lastHiddenInfo = savedInfo;
@@ -11816,7 +11874,7 @@
       function appendEndOfListActions(container) {
         // Always there: shows how many completed tasks are hidden, or offers to hide the ones showing.
         const done = completedTasksHere();
-        const shownIds = new Set(getFilteredTasks().filter(t => isDoneNow(t)).map(t => t.id));
+        const shownIds = new Set(getFilteredTasks().filter(t => isDoneNow(t) || offToday(t)).map(t => t.id));
         const hidden = done.filter(t => !shownIds.has(t.id));
         const plural = (n) => `${n} completed ${n === 1 ? "task" : "tasks"}`;
         const withSubs = (list) => {
@@ -12937,7 +12995,7 @@
         menu.dataset.menuKey = "prio:" + taskId;
         const head = document.createElement("div");
         head.className = "prio-menu-head";
-        head.textContent = pos ? (pos === 1 ? "Priority · #1 · Do now" : `Priority · #${pos} of ${total}`) : (isPriority(task) ? (isParked(task) ? "Priority · once it's back from Later" : priorityWaits(task) && !isDoneNow(task) ? `Priority · from ${nearDay(priorityDay(task))}` : "Priority · done") : "Not a priority");
+        head.textContent = pos ? (pos === 1 ? "Priority · #1 · Do now" : `Priority · #${pos} of ${total}`) : (isPriority(task) ? (isParked(task) ? "Priority · once it's back from Later" : priorityWaits(task) && !isDoneNow(task) ? `Priority · from ${nearDay(priorityDay(task))}` : restsToday(task) ? "Priority · back tomorrow" : "Priority · done") : "Not a priority");
         menu.appendChild(head);
         items.forEach(([action, label, hint]) => {
           const b = document.createElement("button");
@@ -13490,6 +13548,8 @@
         if (samePpl) [...new Set([...Object.keys(sb0), ...Object.keys(sb1)])].forEach(u => {
           if ((sb0[u] || "open") !== (sb1[u] || "open")) st.push(statusById(sb1[u] || "open").name + (u === me ? "" : ` for ${who(u)}`));
         });
+        const dd0 = prev.dayDone || {}, dd1 = next.dayDone || {};
+        Object.keys(dd1).forEach(u => { if (dd1[u] !== dd0[u]) st.push("Done for today" + (u === "_" || u === me ? "" : ` for ${who(u)}`)); });
         let done = "";
         if (samePpl || !!prev.completed !== !!next.completed) {
           if (a.has("_") && !b.has("_")) done = "reopened";
