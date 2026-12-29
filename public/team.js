@@ -218,7 +218,7 @@ class Team {
       file: (method, path) => this.videoCall(method, path, null, "/api/file"),
       sendFile: (job, onSent, onStart) => this.sendUp("/api/file/" + job.id, job.blob, { "Content-Type": job.type || "application/octet-stream", "X-File-Name": encodeURIComponent(job.name) }, onSent, onStart),
       token: () => this.user.getIdToken(),
-      voice: (sound, day) => this.voice(sound, day),
+      voice: (sound, day, comment) => this.voice(sound, day, comment),
       videoSound: (path, sound) => this.videoSound(path, sound),
       videoPart: (path, piece, onSent, onStart) => this.videoPart(path, piece, onSent, onStart),
       saveOrder: (az) => this.saveOrder(az),
@@ -787,6 +787,7 @@ class Team {
     if (this.commentUnsub) { try { this.commentUnsub(); } catch (_) {} }
     this.commentUnsub = null;
     this.sheetTaskId = null;
+    APP.drawVoice(); // (a comment being spoken waits)
   }
   ago(ms) {
     if (!ms) return "";
@@ -881,6 +882,7 @@ class Team {
       if (e.key === "Enter") { e.stopPropagation(); if (!e.shiftKey) { e.preventDefault(); send(); } }
     });
     box.querySelector(".st-new .btn").addEventListener("click", send);
+    APP.wireTalk(box, taskIdOf, (on) => this.setLock(box, on)); // 🎤
   }
   // 🔒 on or off in a comment box
   setLock(box, on) {
@@ -926,9 +928,9 @@ class Team {
     const res = await fetch("/api/video" + path, { method: "PUT", headers: { Authorization: "Bearer " + await this.user.getIdToken(), "Content-Type": sound.type }, body: sound });
     return res.json();
   }
-  // A task from what was said: worker/voice.js
-  async voice(sound, day) {
-    const res = await fetch("/api/voice", { method: "POST", headers: { Authorization: "Bearer " + await this.user.getIdToken(), "Content-Type": sound.type, "X-Day": day }, body: sound, signal: AbortSignal.timeout ? AbortSignal.timeout(180000) : undefined });
+  // A task, or a comment, from what was said: worker/voice.js
+  async voice(sound, day, comment) {
+    const res = await fetch("/api/voice", { method: "POST", headers: { Authorization: "Bearer " + await this.user.getIdToken(), "Content-Type": sound.type, "X-Day": day, ...(comment ? { "X-For": "comment" } : {}) }, body: sound, signal: AbortSignal.timeout ? AbortSignal.timeout(180000) : undefined });
     return res.json();
   }
   // One piece of an upload (XHR: fetch can't say how much has been sent)
@@ -1078,8 +1080,8 @@ class Team {
         <div class="st-new">${COMMENT_BOX}</div>`;
       pg.querySelector(".cp-head .btn").addEventListener("click", () => this.closeCommentsPage());
       document.addEventListener("keydown", (e) => { if (e.key !== "Escape" || !this.page) return; e.stopPropagation(); const l = pg.querySelector(".at-list"); if (!l.hidden) l.hidden = true; else this.closeCommentsPage(); }, true);
-      this.wireComposer(pg, () => this.page && this.page.taskId);
       document.body.appendChild(pg);
+      this.wireComposer(pg, () => this.page && this.page.taskId);
     }
     this.closeCommentsPage();
     const t = this.remoteTasks.get(taskId) || {};
@@ -1092,6 +1094,7 @@ class Team {
     pg.classList.add("open");
     ta.dispatchEvent(new Event("input"));
     const page = this.page = this.chatFeed(taskId, () => { if (this.page === page) this.renderCommentsPage(); });
+    APP.drawVoice();
   }
   // Every comment of a task, with what happened to it (events) in between
   chatFeed(taskId, onChange) {
@@ -1155,6 +1158,7 @@ class Team {
     this.page.unsub();
     this.page = null;
     pg.classList.remove("open");
+    APP.drawVoice(); // (a comment being spoken waits)
     const el = $("focused-root-comments");
     if (el) el.focus({ preventScroll: true });
   }
@@ -1797,7 +1801,7 @@ class Team {
     const row = (icon, title, end, sub = "", more = "") => `<div class="cost-row"><span aria-hidden="true">${icon}</span><div class="cost-main"><div class="cost-top"><span>${title}</span>${end}</div>${sub ? `<small>${sub}</small>` : ""}${more}</div></div>`;
     const bill = (url, what) => `<a class="cost-bill" href="${url}" target="_blank" rel="noopener" aria-label="Open the ${what} bill">Open bill ›</a>`;
     body.innerHTML = `<div class="cost-month"><b>${name} · ${this.about(this.monthCost(x), true)}</b><button type="button" class="icon-btn" data-go="-1" aria-label="Month before" ${at ? "" : "disabled"}>‹</button><button type="button" class="icon-btn" data-go="1" aria-label="Next month" ${last ? "disabled" : ""}>›</button></div>`
-      + row("✨", "AI steps", `<b>${this.rupees(x.ai)}</b>`, (n ? `${n} ${n === 1 ? "recording" : `recordings · about ${this.rupees((x.ai - (x.voiceAi || 0)) / n)} each`}` : "No recordings") + (x.voices ? `<br>${x.voices} ${x.voices === 1 ? "voice task" : "voice tasks"} · about ${this.rupees(x.voiceAi / x.voices)} each` : "") + (first ? `<br>Counted from ${new Date(data.since + "T12:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short" })}` : ""), bill("https://aistudio.google.com/spend", "Google AI"))
+      + row("✨", "AI steps", `<b>${this.rupees(x.ai)}</b>`, (n ? `${n} ${n === 1 ? "recording" : `recordings · about ${this.rupees((x.ai - (x.voiceAi || 0)) / n)} each`}` : "No recordings") + (x.voices ? `<br>${x.voices} ${x.voices === 1 ? "voice task or comment" : "voice tasks and comments"} · about ${this.rupees(x.voiceAi / x.voices)} each` : "") + (first ? `<br>Counted from ${new Date(data.since + "T12:00:00Z").toLocaleDateString("en-GB", { day: "numeric", month: "short" })}` : ""), bill("https://aistudio.google.com/spend", "Google AI"))
       + row("📦", "Storage", `<b>${this.rupees(x.storage)}</b>`, `${used > data.free ? `${this.gb(used)} · the first ${this.gb(data.free)} are free` : `${this.gb(used)} of ${this.gb(data.free)} free`}${last ? "" : " (without what was deleted since)"}`, `<div class="cost-bar" aria-hidden="true">${used ? `<i style="width:${Math.min(100, used / data.free * 100)}%"></i>` : ""}</div><small>Recordings ${this.gb(x.videos)} · Files ${this.gb(x.files)}</small>` + bill("https://dash.cloudflare.com/?to=/:account/billing", "Cloudflare storage"))
       + row("☁", "Website (Cloudflare)", bill("https://dash.cloudflare.com/?to=/:account/billing", "Cloudflare"))
       + row("🔥", "Tasks and sign-in (Firebase)", bill("https://console.firebase.google.com/project/treeflow-teams/usage", "Firebase"))

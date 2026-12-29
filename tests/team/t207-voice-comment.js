@@ -1,0 +1,43 @@
+// 🎤 in the comment box: what you say becomes a short comment in the box; it is sent only with Send (worker/voice.js, X-For: comment).
+const { chromium } = require('playwright');
+const { ok, wait, until, local, shot, twoPeople, done } = require('./helpers');
+(async () => {
+  const { w, ai, ctl, store, serve, log } = await require('./video-server')();
+  const browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] }), { A, B } = await twoPeople(browser);
+  for (const P of [A, B]) { await P.context().route(/\/api\/(video|file|cost|voice)/, serve); await P.context().grantPermissions(['microphone']); await P.reload(); await until(() => P.evaluate(() => window.__tfTeam && window.__tfTeam.ready), 15000); }
+  await local(A, `const n = Date.now(); for (const id of ['Pay', 'Other']) st.tasks.push({ id, title: id, description: '', parentId: null, completed: false, tagIds: [], createdAt: n, updatedAt: n });`);
+  await until(() => B.evaluate(() => window.TreeFlowApp.getState().tasks.length === 2));
+  const P = '#comments-page ', S = '#sheet-team ', open = (id, p = A) => p.evaluate((i) => window.TreeFlowApp.team.openComments(i), id), close = () => A.click(P + '.cp-head .btn');
+  const speak = async (at = P, ms = 1200) => { await until(() => A.isVisible(at + '.talk-mic')); await A.locator(at + '.talk-mic').tap(); await A.waitForSelector(at + '.v-done'); await wait(ms); }, bar = (at = P) => A.innerText(at + '.voice-bar').then(t => t.replace(/\s+/g, ' ').trim()), val = (at = P) => A.inputValue(at + 'textarea'), voices = () => log.filter(x => x === 'POST /api/voice').length;
+  const fits = () => A.evaluate(() => { const out = [...document.querySelectorAll('#comments-page .st-new *')].filter(e => { const r = e.getBoundingClientRect(); return r.width && (r.right > innerWidth + 1 || r.left < 0); }); return !out.length && document.documentElement.scrollWidth <= innerWidth + 1; });
+  // ---- the whole way
+  ai.comment = 'Can @Dev test the refund page by Friday? I fixed the  Pay button.';
+  await open('Pay'); ok(await until(() => A.isVisible(P + '.talk-mic')) && await fits(), 'the microphone is in the comment box'); await shot(A, 't207-box');
+  await speak(); ok(/^0:0\d Cancel Done$/.test(await bar()) && !(await A.isVisible(P + 'textarea')) && !(await A.isVisible(P + '.st-new > .btn')) && await fits(), 'speaking: the bar takes the place of the box: ' + await bar());
+  ok(await until(() => A.$$eval(P + '.v-level i', l => l.some(x => parseFloat(x.style.transform.slice(7)) > 0.1)), 5000), 'the bars move with the voice'); await shot(A, 't207-rec');
+  let go; ai.hold = new Promise(r => { go = r; }); await A.locator(P + '.v-done').tap(); ok(await until(async () => /Writing the comment/.test(await bar())), 'writing'); await shot(A, 't207-busy'); go(); ai.hold = null;
+  const said = 'Can Dev test the refund page by Friday? I fixed the Pay button.'; ok(await until(async () => await val() === said) && await A.isVisible(P + 'textarea') && !(await A.isVisible(P + '.voice-bar')), 'in the box, nobody tagged by accident: ' + await val()); await shot(A, 't207-text');
+  const call = ai.calls.filter(c => c.parts && c.parts[0].inlineData).pop(); ok(/a comment for a task/.test(call.parts[1].text) && !/what a new task is/.test(call.parts[1].text) && /^audio\//.test(call.parts[0].inlineData.mimeType), 'asked for a comment, not for a task');
+  await wait(400); ok(!(await B.evaluate(() => window.TreeFlowApp.getState().tasks.find(t => t.id === 'Pay').commentCount)), 'not sent by itself');
+  ai.comment = 'And one more thing.'; await speak(); await A.locator(P + '.v-done').tap(); ok(await until(async () => await val() === said + '\nAnd one more thing.'), 'a second time: added below');
+  await A.locator(P + '.st-new > .btn').tap(); await open('Pay', B); ok(await until(async () => /refund page by Friday/.test(await B.innerText(P + '.st-list'))), 'Send: the teammate has it'); ok(await until(() => B.isVisible(P + '.talk-mic')), 'teammates have the microphone too');
+  ok([...store.keys()].every(k => /cost-|^keys\//.test(k)), 'nothing of the recording is stored');
+  // ---- cancel, trouble, nothing heard
+  const n = voices(); await A.fill(P + 'textarea', 'Typed'); await speak(); await A.locator(P + '.v-cancel').tap(); await wait(300); ok(voices() === n && await val() === 'Typed' && await A.isVisible(P + '.talk-mic'), 'Cancel: nothing is sent, typed words stay'); await A.fill(P + 'textarea', '');
+  ctl.down = true; await speak(); await A.locator(P + '.v-done').tap(); ok(await until(async () => /Couldn't write it/.test(await bar())) && await A.isVisible(P + 'textarea') && await fits(), 'no internet: ' + await bar()); await shot(A, 't207-stuck'); ctl.down = false; await A.locator(P + '.v-again').tap(); ok(await until(async () => await val() === 'And one more thing.'), 'Try again'); await A.fill(P + 'textarea', '');
+  ai.comment = ''; await speak(); await A.locator(P + '.v-done').tap(); ok(await until(async () => /No words heard/.test(await bar())), await bar()); await A.locator(P + '.v-again').tap(); await A.waitForSelector(P + '.v-done'); await A.locator(P + '.v-cancel').tap();
+  // ---- closed while speaking or writing: it waits in its own task, and a private one stays private
+  ai.comment = 'A secret.'; await A.locator(P + '.pv-lock').tap(); await speak(); await close(); await wait(500); await open('Other'); ok(!(await A.isVisible(P + '.voice-bar')), 'not shown in another task'); await A.locator(P + '.talk-mic').tap(); ok(/A recording is waiting in a comment on “Pay”/.test(await A.innerText('#toast')), await A.innerText('#toast'));
+  const locked = () => A.getAttribute(P + '.pv-lock', 'aria-pressed'); ok(await locked() === 'false', 'the other task is not private'); await close(); await open('Pay'); ok(await until(async () => /Your recording · 0:0\d/.test(await bar())) && await locked() === 'true', 'kept, and still private: ' + await bar());
+  await A.locator(P + '.v-again').tap(); ok(await until(async () => await val() === 'A secret.') && await locked() === 'true', 'Use it'); await A.fill(P + 'textarea', '');
+  ai.hold = new Promise(r => { go = r; }); await speak(); await A.locator(P + '.v-done').tap(); await until(async () => /Writing/.test(await bar())); await close(); go(); ai.hold = null; await wait(600); await open('Pay'); ok(await until(async () => await val() === 'A secret.') && await locked() === 'true', 'closed while writing: there next time, private'); await A.fill(P + 'textarea', ''); await close();
+  // ---- the Edit box has two microphones: the task's and the comment's
+  ai.comment = 'From the box.'; await A.evaluate(() => window.TreeFlowApp.openTask('Pay')); await A.locator('#focused-root-edit-btn').tap(); await until(() => A.isVisible(S + '.talk-mic')); await A.locator(S + '.st-new').scrollIntoViewIfNeeded(); await shot(A, 't207-sheet');
+  await speak(S); ok(await A.isVisible('#btn-voice') && !(await A.isVisible('#voice-bar')), 'only the comment is being spoken'); await A.locator('#btn-voice').tap(); ok(/waiting in a comment/.test(await A.innerText('#toast')), 'one recording at a time');
+  const title = await A.inputValue('#task-title-input'); await A.locator(S + '.v-done').tap(); ok(await until(async () => await val(S) === 'From the box.') && await A.inputValue('#task-title-input') === title, 'the comment is written, the task stays'); await A.locator(S + '.st-new > .btn').tap(); ok(await until(async () => /From the box/.test(await A.innerText(S + '.st-list'))), 'sent from there');
+  // ---- the smallest phone, a computer, broken answers
+  await A.evaluate(() => document.getElementById('task-sheet-backdrop').click()); await wait(400); await A.setViewportSize({ width: 360, height: 640 }); await A.evaluate(() => { document.getElementById('toast').style.visibility = 'hidden'; }); await open('Pay'); await wait(200); await shot(A, 't207-small'); ok(await fits() && await A.evaluate(() => { const t = document.querySelector('#comments-page textarea'); return t.offsetHeight <= 42 && t.scrollHeight <= 42; }), 'fits on a small phone, in one line'); await speak(); ok(await fits(), 'also while speaking'); await shot(A, 't207-small-rec'); await A.locator(P + '.v-cancel').tap();
+  await A.setViewportSize({ width: 1200, height: 800 }); await wait(200); await shot(A, 't207-wide'); ok(await fits(), 'and on a computer');
+  const C = w.tidyComment; ok(C('nonsense') === null && C('{"text":5}') === null && C(JSON.stringify({ text: '- One\n\n-  Two a@b.in' })).text === '- One\n- Two a@b.in' && C(JSON.stringify({ text: 'x'.repeat(5000) })).text.length === 2000, 'broken answers are no harm');
+  done(A, B);
+})().catch(e => { console.error(e); process.exit(1); });

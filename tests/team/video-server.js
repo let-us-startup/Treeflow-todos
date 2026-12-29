@@ -29,6 +29,7 @@ module.exports = async function videoServer() {
     if (/enerateContent/.test(u)) {
       call.body = JSON.parse(o.body); call.parts = call.body.contents[0].parts;
       if (ai.fail) return new Response('busy', { status: 503 });
+      if (/a comment for a task/.test(JSON.stringify(call.parts))) { if (ai.hold) await ai.hold; return J(say(JSON.stringify({ text: ai.comment || '' }))); }
       if (/what a new task is/.test(JSON.stringify(call.parts))) { if (ai.hold) await ai.hold; return J(say(JSON.stringify(ai.voice || { title: '' }))); }
       if (u.includes(':generateContent')) return J(say(JSON.stringify({ steps: ai.look || [], brief: ai.lookBrief || undefined })));
       if (ai.hold) await ai.hold;
