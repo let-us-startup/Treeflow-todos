@@ -22,6 +22,11 @@ const { ok, wait, until, local, direct, uidOf, shot, twoPeople, done } = require
   const bx = await B.locator('#prio-lane .task-row').first().boundingBox(); await B.mouse.move(bx.x + 120, bx.y + 20); await B.mouse.down(); await wait(600); ok(!(await B.evaluate(() => document.body.classList.contains('prio-dragging'))), 'holding does not drag'); await B.mouse.up(); await wait(200); await go(B, b);
   await B.tap('.fab-add'); await wait(400); ok(!/Priority/.test(await B.locator('.prop-chip').allInnerTexts().then(x => x.join())), 'no Priority in Add Task'); await B.locator('.sheet.open .sheet-grab').first().tap(); await wait(300);
   ok(/permission-denied/.test(await direct(B, "await f.updateDoc(f.doc(T.teamRef, 'tasks', 'p1'), { prioRank: 9 });")), 'Firebase refuses it too');
+  // Their own box of a priority task: the chip is there to see, not to change, and no Do it now
+  const edit = (p, id) => p.evaluate((i) => document.querySelector(`#task-output .task-row[data-task-id="${i}"] [title^="Edit"]`).click(), id).then(() => wait(400)), chips = (p) => p.locator('#sheet-chips .prop-chip').allInnerTexts().then(x => x.join()), shutSheet = async (p) => { await p.locator('.sheet.open .sheet-grab').first().tap(); await wait(300); };
+  await edit(B, 'p1'); ok(await B.isVisible('#sheet-chips .prio-on') && !/Do it now/.test(await chips(B)), 'member sees Priority, not Do it now: ' + await chips(B)); await shot(B, 't189-chip');
+  await B.tap('#sheet-chips .prio-on'); await wait(150); ok(await B.isVisible('#sheet-chips .prio-on') && /Only the team owner sets priorities/.test(await B.innerText('body')), 'a tap says who sets it, nothing changes'); await shutSheet(B);
+  await edit(B, 'plain'); ok(!/Priority/.test(await chips(B)), 'not on a task without priority'); await shutSheet(B); await go(B, b);
   await go(A, null); ok(await lane(A) === 'p1,p2,p3' && await A.isVisible('#prio-sort-btn') && await A.isVisible('.prio-add-btn'), 'the owner keeps everything');
   await local(A, "st.tasks.find(t => t.id === 'p3').prioRank = 0;"); ok(await until(async () => (await lane(B)) === 'p3,p1'), "the owner's new order arrives");
   // A team from before: switched once

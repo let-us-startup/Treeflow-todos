@@ -15213,11 +15213,15 @@
         prio.setAttribute("aria-pressed", String(modalState.prio));
         prio.innerHTML = `${modalState.prio ? STAR_ON : STAR_OFF}<span>Priority</span>`;
         prio.addEventListener("click", () => {
+          if (!canPrio()) { showToast("Only the team owner sets priorities"); return; }
           modalState.prio = !modalState.prio;
           if (!modalState.prio) modalState.doNow = false;
           renderTaskModalTags();
         });
-        if (!modalState.folder && canPrio()) line.appendChild(prio);
+        // A member who can't set priorities still sees that it is one
+        const prioFixed = !canPrio();
+        if (prioFixed) prio.title = "The team owner sets priorities";
+        if (!modalState.folder && (!prioFixed || modalState.prio)) line.appendChild(prio);
         // Goal: shows in Goals, and above every task under it
         const goal = document.createElement("button");
         goal.type = "button";
