@@ -5,10 +5,10 @@
 //   DELETE /api/push/device   { endpoint } no more
 //   POST   /api/push/test     { endpoint } one to this device
 //   POST   /api/push/plan     { people: { uid: { "2026-01-31": { n, min, list: [titles] } } } } the coming days, for the one at 8 in the morning
-//                              + tasks: { id: "start|due|repeat days|who did their part|day:who is done for that day" } (the open ones) and mine: { zone, list: { id: { time, on, days, set, title } } } (reminders)
-//   POST   /api/push          { items: [{ to: [uid], kind: task | comment | done, task, title, text, n, list: [titles] }] }
+//                              + tasks: { id: "start|due|repeat days|who did their part|day:who is done for that day" } (the open ones) and mine: { zone, list: { id: { time, on, days, set, title } }, off: [tasks they unfollowed] }
+//   POST   /api/push          { items: [{ to: [uid], may: [those of them who can have unfollowed it], kind: task | comment | done, task, title, text, n, list: [titles] }] }
 // At night (9 pm to 8 am where the device is) they are kept, and sent in the morning by the timer in wrangler.jsonc.
-// Storage: push/<uid>/<device>, push-held/<uid>/<device>/<time>-<random>, push-plan, push-remind/<uid> (their reminders), push-reminded/<uid> (what rang), and the keys, made once, in keys/push.
+// Storage: push/<uid>/<device>, push-held/<uid>/<device>/<time>-<random>, push-plan, push-remind/<uid> (their reminders), push-reminded/<uid> (what rang), push-unfollow/<uid>, and the keys, made once, in keys/push.
 import { json, member } from "./video.js";
 const KINDS = ["task", "comment", "done"], NIGHT = [21, 8], MAX_ITEMS = 20, MAX_DEVICES = 8;
 // The browsers' own push services: nothing else is ever called
@@ -64,6 +64,10 @@ export async function push(request, env, url) {
       const list = {}, at = "push-remind/" + who.uid;
       for (const [id, r] of Object.entries(d.mine.list || {}).slice(0, 1000)) if (id.length <= 200 && r && /^([01]\d|2[0-3]):[0-5]\d$/.test(r.time) && ["due", "daily", "days"].includes(r.on)) list[id] = { time: r.time, on: r.on, days: (Array.isArray(r.days) ? r.days : []).filter((n) => Number.isInteger(n) && n >= 0 && n <= 6), set: Number(r.set) || 0, title: cut(r.title, 120) };
       if (Object.keys(list).length) await env.VIDEOS.put(at, JSON.stringify({ zone: zoneOf(d.mine.zone), list })); else await env.VIDEOS.delete(at);
+      if (Array.isArray(d.mine.off)) {
+        const off = d.mine.off.filter((id) => typeof id === "string" && id.length <= 200).slice(0, 5000), to = "push-unfollow/" + who.uid;
+        if (off.length) await env.VIDEOS.put(to, JSON.stringify(off)); else await env.VIDEOS.delete(to);
+      }
     }
     return json({ ok: true });
   }
@@ -71,8 +75,9 @@ export async function push(request, env, url) {
     const from = cut(who.people[who.uid], 40).split(" ")[0] || "Someone", jobs = [];
     for (const it of (Array.isArray(d.items) ? d.items : []).slice(0, MAX_ITEMS)) {
       if (!it || !KINDS.includes(it.kind) || !Array.isArray(it.to)) continue;
-      const note = noteOf(it, from);
-      [...new Set(it.to)].filter((u) => typeof u === "string" && u !== who.uid && Object.hasOwn(who.people, u)).forEach((u) => jobs.push(tell(env, u, it.kind, note, url.origin)));
+      const note = noteOf(it, from), may = it.kind === "comment" && Array.isArray(it.may) ? it.may : [], off = [];
+      for (const u of new Set(may)) { const o = typeof u === "string" && Object.hasOwn(who.people, u) && await env.VIDEOS.get("push-unfollow/" + u); if (o && (await o.json()).includes(it.task)) off.push(u); }
+      [...new Set(it.to)].filter((u) => typeof u === "string" && u !== who.uid && !off.includes(u) && Object.hasOwn(who.people, u)).forEach((u) => jobs.push(tell(env, u, it.kind, note, url.origin)));
     }
     const sent = (await Promise.all(jobs)).reduce((a, b) => a + b, 0);
     return json({ sent });

@@ -9,7 +9,7 @@ A hierarchical task planner in a single HTML file. No build step and no server: 
 - A priority task with a later date waits under "Coming up" until its start date (or its due date when it has no start); "Do it now" starts it today
 - Start and due dates, time estimates with roll-ups ("5 pending · 4h left · Total 5h")
 - Copy link (team mode): 🔗 on a task, ⋯ on a group, or the ⋯ menu for a view. It opens only for signed-in people of the team (`?open=<task>`, `?view=<view>&group=<group>`)
-- Notifications on phones and computers, also when TreeFlow is closed (⋯ › Notifications): the day's tasks and planned time every morning at 8, a task for today given to you (not for other days or undated ones; kept and sent later when there is no internet), a comment on a task assigned to you or one that tags you (`@name` or `@all`), a task you gave is finished; quiet from 9 pm to 8 am
+- Notifications on phones and computers, also when TreeFlow is closed (⋯ › Notifications): the day's tasks and planned time every morning at 8, a task for today given to you (not for other days or undated ones; kept and sent later when there is no internet), a comment on a task you made or were given or one that tags you (`@name` or `@all`), a task you gave is finished; quiet from 9 pm to 8 am
 - Swipe left to delete, right to copy (with undo); deleted tasks stay in Trash (⋯ menu) for 3 days
 - Search and filters, tag groups
 - Export/import JSON backups, ClickUp CSV import; an automatic copy a day is kept on the device for 7 days
