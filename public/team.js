@@ -772,7 +772,7 @@ class Team {
     const groups = {};
     Object.entries(st.collapsedGroupKeys || {}).slice(-400).forEach(([k, v]) => { groups[k] = !!v; });
     const viewOrder = (Array.isArray(st.viewOrder) ? st.viewOrder : []).filter(x => typeof x === "string").slice(0, 200);
-    return { collapsedTaskIds: tasks, collapsedGroupKeys: groups, viewOrder, estimatePicks: Array.isArray(st.estimatePicks) ? st.estimatePicks.slice(0, 24) : null, ...(st.look ? { look: { v: st.look.v, at: st.look.at } } : {}), ...(st.subsSeen ? { subsSeen: Object.fromEntries(Object.entries(st.subsSeen).filter(([k]) => ids.has(k)).slice(-600)) } : {}), ...(st.myHides ? { myHides: plain(st.myHides) } : {}) };
+    return { collapsedTaskIds: tasks, collapsedGroupKeys: groups, viewOrder, estimatePicks: Array.isArray(st.estimatePicks) ? st.estimatePicks.slice(0, 24) : null, ...(st.look ? { look: { v: st.look.v, at: st.look.at } } : {}), ...(st.subsSeen ? { subsSeen: Object.fromEntries(Object.entries(st.subsSeen).filter(([k]) => ids.has(k)).slice(-600)) } : {}), ...(st.myHides ? { myHides: plain(st.myHides) } : {}), ...(st.snoozed ? { snoozed: plain(st.snoozed) } : {}) };
   }
   applyFolds(snap) {
     if (snap.metadata.hasPendingWrites) return;
@@ -791,6 +791,7 @@ class Team {
     const look = d.look && !(st.look && st.look.at > d.look.at) ? d.look : st.look;
     if (d.look) remote.look = d.look;
     if (d.myHides) remote.myHides = d.myHides; // what this person hides in the groups of the team's views
+    if (d.snoozed) remote.snoozed = d.snoozed; // hidden for a few hours: task -> until
     if (d.subsSeen) remote.subsSeen = d.subsSeen;
     const rc = canon(remote);
     this.syncedFolds = rc;
@@ -798,7 +799,7 @@ class Team {
     // Subtasks seen on any device are seen
     const seen = { ...(st.subsSeen || {}) };
     Object.entries(d.subsSeen || {}).forEach(([k, v]) => { if (!(seen[k] >= v)) seen[k] = v; });
-    APP.applyRemote(x => { if (Object.keys(seen).length) x.subsSeen = seen; if (remote.myHides && canon(remote.myHides) !== canon(x.myHides || null)) APP.takeMyHides(x, plain(remote.myHides)); x.collapsedTaskIds = { ...remote.collapsedTaskIds }; x.collapsedGroupKeys = { ...remote.collapsedGroupKeys }; x.viewOrder = [...remote.viewOrder]; if (look && canon(look) !== canon(x.look || null)) { const was = APP.lookNow(); x.look = plain(look); if (APP.lookNow() !== was) APP.lookChanged(); } if (Array.isArray(remote.estimatePicks)) x.estimatePicks = [...remote.estimatePicks]; else delete x.estimatePicks; }, { soon: true });
+    APP.applyRemote(x => { if (Object.keys(seen).length) x.subsSeen = seen; if (remote.myHides && canon(remote.myHides) !== canon(x.myHides || null)) APP.takeMyHides(x, plain(remote.myHides)); if (remote.snoozed) APP.takeSnoozed(x, plain(remote.snoozed)); x.collapsedTaskIds = { ...remote.collapsedTaskIds }; x.collapsedGroupKeys = { ...remote.collapsedGroupKeys }; x.viewOrder = [...remote.viewOrder]; if (look && canon(look) !== canon(x.look || null)) { const was = APP.lookNow(); x.look = plain(look); if (APP.lookNow() !== was) APP.lookChanged(); } if (Array.isArray(remote.estimatePicks)) x.estimatePicks = [...remote.estimatePicks]; else delete x.estimatePicks; }, { soon: true });
   }
   queueFolds(now) {
     clearTimeout(this.foldTimer);
