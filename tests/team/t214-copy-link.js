@@ -18,7 +18,7 @@ const { ok, wait, until, person, gateText, local, uidOf, shot, twoPeople, done, 
   await until(() => B.evaluate(() => window.TreeFlowApp.getState().tasks.some(t => t.id === 'Bye')));
 
   // A task
-  await A.evaluate(() => window.TreeFlowApp.openTask('Child')); await wait(300); await shot(A, 't213-card');
+  await A.evaluate(() => window.TreeFlowApp.openTask('Child')); await wait(300); await shot(A, 't214-card');
   await A.tap('#focused-root-link-btn'); await wait(100); const taskLink = await copied(A);
   ok(/^http:\/\/localhost:8765\/\?open=Child$/.test(taskLink), 'the task: ' + taskLink); ok(/Link copied.*team only/.test(await toast(A)), 'says who can open it');
   await A.tap('#btn-more'); ok(await A.innerText('#btn-copy-place') === 'Copy link to this task', 'also in the menu'); await A.evaluate(() => { window.__copied = ''; }); await A.tap('#btn-copy-place'); ok(await copied(A) === taskLink, 'the same');
@@ -26,12 +26,12 @@ const { ok, wait, until, person, gateText, local, uidOf, shot, twoPeople, done, 
 
   // A view and its groups, from the menu
   await A.evaluate(() => document.querySelector('#top-modes [data-mode="plan"]').click()); await A.evaluate(() => document.querySelector('#top-modes [data-mode="execute"]').click()); await A.evaluate(() => document.querySelector('#views-bar [data-view-id="view-timeline"]').click()); await wait(300);
-  await A.tap('#btn-more'); await shot(A, 't213-more'); ok(/^Copy link to “Timeline”$/.test(await A.innerText('#btn-copy-place')), 'the view, by name'); await A.tap('#btn-copy-place'); ok(/\?view=view-timeline$/.test(await copied(A)), await copied(A));
+  await A.tap('#btn-more'); await shot(A, 't214-more'); ok(/^Copy link to “Timeline”$/.test(await A.innerText('#btn-copy-place')), 'the view, by name'); await A.tap('#btn-copy-place'); ok(/\?view=view-timeline$/.test(await copied(A)), await copied(A));
   await A.evaluate(() => { const s = window.TreeFlowApp.getState(); s.personFilter = null; window.TreeFlowApp.render(); });
-  const groupLink = async (p, key) => { await p.evaluate((k) => [...document.querySelectorAll('.group-section')].find(s => s.dataset.bucket === k).querySelector('.group-menu-btn').click(), key); await wait(150); await shot(p, 't213-menu'); await p.tap('#group-copy-link'); await wait(100); return copied(p); };
+  const groupLink = async (p, key) => { await p.evaluate((k) => [...document.querySelectorAll('.group-section')].find(s => s.dataset.bucket === k).querySelector('.group-menu-btn').click(), key); await wait(150); await shot(p, 't214-menu'); await p.tap('#group-copy-link'); await wait(100); return copied(p); };
   const tom = await groupLink(A, 'timeline::tomorrow'); ok(/view=view-timeline&group=timeline%3A%3Atomorrow$/.test(tom), tom);
   await go(B, tom); await ready(B); ok(await until(async () => (await heads(B)).includes('timeline::tomorrow open')), 'the group is open'); let h = await heads(B); ok(h.filter(x => / open$/.test(x)).length === 1, 'the others are closed: ' + h); ok((await state(B)).view === 'view-timeline' && !(await state(B)).focus, 'in its view, out of the task');
-  ok(await B.evaluate(() => { const r = [...document.querySelectorAll('.group-section')].find(s => s.dataset.bucket === 'timeline::tomorrow').getBoundingClientRect(); return r.top >= document.getElementById('top-chrome').getBoundingClientRect().bottom - 1 && r.top < innerHeight; }), 'and its name is on the screen'); await shot(B, 't213-opened');
+  ok(await B.evaluate(() => { const r = [...document.querySelectorAll('.group-section')].find(s => s.dataset.bucket === 'timeline::tomorrow').getBoundingClientRect(); return r.top >= document.getElementById('top-chrome').getBoundingClientRect().bottom - 1 && r.top < innerHeight; }), 'and its name is on the screen'); await shot(B, 't214-opened');
 
   // Grouped by status without saving the view: the link still leads to that status
   await A.evaluate(() => { const s = window.TreeFlowApp.getState(); s.groupByPrimary = 'status'; s.groupBySecondary = 'none'; s.groupExpansionInitialized = false; window.TreeFlowApp.render(); });
@@ -41,7 +41,7 @@ const { ok, wait, until, person, gateText, local, uidOf, shot, twoPeople, done, 
 
   // Nothing of theirs in it: everyone's with one tap
   const none = 'x?view=view-timeline&group=timeline%3A%3Anone'; await local(A, `st.tasks.forEach(t => { if (['Parent', 'Child', 'Bye'].includes(t.id)) { t.assigneeUids = [a]; t.assigneeUid = a; } });`, a); await until(() => B.evaluate((a) => window.TreeFlowApp.getState().tasks.find(t => t.id === 'Bye').assigneeUid === a, a));
-  await B.evaluate((b) => { window.TreeFlowApp.getState().personFilter = b; window.TreeFlowApp.render(); }, b); await wait(300); await B.evaluate(() => window.TreeFlowApp.openPlace('view-timeline', 'timeline::none')); ok(/None of your tasks/.test(await toast(B)), 'none of yours: ' + await toast(B)); await shot(B, 't213-none'); await B.tap('.toast-undo'); ok(await until(async () => (await heads(B)).includes('timeline::none open')) && await has(B, 'Bye'), "everyone's");
+  await B.evaluate((b) => { window.TreeFlowApp.getState().personFilter = b; window.TreeFlowApp.render(); }, b); await wait(300); await B.evaluate(() => window.TreeFlowApp.openPlace('view-timeline', 'timeline::none')); ok(/None of your tasks/.test(await toast(B)), 'none of yours: ' + await toast(B)); await shot(B, 't214-none'); await B.tap('.toast-undo'); ok(await until(async () => (await heads(B)).includes('timeline::none open')) && await has(B, 'Bye'), "everyone's");
   await B.evaluate(() => window.TreeFlowApp.openPlace('view-timeline', 'timeline::later')); ok(/empty right now/.test(await toast(B)), 'empty: said');
 
   // A private view opens only for its owner
@@ -54,8 +54,8 @@ const { ok, wait, until, person, gateText, local, uidOf, shot, twoPeople, done, 
   await go(B, 'x?open=Bye'); await ready(B); ok(await until(async () => /That task was deleted/.test(await toast(B)), 12000), 'a deleted task: said');
 
   // Signed out on a new phone, and the visit starts afresh: sign in, then the group, not the starting screen
-  const C = await person(browser, 'new phone'); await C.addInitScript(() => { localStorage.setItem('treeflow_team_seen', '1'); }); await go(C, tom); await until(async () => /Sign in/.test(await gateText(C))); ok(/Sign in to open this link/.test(await gateText(C)), 'signed out: why to sign in'); await shot(C, 't213-signin');
-  await C.evaluate((e) => window.__tfTestSignIn(e, 'Dev Eloper'), DEV); await ready(C); ok(await until(async () => (await heads(C)).includes('timeline::tomorrow open')), 'then the group opens'); await wait(1500); h = await heads(C); ok(h.includes('timeline::tomorrow open') && h.filter(x => / open$/.test(x)).length === 1, 'and stays: ' + h); await shot(C, 't213-new-phone');
+  const C = await person(browser, 'new phone'); await C.addInitScript(() => { localStorage.setItem('treeflow_team_seen', '1'); }); await go(C, tom); await until(async () => /Sign in/.test(await gateText(C))); ok(/Sign in to open this link/.test(await gateText(C)), 'signed out: why to sign in'); await shot(C, 't214-signin');
+  await C.evaluate((e) => window.__tfTestSignIn(e, 'Dev Eloper'), DEV); await ready(C); ok(await until(async () => (await heads(C)).includes('timeline::tomorrow open')), 'then the group opens'); await wait(1500); h = await heads(C); ok(h.includes('timeline::tomorrow open') && h.filter(x => / open$/.test(x)).length === 1, 'and stays: ' + h); await shot(C, 't214-new-phone');
   const D = await person(browser, 'task'); await D.addInitScript(() => { localStorage.setItem('treeflow_team_seen', '1'); }); await go(D, taskLink); await until(async () => /Sign in/.test(await gateText(D))); await D.evaluate((e) => window.__tfTestSignIn(e, 'Dev Eloper'), DEV); await ready(D); await until(async () => (await state(D)).focus === 'Child'); await wait(1500); ok((await state(D)).focus === 'Child', 'a task too');
   ok(!C.errs.length && !D.errs.length, 'no errors ' + JSON.stringify([C.errs, D.errs])); done(A, B);
 })().catch(e => { console.log('FAIL', e); process.exit(1); });
