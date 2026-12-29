@@ -6254,7 +6254,7 @@
         if (!c) el.innerHTML = `<button type="button" class="claude-card claude-give"><b>🤖 Give to Claude 🔒</b><small>Claude can read this task and its subtasks</small></button>`;
         else if (c.state === "chg") el.innerHTML = card("The text of this task changed", "Claude has not started. It waits until you agree with the new text.", true) + acts(take, again);
         else if (c.state === "wait") el.innerHTML = card("🤖 With Claude 🔒", "Waiting. Write “do my TreeFlow tasks” in your Claude project.") + acts(take);
-        else el.innerHTML = card(`🤖 ${{ work: "Claude is working on it", live: "Claude: it is live", rev: "Claude: the design is ready", ask: "Claude has a question" }[c.state]} 🔒`, c.text ? escapeHtml(c.text) : c.state === "work" ? `Started ${escapeHtml(activityTimeLabel(c.when))}` : "") + acts(chat, take, c.state === "work" ? "" : again);
+        else el.innerHTML = card(`🤖 ${{ work: "Claude is working on it", live: "Claude: it is live", rev: "Claude: the design is ready", ask: "Claude has a question" }[c.state]} 🔒`, c.text ? escapeHtml(c.text) : c.state === "work" ? `Started ${escapeHtml(activityTimeLabel(c.when))}` : "") + acts(chat, take, c.state === "work" ? "" : c.state === "live" ? again.replace(" btn-primary", "") : again);
         const give = el.querySelector(".claude-give"), back = el.querySelector(".claude-take");
         if (give) give.addEventListener("click", () => { teamApi().claudeGive([task.id]); showToast("Given to Claude"); });
         if (back) back.addEventListener("click", () => { teamApi().claudeTake(task.id); showToast("Taken back. Claude can't see it any more"); });
