@@ -1,6 +1,6 @@
 // "✨ Refine with AI": a typed title and description become a clear task, like the ones from voice (worker/voice.js, /api/refine).
 const { chromium } = require('playwright');
-const { ok, wait, until, shot, twoPeople, done } = require('./helpers');
+const { ok, wait, until, local, shot, twoPeople, done } = require('./helpers');
 (async () => {
   const { w, ai, ctl, serve, log } = await require('./video-server')();
   const browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] }), { A, B } = await twoPeople(browser);
@@ -41,6 +41,12 @@ const { ok, wait, until, shot, twoPeople, done } = require('./helpers');
   await A.tap('#btn-add-subrow'); await A.fill('#sub-list .sub-input', 'Sub'); ai.refined = { title: 'Later', brief: { todo: ['Do it.'] } }; go = hold(); await A.tap(R); await wait(200); await A.locator('#sub-list .sub-more').first().tap(); await wait(400);
   const inside = await A.inputValue(T) === 'Sub' && !(await A.isVisible(R)) && !(await A.$eval(T, e => e.readOnly)); go(); await wait(500); ok(inside && await A.inputValue(T) === 'Sub', "a subtask's details are left alone"); await A.tap('#btn-save-task'); ok(await until(async () => await A.inputValue(T) === 'Later') && /Do it/.test(await A.inputValue(D)), 'it comes when they close');
   await A.fill(T, ''); await A.fill(D, ''); await shut();
+  // ---- a task that was typed earlier, on its own page: the Edit box opens and writes, saved only with Save
+  const C = '.focused-root-card .card-refine', go2 = async (t) => { await A.evaluate((t) => { const s = window.TreeFlowApp.getState(); s.focusedTaskId = s.tasks.find(x => x.title === t).id; window.TreeFlowApp.render(); }, t); await wait(300); }, now = () => A.evaluate(() => window.TreeFlowApp.getState().tasks.find(t => t.id === 'old').title);
+  await local(A, `const n = Date.now(); st.tasks.push({ id: 'old', title: 'old one', description: 'Make the header smaller on phones. Also show the logo on the left side of the page, please.', parentId: null, completed: false, tagIds: [], createdAt: n, updatedAt: n });`);
+  await go2('old one'); ok(await A.locator(C).count() === 1, 'an older task has the button'); await shot(A, 't235-card');
+  ai.refined = { title: 'Make the header smaller', brief: { todo: ['Make the header smaller.', 'Show the logo on the left.'] } }; await A.tap(C); ok(await until(async () => await A.inputValue(T) === 'Make the header smaller') && sent().title === 'old one' && await now() === 'old one', 'written in the Edit box, not saved yet'); await wait(200); await shot(A, 't235-card-edit');
+  await A.tap('#btn-save-task'); ok(await until(async () => await now() === 'Make the header smaller') && await until(async () => await A.locator(C).count() === 0), 'saved; the button is gone'); await A.evaluate(() => { window.TreeFlowApp.getState().focusedTaskId = null; window.TreeFlowApp.render(); });
   // ---- the server's checks, cost, teammate, wide
   ok(!w.tidyRefined('nonsense', []) && /\n\nReferences\nhttps:\/\/a\.b\n\n\(Before/.test(w.tidyRefined('{"title":"T","brief":{"todo":["Go [[KEEP-9]]."]}}', ['https://a.b']).description) && !/KEEP/.test(w.tidyRefined('{"title":"T [[KEEP-1]]","brief":{"todo":["Go [[KEEP-9]]."]}}', []).description), 'a lost link is added at the end');
   const c = await A.evaluate(async () => (await fetch('/api/cost', { headers: { Authorization: 'Bearer ' + await window.TreeFlowApp.team.token() } })).json()), m = c.months.pop(); ok(m.refines >= 5 && m.refineAi > 0 && m.recordings === 0 && m.voices === 0, 'counted on its own: ' + JSON.stringify(m));

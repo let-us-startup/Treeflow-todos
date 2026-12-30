@@ -2467,7 +2467,7 @@
     .sub-btn:disabled { opacity: 0.3; pointer-events: none; }
     .sub-add { margin-top: 6px; height: 32px; padding: 0 10px; border-radius: 8px; font-size: 13px; font-weight: 600; color: var(--accent); border: 1px dashed var(--border-strong); }
     #btn-make-subs { margin-left: 4px; }
-    .card-subs { display: block; height: 40px; margin-top: 12px; }
+    .card-subs, .card-refine { display: inline-block; height: 40px; margin: 12px 8px 0 0; }
     .card-subs[hidden] { display: none; }
     #btn-make-subs[hidden] { display: none; }
     .sub-hint { font-size: 11px; color: var(--text-muted); margin-top: 6px; }
@@ -9612,6 +9612,7 @@
         if (cardFiles && !aiDesc) rootContainer.querySelector(".focused-root-link").before(cardFiles); // right under the description
         if (cardVideo) rootContainer.querySelector(".focused-root-top").after(cardVideo);
         if (aiDesc) { briefBox(rootContainer.querySelector(".focused-root-top"), focusedTask); if (cardFiles) rootContainer.querySelector(".brief-box").after(cardFiles); }
+        drawCardRefine(focusedTask);
         drawCardSubs(focusedTask);
         const forClaude = claudeBox(focusedTask);
         if (forClaude) rootContainer.querySelector("#focused-root-comments").before(forClaude);
@@ -9954,6 +9955,17 @@
           put(ways[ai ? "ai" : "mine"]);
         }, "AI's text", "My text"));
       }
+      // The same on the opened task, until AI has written it: the Edit box opens and writes, so nothing changes before Save
+      function drawCardRefine(task) {
+        const st = task.video && videoStates.get(task.video.id);
+        if (!videosOn() || task.isFolder || task.completed || /Before you start: if any to-do above/.test(task.description || "") || (st && typeof task.video.added !== "number" && stepsBusy(st))) return;
+        const b = document.createElement("button");
+        b.type = "button"; b.className = "sub-add card-refine";
+        b.textContent = "✨ Refine with AI";
+        b.title = "AI writes the title and the description clearly. You check it before it is saved";
+        b.addEventListener("click", () => { openTaskModal({ editTaskId: task.id }); drawRefine(); if (!refiner && !document.getElementById("btn-refine").hidden) refineTask(); });
+        document.querySelector(".focused-root-card").insertBefore(b, document.getElementById("focused-root-comments"));
+      }
       // ---- "✨ Make from description": subtasks from the description as it reads at that moment, only when tapped ----
       let subsMaker = null; // { data } while they are being made
       // The title and the description are still being written from the recording
@@ -9993,7 +10005,8 @@
         if (!busy && (wait || (getChildrenMap(state.tasks).get(task.id) || []).length)) return;
         const b = document.createElement("button");
         b.type = "button"; b.className = "sub-add card-subs";
-        b.textContent = busy ? "✨ Making subtasks… Stop" : "✨ Make subtasks from description";
+        b.textContent = busy ? "✨ Making subtasks… Stop" : "✨ Make subtasks";
+        b.title = "Makes subtasks from the description";
         b.addEventListener("click", () => makeCardSubs(task.id));
         card.insertBefore(b, card.querySelector("#focused-root-comments"));
       }
