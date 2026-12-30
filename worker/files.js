@@ -5,6 +5,7 @@
 //   GET    /api/file-data/<id>/<until>/<signature> the file
 // Needs in wrangler.jsonc: the VIDEOS bucket.
 import { json, member, same, sendStored, sign, LINK_HOURS, TEAM } from "./video.js";
+import { fileStopped } from "./push.js";
 const MAX_FILE = 25 * 1024 * 1024;
 const fileKey = (id) => `${TEAM}/file-${id}`;
 // Only these are shown by the browser. Anything else could be a page with a script in it, which would run as TreeFlow: it is downloaded.
@@ -45,6 +46,7 @@ export async function files(request, env, url) {
   if (!link && method === "DELETE") {
     if (head && !who.owner && by !== who.uid) return json({ why: "not yours" }, 403);
     await env.VIDEOS.delete(fileKey(id));
+    if (!head) await fileStopped(env, id);
     return json({ ok: true });
   }
   return json({}, 405);

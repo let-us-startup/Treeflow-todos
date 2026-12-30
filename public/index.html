@@ -17157,6 +17157,20 @@
         });
         return out;
       }
+      // What you are still uploading for this task or one it is in: its notification waits for that (worker/push.js).
+      // soon: the server doesn't know about one of them yet
+      function uploadsLeft(task) {
+        const byId = new Map(state.tasks.map(t => [t.id, t])), left = [], seen = new Set();
+        let soon = false;
+        for (let t = task; t && !seen.has(t.id); t = byId.get(t.parentId)) {
+          seen.add(t.id);
+          const job = videoJobs.get(t.id);
+          if (t.video && t.video.up && t.video.by === myUid()) left.push("video:" + t.video.id);
+          filesOf(t).forEach(f => { if (f.up && f.by === myUid()) left.push("file:" + f.id); });
+          if (videoComing.has(t.id) || (job && !job.id) || [...fileComing.values()].some(c => c.task === t.id)) soon = true;
+        }
+        return { left, soon };
+      }
       // The window from the task sheet. Nothing is kept until "Set reminder", and saved with the task.
       function openRemind() {
         const ms = modalState, api = teamApi(), old = ms.reminder;
@@ -19679,6 +19693,7 @@
         copyText: (text, said) => copyLinkText(text, said),
         dayPlan,
         remindTasks,
+        uploadsLeft,
         // Your own tasks on the Timeline, where today's come first
         openToday() {
           if (state.focusedTaskId) navigateBreadcrumbTo(null);

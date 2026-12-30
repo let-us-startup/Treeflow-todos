@@ -6,11 +6,12 @@
 //   POST   /api/push/test     { endpoint } one to this device
 //   POST   /api/push/plan     { people: { uid: { "2026-01-31": { n, min, list: [titles] } } } } the coming days, for the one at 8 in the morning
 //                              + tasks: { id: "start|due|repeat days|who did their part|day:who is done for that day" } (the open ones) and mine: { zone, list: { id: { time, on, days, set, title } }, off: [tasks they unfollowed], wake: { id: { at, title } } (hidden until then) }
-//   POST   /api/push          { items: [{ to: [uid], may: [those of them who can have unfollowed it], kind: task | comment | done, task, title, text, n, list: [titles] }] }
+//   POST   /api/push          { items: [{ to: [uid], may: [those of them who can have unfollowed it], kind: task | comment | done, task, title, text, n, list: [titles], wait: ["video:<id>" | "file:<id>"] }] }
+//                              (wait: still being uploaded. The notification goes out when they are there, or after WAIT_MIN minutes without them)
 // At night (9 pm to 8 am where the device is) they are kept, and sent in the morning by the timer in wrangler.jsonc.
-// Storage: push/<uid>/<device>, push-held/<uid>/<device>/<time>-<random>, push-plan, push-remind/<uid> (their reminders), push-reminded/<uid> (what rang), push-unfollow/<uid>, and the keys, made once, in keys/push.
-import { json, member } from "./video.js";
-const KINDS = ["task", "comment", "done"], NIGHT = [21, 8], MAX_ITEMS = 20, MAX_DEVICES = 8;
+// Storage: push/<uid>/<device>, push-held/<uid>/<device>/<time>-<random>, push-plan, push-remind/<uid> (their reminders), push-reminded/<uid> (what rang), push-unfollow/<uid>, push-wait/<time>-<random> (waiting for an upload), and the keys, made once, in keys/push.
+import { json, member, TEAM } from "./video.js";
+const KINDS = ["task", "comment", "done"], NIGHT = [21, 8], MAX_ITEMS = 20, MAX_DEVICES = 8, WAIT_MIN = 10;
 // The browsers' own push services: nothing else is ever called
 const HOSTS = /^(fcm\.googleapis\.com|([\w-]+\.)*push\.services\.mozilla\.com|([\w-]+\.)*push\.apple\.com|([\w-]+\.)*notify\.windows\.com)$/;
 const enc = new TextEncoder();
@@ -76,15 +77,22 @@ export async function push(request, env, url) {
     return json({ ok: true });
   }
   if (!what && method === "POST") {
-    const from = cut(who.people[who.uid], 40).split(" ")[0] || "Someone", jobs = [], told = {}; // told: how many devices of each person a given task reaches
+    const from = cut(who.people[who.uid], 40).split(" ")[0] || "Someone", jobs = [], told = {}, later = {}; // told: how many devices of each person a given task reaches; later: the same, once its upload is there
     for (const it of (Array.isArray(d.items) ? d.items : []).slice(0, MAX_ITEMS)) {
       if (!it || !KINDS.includes(it.kind) || !Array.isArray(it.to)) continue;
       const note = noteOf(it, from), may = it.kind === "comment" && Array.isArray(it.may) ? it.may : [], off = [];
       for (const u of new Set(may)) { const o = typeof u === "string" && Object.hasOwn(who.people, u) && await env.VIDEOS.get("push-unfollow/" + u); if (o && (await o.json()).includes(it.task)) off.push(u); }
-      [...new Set(it.to)].filter((u) => typeof u === "string" && u !== who.uid && !off.includes(u) && Object.hasOwn(who.people, u)).forEach((u) => jobs.push(tell(env, u, it.kind, note, url.origin).then((n) => { if (it.kind === "task") told[u] = (told[u] || 0) + n; return n; })));
+      const to = [...new Set(it.to)].filter((u) => typeof u === "string" && u !== who.uid && !off.includes(u) && Object.hasOwn(who.people, u));
+      const missing = it.kind === "task" && to.length ? await notThere(env, [...new Set(Array.isArray(it.wait) ? it.wait : [])].filter((x) => /^(video|file):[a-f0-9]{32}$/.test(x)).slice(0, 40)) : [];
+      if (missing.length) {
+        await env.VIDEOS.put(`push-wait/${Date.now()}-${crypto.randomUUID()}`, JSON.stringify({ by: who.uid, to, wait: missing, note, name: cut(it.title, 120), site: url.origin }));
+        for (const u of to) later[u] = (later[u] || 0) + await wanting(env, u, it.kind);
+        continue;
+      }
+      to.forEach((u) => jobs.push(tell(env, u, it.kind, note, url.origin).then((n) => { if (it.kind === "task") told[u] = (told[u] || 0) + n; return n; })));
     }
     const sent = (await Promise.all(jobs)).reduce((a, b) => a + b, 0);
-    return json({ sent, told });
+    return json({ sent, told, later });
   }
   return json({}, 405);
 }
@@ -105,14 +113,59 @@ function lines(list) {
   return out.join("\n");
 }
 
-// To each device of this person that wants this kind; at night it waits. → how many were sent or kept
-async function tell(env, uid, kind, note, site) {
+// ---------- a task whose recording or files are still being uploaded ----------
+// Which of them aren't in the storage yet. (A video that was stopped or deleted has no steps file either: nothing to wait for)
+async function notThere(env, wait) {
+  const out = [];
+  for (const x of wait) {
+    const [kind, id] = x.split(":");
+    if (await env.VIDEOS.head(`${TEAM}/${kind === "file" ? "file-" : ""}${id}`) || (kind === "video" && !await env.VIDEOS.head(`${TEAM}/${id}.json`))) continue;
+    out.push(x);
+  }
+  return out;
+}
+async function wanting(env, uid, kind) {
   let n = 0;
+  for (const { key } of await listAll(env, `push/${uid}/`)) { const o = await env.VIDEOS.get(key); if (o && (await o.json()).prefs[kind]) n++; }
+  return n;
+}
+// A file that was removed before it arrived
+export async function fileStopped(env, id) {
+  for (const { key } of await listAll(env, "push-wait/")) {
+    const o = await env.VIDEOS.get(key), x = o && await o.json();
+    if (x && x.wait.includes("file:" + id)) await env.VIDEOS.put(key, JSON.stringify({ ...x, wait: x.wait.filter((w) => w !== "file:" + id) }));
+  }
+}
+// Every minute: what has arrived goes out. After WAIT_MIN minutes it goes out anyway and says so, and whoever is uploading hears that it isn't finished.
+export async function arrived(env, now = new Date()) {
+  if (!env.VIDEOS) return;
+  let plan;
+  for (const { key } of await listAll(env, "push-wait/")) {
+    const o = await env.VIDEOS.get(key), x = o && await o.json(), at = Number(key.slice(10).split("-")[0]);
+    if (!x) continue;
+    const missing = await notThere(env, x.wait);
+    if (missing.length && now - at < WAIT_MIN * 60000) continue;
+    await env.VIDEOS.delete(key); // first, so that it never comes twice
+    // Finished or deleted since then (only a list that is newer than the task can tell)
+    if (plan === undefined) { const p = await env.VIDEOS.get("push-plan"); plan = p ? { at: Number(p.uploaded), ...await p.json() } : null; }
+    if (plan && plan.at > at && plan.tasks && !Object.hasOwn(plan.tasks, x.note.task)) continue;
+    const what = missing.some((w) => w.startsWith("video:")) ? "Recording" : missing.length > 1 ? "Files" : "File";
+    for (const u of x.to) await tell(env, u, "task", { ...x.note, ...(missing.length ? { late: `${what} still uploading` } : {}) }, x.site);
+    if (missing.length) for (const { key: k } of await listAll(env, `push/${x.by}/`)) {
+      const v = await env.VIDEOS.get(k);
+      if (v) await sendOrHold(env, k, await v.json(), { title: `${what} not uploaded yet`, body: `${x.name}\nKeep TreeFlow open on the phone or computer you added ${what === "Files" ? "them" : "it"} from.`, task: x.note.task, tag: "upload-" + x.note.task, now: true }, x.site);
+    }
+  }
+}
+
+// To each device of this person that wants this kind; at night it waits. → how many were sent or kept
+async function tell(env, uid, kind, { late, ...note }, site) {
+  let n = 0; // (late: only true right now, not in the morning)
   for (const { key } of await listAll(env, `push/${uid}/`)) {
     const o = await env.VIDEOS.get(key), dev = o && await o.json();
     if (!dev || !dev.prefs[kind]) continue;
     if (dev.prefs.quiet && isNight(dev.zone)) { await hold(env, key, { ...note, site }); n++; }
-    else if (await sendOrHold(env, key, dev, note, site)) n++;
+    else if (await sendOrHold(env, key, dev, late ? { ...note, body: `${note.body}\n${late}` } : note, site)) n++;
   }
   return n;
 }

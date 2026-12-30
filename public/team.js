@@ -1539,37 +1539,44 @@ class Team {
     const all = this.news || [], tasks = new Map(APP.getState().tasks.map(t => [t.id, t])), groups = new Map();
     this.news = [];
     if (!all.length || !this.user || !location.protocol.startsWith("http")) return;
+    const notYet = [];
     all.forEach(n => {
       const t = tasks.get(n.task);
       if (!t || (n.kind === "task" && (APP.finished(t) || !APP.dueToday(t) || !APP.effectivePeople(t).includes(n.u))) || (n.kind === "done" && !APP.finished(t))) return; // undone since
       if (n.kind === "done" && t.parentId && all.some(x => x.kind === "done" && x.u === n.u && x.task === t.parentId)) return; // finished along with its parent
-      const key = n.kind === "comment" ? `c ${n.task} ${n.text}` : `${n.kind} ${n.u}`, g = groups.get(key) || { kind: n.kind, to: new Set(), may: new Set(), tasks: new Map(), text: n.text || "" };
+      // Its recording or files are still being uploaded: the server keeps it until they are there. (Not known there yet: in a moment)
+      const up = n.kind === "task" ? APP.uploadsLeft(t) : { left: [] };
+      if (up.soon && !document.hidden && (n.tries || 0) < 12) { notYet.push({ ...n, tries: (n.tries || 0) + 1 }); return; }
+      const key = n.kind === "comment" ? `c ${n.task} ${n.text}` : `${n.kind} ${n.u} ${up.left.join()}`, g = groups.get(key) || { kind: n.kind, to: new Set(), may: new Set(), tasks: new Map(), text: n.text || "", wait: up.left };
       g.to.add(n.u); if (n.may) g.may.add(n.u); g.tasks.set(n.task, t); groups.set(key, g);
     });
     const items = [...groups.values()].map(g => {
       const list = [...g.tasks.values()];
-      return { kind: g.kind, to: [...g.to], ...(g.may.size ? { may: [...g.may] } : {}), n: list.length, task: list[0].id, title: list.slice(0, 3).map(t => t.title).join(", ") + (list.length > 3 ? "…" : ""), list: list.slice(0, 40).map(t => String(t.title).slice(0, 80)), text: g.kind === "comment" ? g.text : "" };
+      return { kind: g.kind, to: [...g.to], ...(g.may.size ? { may: [...g.may] } : {}), ...(g.wait.length ? { wait: g.wait } : {}), n: list.length, task: list[0].id, title: list.slice(0, 3).map(t => t.title).join(", ") + (list.length > 3 ? "…" : ""), list: list.slice(0, 40).map(t => String(t.title).slice(0, 80)), text: g.kind === "comment" ? g.text : "" };
     });
-    if (!items.length) return this.waitNews(all, true);
+    const over = all.filter(n => !notYet.some(x => x.kind === n.kind && x.u === n.u && x.task === n.task));
+    if (notYet.length) { this.news = [...notYet, ...this.news]; this.newsTimer = setTimeout(() => this.sendNews(), 5000); }
+    if (!items.length) return this.waitNews(over, true);
     const uid = this.user.uid;
     let sent = true;
-    const told = new Set(), silent = new Set(); // who gets the notification of a task they were given, and who has none turned on
+    const told = new Set(), later = new Set(), silent = new Set(); // who gets the notification of a task they were given, and who has none turned on
     try {
       for (let i = 0; i < items.length && sent; i += 20) {
         const res = await fetch("/api/push", { method: "POST", keepalive: true, headers: { Authorization: "Bearer " + await this.user.getIdToken(), "Content-Type": "application/json" }, body: JSON.stringify({ items: items.slice(i, i + 20) }) });
         sent = res.status < 500;
-        if (res.ok) { const d = await res.json().catch(() => null); Object.entries((d && d.told) || {}).forEach(([u, n]) => { if (n) told.add(u); else silent.add(u); }); }
+        if (res.ok) { const d = await res.json().catch(() => null); Object.entries((d && d.told) || {}).forEach(([u, n]) => { if (n) told.add(u); else silent.add(u); }); Object.entries((d && d.later) || {}).forEach(([u, n]) => { if (n) later.add(u); else silent.add(u); }); }
       }
     } catch (_) { sent = false; }
     if (!this.user || this.user.uid !== uid) return;
     if (sent) {
       const names = (l) => [...l].map(u => (this.nameOf(u) || "They").split(" ")[0]), many = names(silent);
       if (told.size) APP.toast(`${names(told).join(", ")} will get a notification`);
+      else if (later.size) APP.toast(`${names(later).join(", ")} will get a notification when the upload is done`);
       else if (many.length) APP.toast(`No notification: ${many.join(", ")} ${many.length > 1 ? "haven't" : "hasn't"} turned them on`);
-      return this.waitNews(all, true);
+      return this.waitNews(over, true);
     }
     // No internet: again in half a minute, or when TreeFlow is opened next
-    this.news = [...all, ...this.news];
+    this.news = [...over, ...this.news];
     clearTimeout(this.newsTimer);
     this.newsTimer = setTimeout(() => this.sendNews(), 30000);
   }

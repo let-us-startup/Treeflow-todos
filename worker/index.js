@@ -4,7 +4,7 @@ import preview from "./preview.js"; //              /api/preview…  link previe
 import { video, writeSteps } from "./video.js"; // /api/video…    videos on tasks
 import { files } from "./files.js"; //               /api/file…     attachments
 import { voice, subtasks } from "./voice.js"; //     /api/voice     a task from what you say; /api/subtasks  from its description
-import { push, morning, remind } from "./push.js"; // /api/push…     notifications
+import { push, morning, remind, arrived } from "./push.js"; // /api/push…     notifications
 import { claude } from "./claude.js"; //             /api/claude…   the tasks the owner gives to Claude
 import { cost } from "./cost.js"; //                 /api/cost      what it costs (owner)
 
@@ -18,10 +18,11 @@ export default {
       return new Response('{"why":"error"}', { status: 500, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
     }
   },
-  // Every minute (wrangler.jsonc): reminders. Every 15 minutes: the day's tasks at 8, and notifications that waited for the morning
+  // Every minute (wrangler.jsonc): reminders, and notifications that waited for an upload. Every 15 minutes: the day's tasks at 8, and notifications that waited for the morning
   scheduled(event, env, ctx) {
     const at = new Date(event.scheduledTime);
     ctx.waitUntil(remind(env, at).catch((err) => console.log("remind", String(err))));
+    ctx.waitUntil(arrived(env, at).catch((err) => console.log("arrived", String(err))));
     if (at.getUTCMinutes() % 15 === 0) ctx.waitUntil(morning(env));
   },
 };
