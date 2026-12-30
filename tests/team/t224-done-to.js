@@ -1,4 +1,4 @@
-// "When done, move to": the owner picks where a task goes; a teammate can't put it in another Done status, however they try, and is told to call whoever made it (with the Teams link).
+// "When done, move to": anyone picks where a task goes and whom to call; a teammate can't put it in another Done status, however they try, and is told to call whoever made it (with the Teams link).
 const { chromium } = require('playwright');
 const { ok, wait, until, uidOf, local, twoPeople, done } = require('./helpers');
 (async () => {
@@ -11,7 +11,7 @@ const { ok, wait, until, uidOf, local, twoPeople, done } = require('./helpers');
   for (const p of [A, B]) await p.evaluate(() => { const s = window.TreeFlowApp.getState(); s.personFilter = null; s.showCompleted = true; s.promptTimeTag = false; window.TreeFlowApp.render(); });
   // The owner sets it, on a new task
   await A.click('#mode-plan'); await A.click('#fab-add-task'); await A.fill('#task-title-input', 'Notify'); await A.click('#sheet-more-chip');
-  ok(/When done, move to\s*🔒/.test(await A.innerText('#more-doneto')) && /As usual/.test(await A.innerText('#more-doneto')), 'More has the line, with 🔒'); await A.click('#more-doneto'); await wait(150);
+  ok(/When done, move to/.test(await A.innerText('#more-doneto')) && !/🔒/.test(await A.innerText('#more-doneto')) && /As usual/.test(await A.innerText('#more-doneto')), 'More has the line, for everyone: no 🔒'); await A.click('#more-doneto'); await wait(150);
   const names = await A.$$eval('[data-togo] .pick-name', l => l.map(x => x.textContent)); ok(names.join() === 'As usual,Planning,Later,In review,To test together,To test immediately,Closed', 'every status but Open: ' + names);
   await A.click('[data-togo="now"]'); ok(await A.getAttribute('.togo-ask', 'aria-checked') === 'true' && (await A.$$('[data-togo]')).length === 1, 'the call is ticked for "immediately", only the choice stays'); await A.screenshot({ path: 'screenshots/t224-owner.png' });
   await A.fill('.togo-meet input', 'https://evil.example/teams.microsoft.com'); await A.press('.togo-meet input', 'Tab'); await wait(200); ok(/isn't a Microsoft Teams link/.test(await A.textContent('#toast')), 'another address is refused');
@@ -43,7 +43,7 @@ const { ok, wait, until, uidOf, local, twoPeople, done } = require('./helpers');
   await open(B, 'n4'); await B.click(item('Closed')); await wait(150); await B.click(box + ' .togo-yes'); await wait(150); let x = await S(B, 'n4'); ok(x.by && x.by[ub] === 'now' && !x.doneBy && !x.by[ua], 'shared: my part moves'); await shut();
   // In the Edit box
   await B.click('.task-row[data-task-id="q"] [aria-label^="Edit"]'); await wait(300); await B.click('#sheet-status-chip'); await wait(150); await B.click(item('In review')); await wait(150); await B.click(box + ' .togo-yes'); await wait(150); ok(/To test immediately/.test(await B.innerText('#sheet-status-chip')) && (await S(B, 'q')).st === 'open', 'the Edit box: chosen, not saved yet');
-  await B.click('#sheet-doneto-chip'); await wait(100); ok(/Only the team owner/.test(await B.textContent('#toast')), 'a teammate sees the rule but cannot change it'); await B.click('#sheet-more-chip'); await wait(150); ok(!await B.$('#more-doneto'), 'and has no such line in More'); await B.click('#pick-backdrop .icon-btn');
+  await B.click('#sheet-doneto-chip'); await wait(100); ok(await B.isVisible('#pick-backdrop.open .togo-ask'), 'a teammate can open the choice from the label'); await B.click('#pick-backdrop .pick-foot .btn-primary');
   await B.click('#btn-save-task'); await wait(400); ok((await S(B, 'q')).st === 'now' && /Now call Olivia/.test(await B.innerText(box)), 'saved: then the call'); await shut();
   // Closing the parent, with the subtask still open: the subtask is stopped too, and stays where it goes
   await open(B, 'p'); await B.click(item('Closed')); await wait(200); await B.click('#subs-backdrop [data-sub="k"]'); await wait(150); ok(!!await B.$(box) && !(await S(B, 'k')).done, 'ticking the subtask is stopped'); await B.click(box + ' .togo-yes'); await wait(200);
@@ -56,5 +56,29 @@ const { ok, wait, until, uidOf, local, twoPeople, done } = require('./helpers');
   // The owner is free
   await until(async () => (await S(A, n1)).st === 'now'); await open(A, n1); const all = await A.$('#pick-backdrop.open .togo-off'); if (await A.$(item('Closed'))) await A.click(item('Closed')); await wait(200); ok(!all && (await S(A, n1)).done && !await A.$(box), 'the owner closes it');
   ok(await until(async () => (await S(B, n1)).done), 'and the teammate sees it closed');
+  // A teammate makes a task and picks the owner to call
+  const last = () => B.evaluate(() => { const t = window.TreeFlowApp.getState().tasks.find(t => t.title === 'Made by dev'); return t && { id: t.id, d: t.doneTo, by: t.createdBy }; });
+  await B.click('#fab-add-task'); await B.fill('#task-title-input', 'Made by dev'); await B.click('#sheet-more-chip'); await B.click('#more-doneto'); await wait(150); await B.click('[data-togo="now"]'); await wait(100);
+  const opts = await B.$$eval('.togo-who option', l => l.map(o => o.textContent)), note = () => B.innerText('#pick-backdrop .pick-note');
+  ok(/^Dev Eloper \(you\) · made the task$/.test(opts[0]) && opts[1] === 'Olivia Owner' && opts.length === 2 && await B.inputValue('.togo-who') === '', 'whom to call: whoever made it, or someone else: ' + opts);
+  ok(/You do this task, so Olivia is called/.test(await note()), 'nobody calls themselves: ' + await note()); ok(!await B.$('.togo-meet input'), 'the Teams link is the owner\'s'); await B.screenshot({ path: 'screenshots/t224-mate-default.png' });
+  await B.selectOption('.togo-who', { label: 'Olivia Owner' }); await wait(100); ok(!/You do this task/.test(await note()) && /Olivia can close it/.test(await note()), 'picked: ' + await note()); await B.screenshot({ path: 'screenshots/t224-mate.png' });
+  await B.click('#pick-backdrop .pick-foot .btn-primary'); await B.click('#btn-save-task'); await wait(400); const m1 = await last(); ok(m1 && m1.d.id === 'now' && m1.d.who === ua && m1.d.by === ub, 'saved with the task');
+  await B.evaluate(() => { const s = window.TreeFlowApp.getState(); s.promptTimeTag = false; window.TreeFlowApp.render(); const b = document.querySelector('#time-snackbar.show [aria-label]'); if (b) document.getElementById('time-snackbar').classList.remove('show'); });
+  await open(B, m1.id); await B.click(item('Closed')); await wait(150); ok(/then call Olivia/.test(await B.innerText(box)), 'the maker does it: stopped, and told to call the one picked'); await shut();
+  ok(await until(() => A.evaluate((id) => window.TreeFlowApp.getState().tasks.some(t => t.id === id && t.createdBy && t.doneTo), m1.id)), 'the owner has it');
+  // Who may change it
+  const edit = async (p, id) => { await p.click(`.task-row[data-task-id="${id}"] [aria-label^="Edit"]`); await wait(300); }, may = async (p) => { await p.click('#sheet-more-chip'); await wait(150); const r = !!await p.$('#pick-backdrop.open #more-doneto'); await p.click('#pick-backdrop .icon-btn'); return r; }, close = async (p) => { await p.evaluate(() => document.getElementById('task-sheet-backdrop').click()); await wait(300); };
+  await edit(B, m1.id); ok(await may(B), 'the maker may change it'); await close(B); await edit(B, 'n3'); ok(await may(B), 'and anyone on a task someone else made'); await close(B);
+  await edit(A, m1.id); await A.click('#sheet-doneto-chip'); await wait(150); ok(await A.inputValue('.togo-who') === ua, 'the owner sees who was picked'); await A.selectOption('.togo-who', { index: 0 }); await wait(100); ok(/You or Olivia|You can close|Dev does this task, so you are called/.test(await A.innerText('#pick-backdrop .pick-note')), 'back to the maker: ' + await A.innerText('#pick-backdrop .pick-note'));
+  await A.click('#pick-backdrop .pick-foot .btn-primary'); await A.click('#btn-save-task'); ok(await until(async () => { const l = await last(); return l.d.by === ua && !l.d.who; }), 'the owner changed it'); await edit(B, m1.id); ok(await may(B), 'set by the owner: a teammate can still change it');
+  await local(A, `const t = st.tasks.find(t => t.id === a); t.doneTo = { ...t.doneTo, id: 'all' }; t.updatedAt = Date.now();`, m1.id); await until(async () => (await last()).d.id === 'all'); await B.fill('#task-desc-input', 'More'); await B.click('#btn-save-task'); await wait(400); ok((await last()).d.id === 'all', 'saving something else keeps a newer choice');
+  await edit(B, m1.id); await B.click('#sheet-doneto-chip'); await B.click('.togo-other'); await B.click('[data-togo=""]'); await B.click('#pick-backdrop .pick-foot .btn-primary'); await B.click('#btn-save-task'); await wait(400); ok(!(await last()).d && await until(() => A.evaluate((id) => !window.TreeFlowApp.getState().tasks.find(t => t.id === id).doneTo, m1.id)), 'and turns it off, for everyone');
+  // The person to call may close it; and is the one told that it is finished
+  await local(A, `st.tasks.push({ id: 'z', title: 'For dev to check', parentId: null, completed: false, tagIds: [], createdAt: Date.now(), updatedAt: Date.now(), assigneeUid: a.ua, doneTo: { id: 'now', call: true, who: a.ub, by: a.ua } });`, { ua, ub });
+  await until(() => B.evaluate(() => window.TreeFlowApp.getState().tasks.some(t => t.id === 'z' && t.createdBy)));
+  const told = (p, id) => p.evaluate((id) => { const t = window.TreeFlowApp.getState().tasks.find(t => t.id === id), was = { ...t, status: 'open', completed: false }; return window.__tfTeam.newsOf({ ...t, status: 'now', completed: false }, was).filter(n => n.kind === 'done').map(n => n.u); }, id);
+  ok((await told(A, 'z')).sort().join() === [ua, ub].sort().join(), 'told: whoever made it and the one to call'); ok((await told(A, 'n3')).join() === ua, 'a usual task: only whoever made it');
+  await open(B, 'z'); ok(!await B.$('#pick-backdrop.open .togo-off'), 'the one to call is free'); await B.click(item('Closed')); await wait(200); ok((await S(B, 'z')).done && !await B.$(box), 'and closes it');
   await done(A, B); await browser.close();
 })().catch(e => { console.error(e); process.exit(1); });

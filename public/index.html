@@ -8801,16 +8801,25 @@
         const who = uid === undefined ? viewUid() : uid;
         return isTicked(task, ownStatusFor(task, who) ? who : null) ? "closed" : rawStatus(task, who);
       }
-      // ---- "When done, move to": the owner picks where a task goes when it's finished. doneTo = { id: status, call, by }.
-      // A teammate can't choose another Done status for it; the owner can. (A deleted status: no rule any more.)
+      // ---- "When done, move to": anyone in the team picks where a task goes when it's finished.
+      // doneTo = { id: status, call, who: whom to call (none: whoever made the task), by: who set it }.
+      // Whoever does the task can't choose another Done status; the owner and the person to call can. (A deleted status: no rule any more.)
       function doneToOf(task) {
         const d = task && !task.isFolder && task.doneTo;
         return d && d.id && d.id !== "open" && statusList().some(s => s.id === d.id) ? d : null;
       }
-      function doneToFor(task) { return teamOn() && !teamApi().isOwner() ? doneToOf(task) : null; }
-      // Who to call: whoever made the task (made it yourself: whoever set the rule)
+      function doneToFor(task) {
+        const d = teamOn() && !teamApi().isOwner() ? doneToOf(task) : null;
+        return d && doneToPerson(d, task.createdBy, effectivePeople(task)) !== myUid() ? d : null;
+      }
+      // Whom to call, who also closes it: the one picked, else whoever made the task, else whoever set this, else the owner.
+      // Nobody calls themselves: someone who does the task is passed over (picked by hand: only when they do it alone).
+      function doneToPerson(d, maker, people) {
+        const picked = d.call && d.who && memberOf(d.who) && !(people.length === 1 && people[0] === d.who) ? d.who : null;
+        return picked || [maker, d.by].find(u => u && memberOf(u) && !people.includes(u)) || (teamMemberList().find(m => m.role === "owner") || {}).uid || null;
+      }
       function doneToWho(task, d) {
-        const m = (task.createdBy !== myUid() && memberOf(task.createdBy)) || memberOf(d.by);
+        const m = memberOf(doneToPerson(d, task.createdBy, effectivePeople(task)));
         return m ? firstName(m) : "the team owner";
       }
       // In the way of this status? Then it says why, with a button that moves the task to the right one (go).
@@ -8862,24 +8871,34 @@
         bd.classList.add("open");
         bd.querySelector(".modal").focus({ preventScroll: true });
       }
-      // The owner's choice, in the task box (m = modalState)
+      // The choice, in the task box (m = modalState)
       function chooseDoneTo(m, draw) {
+        const boss = teamApi().isOwner(), made = m.editingTaskId && state.tasks.find(t => t.id === m.editingTaskId), maker = (made && made.createdBy) || myUid();
+        const nameOf = (u) => { const x = memberOf(u); return x ? x.name || x.email : "Someone who left"; };
         const wrap = document.createElement("div"), pool = [{ id: "", name: "As usual" }, ...statusList().filter(s => s.id !== "open")];
         let all = !doneToOf(m);
+        const says = (d) => {
+          const people = m.people || [], to = doneToPerson(d, maker, people), chosen = (d.call && d.who) || maker, first = (u) => firstName(memberOf(u) || { name: "Someone" });
+          const alone = d.call && to !== chosen && memberOf(chosen) ? `${chosen === myUid() ? "You do" : first(chosen) + " does"} this task, so ${to === myUid() ? "you are" : first(to) + " is"} called. ` : "";
+          return alone + `Whoever does the task can't choose any other Done status. ${to === myUid() ? "You" : (boss ? "You or " : "") + first(to)}${boss ? "" : to === (teamMemberList().find(x => x.role === "owner") || {}).uid ? "" : " or the team owner"} can close it.`;
+        };
         const paint = () => {
           const d = doneToOf(m), cur = d ? d.id : "", rows = all ? pool : pool.filter(s => s.id === cur);
           wrap.innerHTML = `<div class="pick-list">${rows.map((s, i) => `${all && i && (i === 1 || statusRank(rows[i - 1]) !== statusRank(s)) ? `<div class="pick-head" role="presentation">${["Active", "Later", "Done"][statusRank(s)]}</div>` : ""}<button type="button" class="pick-item${s.id === cur ? " sel" : ""}" data-togo="${escapeHtml(s.id)}" aria-pressed="${s.id === cur}">${s.id ? statusDot(s) : ""}<span class="pick-main"><span class="pick-name">${escapeHtml(s.name)}</span>${s.id ? "" : `<span class="pick-sub">They choose the status themselves</span>`}</span>${s.id === cur ? `<span class="pick-check">✓</span>` : ""}</button>`).join("")}</div>`
             + (all ? "" : `<button type="button" class="togo-other">Choose another status</button>`)
-            + (d && !all ? `<button type="button" class="togo-ask" role="checkbox" aria-checked="${!!d.call}"><span class="pick-tick" aria-checked="${!!d.call}"><span aria-hidden="true">${d.call ? "✓" : ""}</span></span><span class="pick-main"><span class="pick-name">Ask them to call</span><span class="pick-sub">Whoever made the task, when it is moved there</span></span></button>${
-              d.call ? `<label class="togo-meet">Microsoft Teams meeting link, for all tasks (optional)<input class="input" type="url" inputmode="url" placeholder="Paste the link" value="${escapeHtml(teamApi().meetLink())}"></label>` : ""}<p class="pick-note">Your team can't choose any other Done status for this task. You still can.</p>` : "");
+            + (d && !all ? `<button type="button" class="togo-ask" role="checkbox" aria-checked="${!!d.call}"><span class="pick-tick" aria-checked="${!!d.call}"><span aria-hidden="true">${d.call ? "✓" : ""}</span></span><span class="pick-main"><span class="pick-name">Ask them to call</span><span class="pick-sub">When the task is moved there</span></span></button>${
+              d.call ? `<label class="togo-meet">Whom to call<select class="select togo-who"><option value="">${escapeHtml(nameOf(maker))}${maker === myUid() ? " (you)" : ""} · made the task</option>${teamMemberList().filter(x => x.uid !== maker).map(x => `<option value="${escapeHtml(x.uid)}"${d.who === x.uid ? " selected" : ""}>${escapeHtml(x.name || x.email)}${x.uid === myUid() ? " (you)" : ""}</option>`).join("")}</select></label>` : ""}${
+              d.call && boss ? `<label class="togo-meet">Microsoft Teams meeting link, for all tasks (optional)<input class="input" type="url" inputmode="url" placeholder="Paste the link" value="${escapeHtml(teamApi().meetLink())}"></label>` : ""}<p class="pick-note">${escapeHtml(says(d))}</p>` : "");
           wrap.querySelectorAll("[data-togo]").forEach(b => b.addEventListener("click", () => {
             const s = pool.find(x => x.id === b.dataset.togo);
-            if (s.id !== cur || !s.id) m.doneTo = s.id ? { id: s.id, call: /immediate|right away|\bnow\b/i.test(s.name), by: myUid() } : null;
+            if (s.id !== cur || !s.id) m.doneTo = s.id ? { id: s.id, call: /immediate|right away|\bnow\b/i.test(s.name), who: (d && d.who) || null, by: myUid() } : null;
             all = !s.id; paint(); draw();
           }));
           const other = wrap.querySelector(".togo-other"), ask = wrap.querySelector(".togo-ask"), link = wrap.querySelector(".togo-meet input");
           if (other) other.addEventListener("click", () => { all = true; paint(); });
-          if (ask) ask.addEventListener("click", () => { m.doneTo = { ...m.doneTo, call: !d.call }; paint(); });
+          if (ask) ask.addEventListener("click", () => { m.doneTo = { ...m.doneTo, call: !d.call, by: myUid() }; paint(); });
+          const whom = wrap.querySelector(".togo-who");
+          if (whom) whom.addEventListener("change", () => { m.doneTo = { ...m.doneTo, who: whom.value || null, by: myUid() }; paint(); });
           if (link) link.addEventListener("change", () => {
             const v = link.value.trim(), url = meetUrl(v);
             if (v && !url) { showToast("That isn't a Microsoft Teams link. Copy it from the meeting in Teams."); return; }
@@ -8888,7 +8907,7 @@
           });
         };
         paint();
-        openPickList({ title: "When done, move to 🔒", top: wrap, items: [], button: { label: "Done" } });
+        openPickList({ title: "When done, move to", top: wrap, items: [], button: { label: "Done" } });
       }
       // Set a status (for a person on a shared task). Closed ticks it; anything else unticks it.
       function setStatus(task, id, uid) {
@@ -15959,7 +15978,7 @@
             estimateMin: typeof task.estimateMin === "number" ? task.estimateMin : null,
             openGroupId: null, locOpen: false, locKbIndex: -1,
             prio: isPriority(task),
-            folder: Boolean(task.isFolder), goal: Boolean(task.isGoal), doneTo: task.doneTo || null, lock: Boolean(task.isLocked),
+            folder: Boolean(task.isFolder), goal: Boolean(task.isGoal), doneTo: task.doneTo || null, doneToWas: JSON.stringify(task.doneTo || null), lock: Boolean(task.isLocked),
             repeatDays: repeatDaysOf(task),
             doNow: !task.completed && getPriorityPositions().get(task.id) === 1,
             wasTop: !task.completed && getPriorityPositions().get(task.id) === 1,
@@ -16862,7 +16881,7 @@
           openPickList({ title: "More", items: [
             item("more-goal", "🎯", "Goal", "Every task under it shows it", modalState.goal, setGoal),
             item("more-folder", FOLDER_ICON, "Folder", "Only holds other tasks: no date, time or status", modalState.folder, setFolder),
-            ...(teamOn() && teamApi().isOwner() && !modalState.folder ? [item("more-doneto", "✓", `When done, move to <span aria-label="Only visible to you">🔒</span>`, doneToOf(modalState) ? escapeHtml(statusById(modalState.doneTo.id).name) : "As usual: they choose the status", !!doneToOf(modalState), () => chooseDoneTo(modalState, renderTaskModalTags))] : []),
+            ...(teamOn() && !modalState.folder ? [item("more-doneto", "✓", "When done, move to", doneToOf(modalState) ? escapeHtml(statusById(modalState.doneTo.id).name) : "As usual: they choose the status", !!doneToOf(modalState), () => chooseDoneTo(modalState, renderTaskModalTags))] : []),
             ...(mayLock ? [item("more-lock", LOCK_ICON, "Lock", "New tasks added here go into Random", modalState.lock, setLock)] : [])] });
         });
         line.appendChild(more);
@@ -16873,7 +16892,7 @@
           to.id = "sheet-doneto-chip";
           to.className = "prop-chip set";
           to.innerHTML = `${statusDot(st)}<span>When done: ${escapeHtml(st.name)}</span>`;
-          to.addEventListener("click", () => { if (teamApi().isOwner()) chooseDoneTo(modalState, renderTaskModalTags); else showToast("Only the team owner can change this"); });
+          to.addEventListener("click", () => chooseDoneTo(modalState, renderTaskModalTags));
           extra.appendChild(to);
         }
         // What is on, beside the picked tags. A tap switches it off again.
@@ -19315,7 +19334,7 @@
               else if (task.isFolder) task.isFolder = false;
               if (modalState.goal) task.isGoal = true;
               else if (task.isGoal) task.isGoal = false;
-              if (teamOn() && teamApi().isOwner() && JSON.stringify(task.doneTo || null) !== JSON.stringify(modalState.doneTo || null)) task.doneTo = modalState.doneTo || null;
+              if (teamOn() && JSON.stringify(modalState.doneTo || null) !== modalState.doneToWas) /* (else someone's newer choice stays) */ task.doneTo = modalState.doneTo || null;
               if (canLock() && Boolean(modalState.lock) !== Boolean(task.isLocked)) task.isLocked = Boolean(modalState.lock);
               if (repeatDays.length) task.repeatDays = repeatDays;
               else if (task.repeatDays) task.repeatDays = null;
@@ -19687,6 +19706,8 @@
         // Due today (a subtask without a date: its parent's), or repeating today
         dueToday: (t) => { const due = effectiveDueOf(t); return due ? due === daysFromNowISO(0) : repeatDaysOf(t).includes(new Date().getDay()); },
         openTask: (id) => focusOnTask(id),
+        // "When done, move to … and call": whom
+        callWhenDone: (t) => { const d = doneToOf(t); return d && d.call ? doneToPerson(d, t.createdBy, effectivePeople(t)) : null; },
         openPlace,
         claudeChip,
         statuses: () => statusList(),

@@ -1506,7 +1506,7 @@ class Team {
       // Moved to today: so are the tasks in it that follow its date
       if (was && !APP.dueToday(was)) APP.sameDate(t).forEach(k => people(k).forEach(u => out.push({ u, kind: "task", task: k.id, title: k.title })));
     }
-    if (over && was && !APP.finished(was)) out.push({ u: t.createdBy, kind: "done", task: t.id, title: t.title });
+    if (over && was && !APP.finished(was)) [...new Set([t.createdBy, APP.callWhenDone(t)])].forEach(u => { if (u) out.push({ u, kind: "done", task: t.id, title: t.title }); });
     return out;
   }
   // Sent a few seconds later, so that an Undo or a wrong tap reaches nobody, and several tasks at once make one notification
