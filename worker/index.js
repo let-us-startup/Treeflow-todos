@@ -3,7 +3,7 @@ import { WorkflowEntrypoint } from "cloudflare:workers";
 import preview from "./preview.js"; //              /api/preview…  link previews
 import { video, writeSteps } from "./video.js"; // /api/video…    videos on tasks
 import { files } from "./files.js"; //               /api/file…     attachments
-import { voice, subtasks } from "./voice.js"; //     /api/voice     a task from what you say; /api/subtasks  from its description
+import { voice, subtasks, refine } from "./voice.js"; // /api/voice  a task from what you say; /api/subtasks  from its description; /api/refine  the typed text, written clearly
 import { push, morning, remind, arrived } from "./push.js"; // /api/push…     notifications
 import { claude } from "./claude.js"; //             /api/claude…   the tasks the owner gives to Claude
 import { cost } from "./cost.js"; //                 /api/cost      what it costs (owner)
@@ -11,7 +11,7 @@ import { cost } from "./cost.js"; //                 /api/cost      what it cost
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    const part = /^\/api\/video(-file)?(\/|$)/.test(url.pathname) ? video : /^\/api\/file(-data)?\//.test(url.pathname) ? files : url.pathname === "/api/cost" ? cost : url.pathname === "/api/voice" ? voice : url.pathname === "/api/subtasks" ? subtasks : /^\/api\/push(\/|$)/.test(url.pathname) ? push : /^\/api\/claude(\/|$)/.test(url.pathname) ? claude : null;
+    const part = /^\/api\/video(-file)?(\/|$)/.test(url.pathname) ? video : /^\/api\/file(-data)?\//.test(url.pathname) ? files : url.pathname === "/api/cost" ? cost : url.pathname === "/api/voice" ? voice : url.pathname === "/api/subtasks" ? subtasks : url.pathname === "/api/refine" ? refine : /^\/api\/push(\/|$)/.test(url.pathname) ? push : /^\/api\/claude(\/|$)/.test(url.pathname) ? claude : null;
     if (!part) return preview.fetch(request, env, ctx);
     try { return await part(request, env, url); } catch (err) {
       console.log(url.pathname.slice(0, 11), String(err));

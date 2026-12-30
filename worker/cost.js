@@ -1,5 +1,5 @@
 // What running TreeFlow costs, for the owner (Team settings → Running cost). Estimates: the real bills are with the companies.
-//   GET /api/cost → { months: [{ m: "2026-12", ai, recordings, voices, voiceAi, lists, listAi, storage, videos, files }], since, free }
+//   GET /api/cost → { months: [{ m: "2026-12", ai, recordings, voices, voiceAi, lists, listAi, refines, refineAi, storage, videos, files }], since, free }
 //   (ai and storage in rupees; videos, files and free in bytes; since: the day the AI's use started being counted)
 // Each answer of the AI leaves an empty note in the storage with what it used, so nothing has to be kept up to date.
 import { json, member, TEAM } from "./video.js";
@@ -30,13 +30,13 @@ export async function cost(request, env) {
   if (!who.owner) return json({ why: "owner" }, 403);
   if (request.method !== "GET") return json({}, 405);
   const costKey = `${TEAM}/${START}`, month = (d) => new Date(d).toISOString().slice(0, 7), months = new Map(), first = SINCE.slice(0, 7), now = month(Date.now());
-  for (let m = first; m <= now; m = month(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5)), 1))) months.set(m, { m, ai: 0, ids: new Set(), voices: 0, voiceAi: 0, lists: 0, listAi: 0, videos: 0, files: 0 });
+  for (let m = first; m <= now; m = month(Date.UTC(Number(m.slice(0, 4)), Number(m.slice(5)), 1))) months.set(m, { m, ai: 0, ids: new Set(), voices: 0, voiceAi: 0, lists: 0, listAi: 0, refines: 0, refineAi: 0, videos: 0, files: 0 });
   await each(env, { prefix: costKey, include: ["customMetadata"] }, (o) => {
     const x = months.get(o.key.slice(costKey.length, costKey.length + 7)), c = o.customMetadata || {};
     if (!x) return;
     const paid = dollars(c.model, Number(c.in) || 0, Number(c.audio) || 0, Number(c.out) || 0);
     x.ai += paid;
-    if (String(c.id).startsWith("voice-")) { x.voices++; x.voiceAi += paid; } else if (String(c.id).startsWith("subs-")) { x.lists++; x.listAi += paid; } else x.ids.add(c.id);
+    if (String(c.id).startsWith("voice-")) { x.voices++; x.voiceAi += paid; } else if (String(c.id).startsWith("subs-")) { x.lists++; x.listAi += paid; } else if (String(c.id).startsWith("refine-")) { x.refines++; x.refineAi += paid; } else x.ids.add(c.id);
   });
   // A month's storage: what is still there of all that was saved until its end
   await each(env, { prefix: TEAM + "/" }, (o) => {
@@ -44,8 +44,8 @@ export async function cost(request, env) {
     const from = month(o.uploaded), kind = o.key.startsWith(TEAM + "/file-") ? "files" : "videos";
     for (const x of months.values()) if (x.m >= from) x[kind] += o.size;
   });
-  return json({ since: SINCE, free: FREE, months: [...months.values()].map(({ m, ai, ids, voices, voiceAi, lists, listAi, videos, files }) =>
-    ({ m, ai: ai * RATE, recordings: ids.size, voices, voiceAi: voiceAi * RATE, lists, listAi: listAi * RATE, storage: Math.max(0, videos + files - FREE) / 1e9 * PER_GB * RATE, videos, files })) });
+  return json({ since: SINCE, free: FREE, months: [...months.values()].map(({ m, ai, ids, voices, voiceAi, lists, listAi, refines, refineAi, videos, files }) =>
+    ({ m, ai: ai * RATE, recordings: ids.size, voices, voiceAi: voiceAi * RATE, lists, listAi: listAi * RATE, refines, refineAi: refineAi * RATE, storage: Math.max(0, videos + files - FREE) / 1e9 * PER_GB * RATE, videos, files })) });
 }
 async function each(env, what, fn) {
   let cursor;
