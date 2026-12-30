@@ -20,5 +20,11 @@ const { ok, wait, until, local, twoPeople, shot, done } = require('./helpers');
   await A.evaluate(() => document.getElementById('btn-drawer-update-view').click());
   ok(await until(async () => !/20h/.test(await text(B))), 'saved by the owner: everyone gets it: ' + await text(B));
   await A.reload(); await wait(1500); await show(A); ok(await until(async () => !/20h/.test(await text(A))), 'and it stays after a refresh');
+  // Count in the total: a member's stays on their own screen, the owner's is for everyone
+  const sum = async (p) => (await p.innerText('#view-total-btn')).replace(/\s+/g, ' ').trim(), leave = async (p) => { await head(p).locator('.group-menu-btn').click(); await wait(200); await p.click('#pick-backdrop .group-switch:has([data-opt="total"])'); await wait(200); await p.click('#pick-backdrop .icon-btn'); };
+  ok(await sum(A) === '2 tasks · 21h left' && await sum(B) === '2 tasks · 21h left', 'the total beside the member picker: ' + await sum(A)); await shot(A, 't240-team');
+  await leave(B); ok(await sum(B) === '1 task · 1h left 1 not counted' && await sum(A) === '2 tasks · 21h left', 'left out by a member: only for them: ' + await sum(B));
+  await show(B); await B.locator('#views-bar .view-chip', { hasText: 'Timeline' }).first().click(); await wait(200); await show(B); ok(await sum(B) === '2 tasks · 21h left', 'and back when they reopen the view');
+  await leave(A); ok(await until(async () => await sum(B) === '1 task · 1h left 1 not counted'), 'left out by the owner: for everyone: ' + await sum(B)); await shot(A, 't240-team-out');
   done(A, B);
 })().catch(e => { console.error(e); process.exit(1); });
