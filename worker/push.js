@@ -4,7 +4,7 @@
 //   POST   /api/push/device   { sub, prefs: { day, task, comment, status, team, quiet }, zone } this device wants them (again: the new choices)
 //   DELETE /api/push/device   { endpoint } no more
 //   POST   /api/push/test     { endpoint } one to this device
-//   POST   /api/push/plan     { people: { uid: { "2026-01-31": { n, min, list: [titles] } } } } the coming days, for the one at 8 in the morning
+//   POST   /api/push/plan     { people: { uid: { "2026-01-31": { n, min, late, list: [titles] } } } } the coming days, for the one at 8 in the morning
 //                              + tasks: { id: "start|due|repeat days|who did their part|day:who is done for that day" } (the open ones) and mine: { zone, list: { id: { time, on, days, set, title } }, off: [tasks they unfollowed], wake: { id: { at, title } } (hidden until then) }
 //   POST   /api/push          { items: [{ to: [uid], may: [those of them who can have unfollowed it], kind: task | comment | status, task, title, text, n, list: [titles], wait: ["video:<id>" | "file:<id>"] }] }
 //                              status: + { status: its new name, over: finished, part: only their part of it, note, by: [whose work it finished] }
@@ -60,7 +60,7 @@ export async function push(request, env, url) {
     const people = {};
     for (const u of Object.keys(who.people)) {
       people[u] = {};
-      for (const [day, x] of Object.entries((d.people && d.people[u]) || {}).slice(0, 20)) if (/^\d{4}-\d\d-\d\d$/.test(day) && x && x.n > 0) people[u][day] = { n: Math.min(999, Math.round(x.n)), min: Math.max(0, Math.min(99999, Math.round(x.min) || 0)), list: (Array.isArray(x.list) ? x.list : []).slice(0, 12).map((t) => cut(t, 60)) };
+      for (const [day, x] of Object.entries((d.people && d.people[u]) || {}).slice(0, 20)) if (/^\d{4}-\d\d-\d\d$/.test(day) && x && x.n > 0) people[u][day] = { n: Math.min(999, Math.round(x.n)), min: Math.max(0, Math.min(99999, Math.round(x.min) || 0)), late: Math.max(0, Math.min(999, Math.round(x.late) || 0)), list: (Array.isArray(x.list) ? x.list : []).slice(0, 12).map((t) => cut(t, 60)) };
     }
     // (an app from before reminders sends no tasks: the last ones stay)
     let tasks = {};
@@ -206,8 +206,9 @@ async function sendOrHold(env, key, dev, note, site, tries = 0) {
   if (tries < 8 && await env.VIDEOS.head(key)) await hold(env, key, { ...note, site, tries: tries + 1 });
   return false;
 }
-// "8 tasks today · 5h planned", with their names. Once a day for each device, between 8 and 9 where it is
+// "8 tasks today · 5h planned", then "2 of them overdue" and their names. Once a day for each device, between 8 and 9 where it is
 const time = (m) => (m < 60 ? `${m}m` : `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ""}`);
+const overdueLine = ({ n, late }) => (!late ? "" : late < n ? `${late} of them overdue\n` : n === 1 ? "It is overdue\n" : "All of them overdue\n");
 async function today(env, now) {
   const o = await env.VIDEOS.get("push-plan"), plan = o && await o.json();
   if (!plan) return;
@@ -219,7 +220,7 @@ async function today(env, now) {
     if (Number(at.hour) !== NIGHT[1] || dev.dayAt === day || !x) continue;
     await env.VIDEOS.put(key, JSON.stringify({ ...dev, dayAt: day })); // first, so that it never comes twice
     const more = x.n - x.list.length;
-    await sendOrHold(env, key, dev, { title: `${x.n} task${x.n === 1 ? "" : "s"} today` + (x.min ? ` · ${time(x.min)} planned` : ""), body: lines(x.list) + (more > 0 && x.list.length ? `\n+ ${more} more` : ""), today: true, tag: "today" }, plan.site);
+    await sendOrHold(env, key, dev, { title: `${x.n} task${x.n === 1 ? "" : "s"} today` + (x.min ? ` · ${time(x.min)} planned` : ""), body: overdueLine(x) + lines(x.list) + (more > 0 && x.list.length ? `\n+ ${more} more` : ""), today: true, tag: "today" }, plan.site);
   }
 }
 // They did their part, or are done for that day: nothing to tell
