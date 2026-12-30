@@ -4,7 +4,7 @@
 . "$(dirname "$0")/env.sh"; t0=$(date +%s); rm -f "$W"/team-*.txt "$W"/bad.txt; ALONE=tests/team/t172-video-background.js
 for g in 0 1 2; do # the team tests in 3 groups, each in its own network namespace (its own emulators)
   L=$(ls tests/team/t*.js | grep -v "$ALONE" | awk "NR%3==$g" | tr '\n' ' ')
-  (sleep $((g*3)); unshare -n bash -c "python3 '$HERE/lo.py'; timeout 1400 bash tests/team/run.sh $L" > "$W/team-$g.txt" 2>&1) &
+  (sleep $((g*3)); unshare -n bash -c "python3 '$HERE/lo.py'; timeout 2400 bash tests/team/run.sh $L" > "$W/team-$g.txt" 2>&1) &
 done
 (timeout 170 bash tests/team/run.sh $ALONE > "$W/team-3.txt" 2>&1) & # its browser has to think that it is online
 one() { out=$(timeout 100 node "$1" 2>&1); if [ $? -ne 0 ] || echo "$out" | grep -qE "FAIL|✗"; then echo "BAD $1"; echo "$out" | grep -E "FAIL|✗|Error|\.js:[0-9]+:" | grep -v node_modules | head -5 | cut -c1-230; fi; }

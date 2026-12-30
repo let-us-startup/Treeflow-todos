@@ -2,7 +2,7 @@
 # Something failed (also when tried again alone): an issue with what broke, assigned to the owner, so GitHub emails them. All good again: the issue is closed.
 name: Night test
 on:
-  schedule: [{ cron: '30 20 * * *' }] # 20:30 UTC
+  schedule: [{ cron: '23 20 * * *' }] # 1:53 am in India; GitHub can start hours late, less so away from the full and half hour
   workflow_dispatch: # by hand: Actions > Night test > Run workflow
 permissions: { contents: read, issues: write }
 concurrency: night-test
