@@ -1503,7 +1503,8 @@ class Team {
   }
 
   // ---------- notifications: worker/push.js sends them, sw.js shows them ----------
-  // What a saved change means for others: they have a task for today that they weren't told about, or a task they made is finished
+  // What a saved change means for others: they have a task for today that they weren't told about, or a task they made or do has another
+  // status. A finished one can also be a milestone in someone's day (kind cheer; the server knows which ones the whole team hears of)
   newsOf(t, was) {
     const people = (x) => (x && Array.isArray(x.assigneeUids) && x.assigneeUids.length ? x.assigneeUids : x && x.assigneeUid ? [x.assigneeUid] : []);
     const before = people(was), out = [], over = APP.finished(t);
@@ -1512,11 +1513,18 @@ class Team {
       // Moved to today: so are the tasks in it that follow its date
       if (was && !APP.dueToday(was)) APP.sameDate(t).forEach(k => people(k).forEach(u => out.push({ u, kind: "task", task: k.id, title: k.title })));
     }
-    if (over && was && !APP.finished(was)) [...new Set([t.createdBy, APP.callWhenDone(t)])].forEach(u => { if (u) out.push({ u, kind: "done", task: t.id, title: t.title }); });
+    let m = null;
+    try { m = was && APP.statusMove(was, t); } catch (err) { console.error("Notifications:", err); } // (saving goes on)
+    if (m) {
+      const call = m.all ? APP.callWhenDone(t) : null, base = { kind: "status", task: t.id, title: t.title, from: m.from, name: m.name, over: m.over.length > 0, part: m.part, note: m.note, by: m.over };
+      // (whoever made it can have unfollowed it: the server knows. One change, one notification: not to whoever hears that the task is for today)
+      new Set([t.createdBy, call, ...APP.effectivePeople(t)]).forEach(u => { if (u && !out.some(n => n.u === u && n.task === t.id)) out.push({ ...base, u, ...(u !== call && !APP.effectivePeople(t).includes(u) ? { may: true } : {}) }); });
+      m.over.forEach(who => out.push({ kind: "cheer", who, task: t.id, title: t.title, from: m.from }));
+    }
     return out;
   }
   // Sent a few seconds later, so that an Undo or a wrong tap reaches nobody, and several tasks at once make one notification
-  forOthers(list) { const me = this.user.uid, members = this.teamData.members || {}; return list.filter(n => n.u && n.u !== me && members[n.u]); }
+  forOthers(list) { const me = this.user.uid, members = this.teamData.members || {}; return list.filter(n => (n.kind === "cheer" ? members[n.who] && Object.keys(members).length > 1 : n.u && n.u !== me && members[n.u])); }
   tell(list) {
     list = this.forOthers(list);
     if (!list.length) return;
@@ -1527,11 +1535,12 @@ class Team {
   }
   // What still has to be told is kept on this device, so that no internet or a closed app loses nothing
   waitNews(list, gone) {
-    const key = (n) => [n.kind, n.u, n.task, n.text || ""].join(" "), old = this.waiting().filter(n => !list.some(x => key(x) === key(n)));
+    const key = (n) => [n.kind, n.u || n.who, n.task, n.text || ""].join(" "), was = this.waiting(), old = was.filter(n => !list.some(x => key(x) === key(n)));
+    if (!gone) list.forEach(n => { const x = n.from && was.find(x => key(x) === key(n)); if (x && x.from) n.from = x.from; }); // (changed twice: what it was before the first time)
     try { localStorage.setItem(PUSH_WAIT, JSON.stringify({ uid: this.user.uid, list: gone ? old : [...old, ...list.map(n => ({ ...n, at: Date.now() }))].slice(-200) })); } catch (_) {}
   }
   waiting() {
-    try { const w = JSON.parse(localStorage.getItem(PUSH_WAIT)); return w && w.uid === this.user.uid ? w.list.filter(n => Date.now() - n.at < 86400000) : []; } catch (_) { return []; }
+    try { const w = JSON.parse(localStorage.getItem(PUSH_WAIT)); return w && w.uid === this.user.uid ? w.list.filter(n => n.kind !== "done" && Date.now() - n.at < 86400000) : []; } catch (_) { return []; }
   }
   // Left from last time (a minute old: not what another tab is just sending)
   async tellWaiting() {
@@ -1546,20 +1555,24 @@ class Team {
     this.news = [];
     if (!all.length || !this.user || !location.protocol.startsWith("http")) return;
     const notYet = [];
-    all.forEach(n => {
-      const t = tasks.get(n.task);
-      if (!t || (n.kind === "task" && (APP.finished(t) || !APP.dueToday(t) || !APP.effectivePeople(t).includes(n.u))) || (n.kind === "done" && !APP.finished(t))) return; // undone since
-      if (n.kind === "done" && t.parentId && all.some(x => x.kind === "done" && x.u === n.u && x.task === t.parentId)) return; // finished along with its parent
+    all.forEach((n, i) => {
+      const t = tasks.get(n.task), last = n.kind === "status" || n.kind === "cheer";
+      if (!t || (n.kind === "task" && (APP.finished(t) || !APP.dueToday(t) || !APP.effectivePeople(t).includes(n.u))) || (last && n.from === APP.statusMarks(t))) return; // undone since
+      if (last && all.some((x, j) => j > i && x.kind === n.kind && x.u === n.u && x.who === n.who && x.task === n.task)) return; // changed again since: only the last one
+      if (last && n.over !== false && t.parentId && all.some(x => x.kind === n.kind && x.over !== false && x.u === n.u && x.who === n.who && x.task === t.parentId)) return; // finished along with its parent
       // Its recording or files are still being uploaded: the server keeps it until they are there. (Not known there yet: in a moment)
       const up = n.kind === "task" ? APP.uploadsLeft(t) : { left: [] };
       if (up.soon && !document.hidden && (n.tries || 0) < 12) { notYet.push({ ...n, tries: (n.tries || 0) + 1 }); return; }
-      const key = n.kind === "comment" ? `c ${n.task} ${n.text}` : `${n.kind} ${n.u} ${up.left.join()}`, g = groups.get(key) || { kind: n.kind, to: new Set(), may: new Set(), tasks: new Map(), text: n.text || "", wait: up.left };
+      const key = n.kind === "comment" ? `c ${n.task} ${n.text}` : n.kind === "cheer" ? `cheer ${n.who}` : n.kind === "status" ? `s ${n.u} ${Boolean(n.over)} ${n.part} ${n.over ? "" : n.name} ${n.note} ${Boolean(n.may)}` : `${n.kind} ${n.u} ${up.left.join()}`, g = groups.get(key) || { kind: n.kind, to: new Set(), may: new Set(), tasks: new Map(), text: n.text || "", wait: up.left, n, by: new Set() };
+      if (n.kind === "status") { g.n = n; (n.by || []).forEach(u => g.by.add(u)); }
       g.to.add(n.u); if (n.may) g.may.add(n.u); g.tasks.set(n.task, t); groups.set(key, g);
     });
     const items = [...groups.values()].map(g => {
       const list = [...g.tasks.values()];
-      return { kind: g.kind, to: [...g.to], ...(g.may.size ? { may: [...g.may] } : {}), ...(g.wait.length ? { wait: g.wait } : {}), n: list.length, task: list[0].id, title: list.slice(0, 3).map(t => t.title).join(", ") + (list.length > 3 ? "…" : ""), list: list.slice(0, 40).map(t => String(t.title).slice(0, 80)), text: g.kind === "comment" ? g.text : "" };
-    });
+      if (g.kind === "cheer") return { kind: "cheer", who: g.n.who, day: new Date().toLocaleDateString("en-CA"), ...APP.daySoFar(g.n.who), task: list.at(-1).id, title: list.at(-1).title };
+      return { kind: g.kind, to: [...g.to], ...(g.may.size ? { may: [...g.may] } : {}), ...(g.wait.length ? { wait: g.wait } : {}), n: list.length, task: list[0].id, title: list.slice(0, 3).map(t => t.title).join(", ") + (list.length > 3 ? "…" : ""), list: list.slice(0, 40).map(t => String(t.title).slice(0, 80)), text: g.kind === "comment" ? g.text : "",
+        ...(g.kind === "status" ? { status: g.n.over && (list.length > 1 || g.n.name === APP.statuses().find(s => s.id === "closed").name) ? "" : g.n.name, over: g.n.over, part: g.n.part, note: g.n.note, by: [...g.by] } : {}) };
+    }).sort((a, b) => (b.kind === "cheer") - (a.kind === "cheer")); // (the milestones go in the same call as what they came with)
     const over = all.filter(n => !notYet.some(x => x.kind === n.kind && x.u === n.u && x.task === n.task));
     if (notYet.length) { this.news = [...notYet, ...this.news]; this.newsTimer = setTimeout(() => this.sendNews(), 5000); }
     if (!items.length) return this.waitNews(over, true);
@@ -1725,13 +1738,13 @@ class Team {
       this.drawClaude();
     });
   }
-  // Whoever made a task is told of its comments, until they unfollow it (users/{uid}/unfollowed; the server leaves them out)
+  // Whoever made a task is told of its comments and status changes, until they unfollow it (users/{uid}/unfollowed; the server leaves them out)
   setFollow(id, on) {
     const { doc, setDoc, deleteDoc } = this.fb, ref = doc(this.db, "users", this.user.uid, "unfollowed", id);
     if (on) this.unfollowed.delete(id); else this.unfollowed.add(id);
     (on ? deleteDoc(ref) : setDoc(ref, { at: Date.now() })).catch(err => this.writeError(err));
     this.drawFollow();
-    APP.toast(on ? "Following: you get a notification for each comment here" : "Unfollowed: no more comment notifications for this task, unless someone tags you");
+    APP.toast(on ? "Following: you get a notification for each comment and status change here" : "Unfollowed: no more notifications for this task, unless someone tags you");
   }
   // The button on the comments page and in the Edit box: only on a task you made
   drawFollow() {
@@ -1740,7 +1753,7 @@ class Team {
       if (!b) return;
       b.hidden = !t || !this.user || t.createdBy !== this.user.uid;
       b.textContent = this.unfollowed.has(id) ? "Follow" : "Unfollow";
-      b.title = this.unfollowed.has(id) ? "Get notifications for comments on this task again" : "Stop notifications for comments on this task";
+      b.title = this.unfollowed.has(id) ? "Get notifications for comments and status changes on this task again" : "Stop notifications for comments and status changes on this task";
       b.onclick = () => this.setFollow(id, this.unfollowed.has(id));
     });
   }
@@ -1769,7 +1782,7 @@ class Team {
   pushChoice() {
     let c = null;
     try { c = JSON.parse(localStorage.getItem(PUSH_KEY)); } catch (_) {}
-    return { on: false, day: true, task: true, comment: true, done: false, quiet: true, ...(c && this.user && c.uid === this.user.uid ? c : {}) };
+    return { on: false, day: true, task: true, comment: true, status: true, team: true, quiet: true, ...(c && this.user && c.uid === this.user.uid ? c : {}) };
   }
   keepPush(c) { try { localStorage.setItem(PUSH_KEY, JSON.stringify({ ...c, uid: this.user.uid })); } catch (_) {} }
   pushCan() { return "serviceWorker" in navigator && "PushManager" in window && "Notification" in window; }
@@ -1783,6 +1796,12 @@ class Team {
     // A tapped notification: the task it is about. Or a link that someone copied: a task, a view, a group
     const q = new URLSearchParams(location.search), id = q.get("open");
     if (q.has("today")) { q.delete("today"); history.replaceState(history.state, "", location.pathname + (String(q) ? "?" + q : "") + location.hash); this.openFromToday(); }
+    if (q.has("alerts")) {
+      const mute = q.get("alerts") === "mute", about = q.get("about") || "";
+      ["alerts", "about"].forEach(k => q.delete(k));
+      history.replaceState(history.state, "", location.pathname + (String(q) ? "?" + q : "") + location.hash);
+      this.openAlerts(mute, about);
+    }
     if (id) { q.delete("open"); const talk = q.get("comments"); q.delete("comments"); history.replaceState(history.state, "", location.pathname + (String(q) ? "?" + q : "") + location.hash); this.openFrom(id, Boolean(talk)); }
     if (q.has("view")) {
       const view = q.get("view"), group = q.get("group") || "";
@@ -1791,7 +1810,7 @@ class Team {
       if (!id) this.openLinkedView(view, group);
     }
     if (!this.pushCan()) return;
-    navigator.serviceWorker.addEventListener("message", (e) => { if (e.data && e.data.type === "tf-open") this.openFrom(e.data.task, e.data.comments); if (e.data && e.data.type === "tf-today") this.openFromToday(); });
+    navigator.serviceWorker.addEventListener("message", (e) => { if (e.data && e.data.type === "tf-open") this.openFrom(e.data.task, e.data.comments); if (e.data && e.data.type === "tf-today") this.openFromToday(); if (e.data && e.data.type === "tf-alerts") this.openAlerts(e.data.mute, e.data.task); });
     const c = this.pushChoice();
     if (c.on) { if (Notification.permission === "granted") this.pushOn(c).catch(() => {}); else this.keepPush({ ...c, on: false }); return; } // (the browser may have made a new address for it)
     let asked = "1";
@@ -1804,6 +1823,15 @@ class Team {
     if (!this.ready) { if (tries) setTimeout(() => this.openFromToday(tries - 1), 500); return; }
     this.closeBoxes();
     APP.openToday();
+  }
+  // From a team update: its button (mute: off at once), or a tap where notifications have no buttons. about: the task it named
+  async openAlerts(mute, about, tries = 40) {
+    if (!this.settled()) { if (tries) setTimeout(() => this.openAlerts(mute, about, tries - 1), 500); return; }
+    this.closeBoxes();
+    let sure = true;
+    if (mute) try { await this.pushOn({ ...this.pushChoice(), team: false }); } catch (_) { sure = false; }
+    this.openPush({ about });
+    if (mute) APP.toast(sure ? `Team updates are off on this ${DEVICE}` : "Couldn't mute them. Check your internet and try again.");
   }
   closeBoxes() { document.querySelectorAll(".modal-backdrop.open .modal-header [aria-label='Close'], .pick-backdrop.open [aria-label='Close']").forEach(b => b.click()); }
   // Everything is here: tasks and views (so the starting screen doesn't come over it any more)
@@ -1840,7 +1868,7 @@ class Team {
     const old = sub && sub.options && sub.options.applicationServerKey;
     if (old && String(new Uint8Array(old)) !== String(pub)) { await sub.unsubscribe(); sub = null; }
     sub = sub || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: pub });
-    const { day, task, comment, done, quiet } = c, d = await this.videoCall("POST", "/device", { sub: sub.toJSON(), prefs: { day, task, comment, done, quiet }, zone: Intl.DateTimeFormat().resolvedOptions().timeZone }, "/api/push");
+    const { day, task, comment, status, team, quiet } = c, d = await this.videoCall("POST", "/device", { sub: sub.toJSON(), prefs: { day, task, comment, status, team, quiet }, zone: Intl.DateTimeFormat().resolvedOptions().timeZone }, "/api/push");
     if (!d.ok) throw new Error("device");
     this.keepPush({ ...c, on: true });
     return sub.endpoint;
@@ -1867,13 +1895,13 @@ class Team {
   askPush() {
     const bd = this.modal("push-ask", `Get notifications on this ${DEVICE}?`), body = bd.querySelector(".tm-body"), stop = () => { try { localStorage.setItem(PUSH_ASKED, "1"); } catch (_) {} };
     stop(); // asked once, whatever the answer
-    body.innerHTML = `<div class="push-why"><p>This ${DEVICE} will alert you:</p><ul><li>every morning at 8, with your tasks for today</li><li>when someone gives you a task for <b>today</b></li><li>when someone comments on a task you made or were given, or tags you like <b>@${esc(String((this.teamData.members[this.user.uid] || {}).name || "you").trim().split(/\s+/)[0])}</b> or <b>@all</b></li><li>at the time of a reminder you set on a task</li></ul><p>You get them even when TreeFlow is closed.</p></div><div class="push-acts"><button type="button" class="btn push-no">Not now</button><button type="button" class="btn btn-primary push-yes">Turn on</button></div>`;
+    body.innerHTML = `<div class="push-why"><p>This ${DEVICE} will alert you:</p><ul><li>every morning at 8, with your tasks for today</li><li>when someone gives you a task for <b>today</b></li><li>when someone comments on a task you made or were given, or tags you like <b>@${esc(String((this.teamData.members[this.user.uid] || {}).name || "you").trim().split(/\s+/)[0])}</b> or <b>@all</b></li><li>when the status of a task you made or were given changes</li><li>when a teammate finishes their first task of the day, half of them, or all of them</li><li>at the time of a reminder you set on a task</li></ul><p>You get them even when TreeFlow is closed.</p></div><div class="push-acts"><button type="button" class="btn push-no">Not now</button><button type="button" class="btn btn-primary push-yes">Turn on</button></div>`;
     const close = () => bd.classList.remove("open");
     body.querySelector(".push-no").addEventListener("click", () => { close(); APP.toast("You can turn them on later: ⋯ › Notifications"); });
     body.querySelector(".push-yes").addEventListener("click", async (e) => { e.currentTarget.disabled = true; const ok = await this.turnOnPush(); close(); if (ok) APP.toast("Notifications are on"); });
     bd.classList.add("open");
   }
-  openPush() { this.modal("push-modal", "Notifications").classList.add("open"); this.drawPush(); }
+  openPush(from = null) { this.pushFrom = from; this.modal("push-modal", "Notifications").classList.add("open"); this.drawPush(); }
   async drawPush() {
     const body = $("push-modal").querySelector(".tm-body"), c = this.pushChoice();
     const note = (t) => { body.innerHTML = `<p class="data-note" style="font-size:14px">${t}</p>`; };
@@ -1883,9 +1911,12 @@ class Team {
     }
     if (Notification.permission === "denied") return note("They are blocked for this site. Open the browser's site settings, allow notifications for TreeFlow, then come back here.");
     const row = (k, on, label, sub) => `<label class="tset-row push-set"><span class="tset-label">${label}<small>${sub}</small></span><span class="switch"><input type="checkbox" data-push="${k}" ${on ? "checked" : ""} /><span></span></span></label>`;
-    body.innerHTML = row("on", c.on, `On this ${DEVICE}`, "Each phone or computer has its own switch")
+    // Opened from a team update: what those are, with the switch as a button
+    const f = this.pushFrom, there = f && APP.getState().tasks.some(t => t.id === f.about);
+    const top = f && c.on ? `<div class="push-from"><b>${c.team ? "You came here from a team update" : `Team updates are off on this ${DEVICE}`}</b><p>They tell you when a teammate finishes their first task of the day, half of them, or all of them.</p><div class="push-acts">${there ? `<button type="button" class="btn push-about">Open the task</button>` : ""}<button type="button" class="btn ${c.team ? "btn-primary " : ""}push-mute">${c.team ? "Mute team updates" : "Turn on again"}</button></div></div>` : "";
+    body.innerHTML = top + row("on", c.on, `On this ${DEVICE}`, "Each phone or computer has its own switch")
       + (c.on ? row("day", c.day, "Your day, every morning at 8", "How many tasks, and the time planned") + row("task", c.task, "You get a task for today", "Not for other days or tasks without a date") + row("comment", c.comment, "A comment for you", "On a task you made or were given, or with @your name or @all")
-        + row("done", c.done, "A task you gave is finished", "Who finished it") + row("quiet", c.quiet, "Quiet at night", "9 pm to 8 am: they wait until morning. Your own reminders still come on time")
+        + row("status", c.status, "Status changes", "A task you made or were given is finished or gets a new status") + row("team", c.team, "Team updates", "A teammate finished their first task of the day, half of them, or all of them") + row("quiet", c.quiet, "Quiet at night", "9 pm to 8 am: they wait until morning. Your own reminders still come on time")
         + `<button type="button" class="btn push-test">Send me a test</button>` : "");
     body.querySelectorAll("[data-push]").forEach(inp => inp.addEventListener("change", async () => {
       const k = inp.dataset.push;
@@ -1894,6 +1925,9 @@ class Team {
       else { try { await this.pushOn({ ...this.pushChoice(), [k]: inp.checked }); } catch (_) { APP.toast("Couldn't save that. Check your internet."); } }
       this.drawPush();
     }));
+    const go = (cls, fn) => { const b = body.querySelector(cls); if (b) b.addEventListener("click", () => { b.disabled = true; fn(); }); };
+    go(".push-about", () => { this.closeBoxes(); APP.openTask(f.about); });
+    go(".push-mute", async () => { try { await this.pushOn({ ...this.pushChoice(), team: !c.team }); } catch (_) { APP.toast("Couldn't save that. Check your internet."); } this.drawPush(); });
     const test = body.querySelector(".push-test");
     if (test) test.addEventListener("click", async () => {
       test.disabled = true;

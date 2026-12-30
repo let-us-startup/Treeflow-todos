@@ -77,8 +77,8 @@ const { ok, wait, until, uidOf, local, twoPeople, done } = require('./helpers');
   // The person to call may close it; and is the one told that it is finished
   await local(A, `st.tasks.push({ id: 'z', title: 'For dev to check', parentId: null, completed: false, tagIds: [], createdAt: Date.now(), updatedAt: Date.now(), assigneeUid: a.ua, doneTo: { id: 'now', call: true, who: a.ub, by: a.ua } });`, { ua, ub });
   await until(() => B.evaluate(() => window.TreeFlowApp.getState().tasks.some(t => t.id === 'z' && t.createdBy)));
-  const told = (p, id) => p.evaluate((id) => { const t = window.TreeFlowApp.getState().tasks.find(t => t.id === id), was = { ...t, status: 'open', completed: false }; return window.__tfTeam.newsOf({ ...t, status: 'now', completed: false }, was).filter(n => n.kind === 'done').map(n => n.u); }, id);
-  ok((await told(A, 'z')).sort().join() === [ua, ub].sort().join(), 'told: whoever made it and the one to call'); ok((await told(A, 'n3')).join() === ua, 'a usual task: only whoever made it');
+  const told = (p, id) => p.evaluate((id) => { const t = window.TreeFlowApp.getState().tasks.find(t => t.id === id), was = { ...t, status: 'open', completed: false }; return window.__tfTeam.newsOf({ ...t, status: 'now', completed: false }, was).filter(n => n.kind === 'status').map(n => n.u); }, id);
+  ok((await told(A, 'z')).sort().join() === [ua, ub].sort().join(), 'told: whoever made it and the one to call'); ok((await told(A, 'n3')).sort().join() === [ua, ub].sort().join(), 'a usual task: whoever made it and does it');
   await open(B, 'z'); ok(!await B.$('#pick-backdrop.open .togo-off'), 'the one to call is free'); await B.click(item('Closed')); await wait(200); ok((await S(B, 'z')).done && !await B.$(box), 'and closes it');
   await done(A, B); await browser.close();
 })().catch(e => { console.error(e); process.exit(1); });

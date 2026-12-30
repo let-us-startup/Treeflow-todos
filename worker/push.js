@@ -1,17 +1,23 @@
 // Notifications on phones and computers (Web Push), also when TreeFlow is closed. The app of the person who does something
 // asks for them; who it is from is taken from the sign-in, and only people of the team can get one.
 //   GET    /api/push          → { key } (the public key a device signs up with)
-//   POST   /api/push/device   { sub, prefs: { day, task, comment, done, quiet }, zone } this device wants them (again: the new choices)
+//   POST   /api/push/device   { sub, prefs: { day, task, comment, status, team, quiet }, zone } this device wants them (again: the new choices)
 //   DELETE /api/push/device   { endpoint } no more
 //   POST   /api/push/test     { endpoint } one to this device
 //   POST   /api/push/plan     { people: { uid: { "2026-01-31": { n, min, list: [titles] } } } } the coming days, for the one at 8 in the morning
 //                              + tasks: { id: "start|due|repeat days|who did their part|day:who is done for that day" } (the open ones) and mine: { zone, list: { id: { time, on, days, set, title } }, off: [tasks they unfollowed], wake: { id: { at, title } } (hidden until then) }
-//   POST   /api/push          { items: [{ to: [uid], may: [those of them who can have unfollowed it], kind: task | comment | done, task, title, text, n, list: [titles], wait: ["video:<id>" | "file:<id>"] }] }
+//   POST   /api/push          { items: [{ to: [uid], may: [those of them who can have unfollowed it], kind: task | comment | status, task, title, text, n, list: [titles], wait: ["video:<id>" | "file:<id>"] }] }
+//                              status: + { status: its new name, over: finished, part: only their part of it, note, by: [whose work it finished] }
+//                              or { kind: cheer, who: uid, day, done, left, task, title }: this person finished something. When that reaches a milestone of their day, the whole team hears it
 //                              (wait: still being uploaded. The notification goes out when they are there, or after WAIT_MIN minutes without them)
 // At night (9 pm to 8 am where the device is) they are kept, and sent in the morning by the timer in wrangler.jsonc.
-// Storage: push/<uid>/<device>, push-held/<uid>/<device>/<time>-<random>, push-plan, push-remind/<uid> (their reminders), push-reminded/<uid> (what rang), push-unfollow/<uid>, push-wait/<time>-<random> (waiting for an upload), and the keys, made once, in keys/push.
+// Storage: push/<uid>/<device>, push-held/<uid>/<device>/<time>-<random>, push-plan, push-remind/<uid> (their reminders), push-reminded/<uid> (what rang), push-unfollow/<uid>, push-cheer/<uid> (the last milestone the team heard of), push-wait/<time>-<random> (waiting for an upload), and the keys, made once, in keys/push.
 import { json, member, TEAM } from "./video.js";
-const KINDS = ["task", "comment", "done"], NIGHT = [21, 8], MAX_ITEMS = 20, MAX_DEVICES = 8, WAIT_MIN = 10;
+const KINDS = ["task", "comment", "status"], NIGHT = [21, 8], MAX_ITEMS = 20, MAX_DEVICES = 8, WAIT_MIN = 10;
+// What the whole team hears about a person's day, each at most once a day: 0 = their first finished task, then how much of today's tasks is done, in %.
+// (To change them, change this list. The words are in cheerWords.)
+const MILESTONES = [0, 50, 100];
+const wants = (dev, kind) => (kind === "status" || kind === "team" ? dev.prefs[kind] !== false : Boolean(dev.prefs[kind])); // (these two are on until someone turns them off)
 // The browsers' own push services: nothing else is ever called
 const HOSTS = /^(fcm\.googleapis\.com|([\w-]+\.)*push\.services\.mozilla\.com|([\w-]+\.)*push\.apple\.com|([\w-]+\.)*notify\.windows\.com)$/;
 const enc = new TextEncoder();
@@ -38,7 +44,7 @@ export async function push(request, env, url) {
     // The oldest ones make room (a browser that was cleaned leaves its device behind)
     const old = mine.filter((o) => o.key !== at).sort((a, b) => a.uploaded - b.uploaded).slice(0, Math.max(0, mine.length + 1 - MAX_DEVICES));
     if (old.length) await env.VIDEOS.delete(old.map((o) => o.key));
-    await env.VIDEOS.put(at, JSON.stringify({ endpoint: s.endpoint, keys: { p256dh: k.p256dh, auth: k.auth }, ...(was.dayAt ? { dayAt: was.dayAt } : {}), prefs: { day: p.day !== false, task: p.task !== false, comment: p.comment !== false, done: p.done === true, quiet: p.quiet !== false }, zone: zoneOf(d.zone) }));
+    await env.VIDEOS.put(at, JSON.stringify({ endpoint: s.endpoint, keys: { p256dh: k.p256dh, auth: k.auth }, ...(was.dayAt ? { dayAt: was.dayAt } : {}), prefs: { day: p.day !== false, task: p.task !== false, comment: p.comment !== false, status: p.status !== false, team: p.team !== false, quiet: p.quiet !== false }, zone: zoneOf(d.zone) }));
     return json({ ok: true });
   }
   if (what === "/device" && method === "DELETE") {
@@ -77,10 +83,12 @@ export async function push(request, env, url) {
     return json({ ok: true });
   }
   if (!what && method === "POST") {
-    const from = cut(who.people[who.uid], 40).split(" ")[0] || "Someone", jobs = [], told = {}, later = {}; // told: how many devices of each person a given task reaches; later: the same, once its upload is there
-    for (const it of (Array.isArray(d.items) ? d.items : []).slice(0, MAX_ITEMS)) {
+    const from = cut(who.people[who.uid], 40).split(" ")[0] || "Someone", jobs = [], told = {}, later = {}, items = (Array.isArray(d.items) ? d.items : []).slice(0, MAX_ITEMS), cheers = [], heard = new Map(); // told: how many devices of each person a given task reaches; later: the same, once its upload is there
+    for (const it of items) if (it && it.kind === "cheer" && typeof it.who === "string" && Object.hasOwn(who.people, it.who)) { const c = await cheerOf(env, it, cut(who.people[it.who], 40).split(" ")[0] || "Someone"); if (c) cheers.push(c); }
+    for (const it of items) {
+      if (it && it.kind === "done") Object.assign(it, { kind: "status", over: true }); // (an app from before)
       if (!it || !KINDS.includes(it.kind) || !Array.isArray(it.to)) continue;
-      const note = noteOf(it, from), may = it.kind === "comment" && Array.isArray(it.may) ? it.may : [], off = [];
+      const note = noteOf(it, from), may = it.kind !== "task" && Array.isArray(it.may) ? it.may : [], off = [];
       for (const u of new Set(may)) { const o = typeof u === "string" && Object.hasOwn(who.people, u) && await env.VIDEOS.get("push-unfollow/" + u); if (o && (await o.json()).includes(it.task)) off.push(u); }
       const to = [...new Set(it.to)].filter((u) => typeof u === "string" && u !== who.uid && !off.includes(u) && Object.hasOwn(who.people, u));
       const missing = it.kind === "task" && to.length ? await notThere(env, [...new Set(Array.isArray(it.wait) ? it.wait : [])].filter((x) => /^(video|file):[a-f0-9]{32}$/.test(x)).slice(0, 40)) : [];
@@ -89,8 +97,12 @@ export async function push(request, env, url) {
         for (const u of to) later[u] = (later[u] || 0) + await wanting(env, u, it.kind);
         continue;
       }
-      to.forEach((u) => jobs.push(tell(env, u, it.kind, note, url.origin).then((n) => { if (it.kind === "task") told[u] = (told[u] || 0) + n; return n; })));
+      // Finished, and a milestone with it: whoever follows the task hears both in one
+      const cheer = it.kind === "status" && it.over && Array.isArray(it.by) ? cheers.find((c) => it.by.includes(c.who)) : null;
+      if (cheer) to.forEach((u) => heard.set(u + " " + cheer.who, true));
+      to.forEach((u) => jobs.push(tell(env, u, it.kind, cheer && u !== cheer.who ? { ...note, cheer: cheer.line } : note, url.origin).then((n) => { if (it.kind === "task") told[u] = (told[u] || 0) + n; return n; })));
     }
+    for (const c of cheers) for (const u of Object.keys(who.people)) if (u !== who.uid && u !== c.who) jobs.push(tell(env, u, "team", c.note, url.origin, heard.has(u + " " + c.who)));
     const sent = (await Promise.all(jobs)).reduce((a, b) => a + b, 0);
     return json({ sent, told, later });
   }
@@ -100,11 +112,26 @@ export async function push(request, env, url) {
 function noteOf(it, from) {
   const title = cut(it.title, 120), text = cut(it.text, 180), n = Math.max(1, Math.min(999, Number(it.n) || 1)), task = String(it.task || "").slice(0, 200);
   if (it.kind === "comment") return { title: `${from} on “${cut(title, 60)}”`, body: text, task, comments: true, tag: "comment-" + task };
-  if (it.kind === "done") return { title: n > 1 ? `${from} finished ${n} tasks` : `${from} finished a task`, body: title, task, tag: "done-" + task };
   // Several: every one by name, each on its own line
   const list = (Array.isArray(it.list) ? it.list : []).slice(0, 40).map((x) => cut(x, 60)).filter(Boolean);
+  if (it.kind === "status") {
+    const some = n > 1 ? `${n} tasks` : "a task", to = cut(it.status, 40), part = it.part ? "their part of " : "";
+    return { title: it.over || !to ? `${from} finished ${part}${some}` : `${from} moved ${some} to ${to}`, body: n > 1 && list.length > 1 ? lines(list) : [title, it.over && to, cut(it.note, 60)].filter(Boolean).join(" · "), task, tag: "status-" + task };
+  }
   return { title: n > 1 ? `${n} new tasks from ${from}` : `New task from ${from}`, body: n > 1 && list.length > 1 ? lines(list) : [title, text].filter(Boolean).join(" · "), task, tag: "task-" + task, n };
 }
+// A person's day has reached a milestone the team hasn't heard of yet: { who, line, note }. Two at once: the higher one. Never a lower one afterwards.
+async function cheerOf(env, it, name) {
+  const count = (x) => Math.max(0, Math.min(9999, Math.round(Number(x)) || 0)), done = count(it.done), left = count(it.left), day = String(it.day);
+  if (!/^\d{4}-\d\d-\d\d$/.test(day)) return null;
+  const at = Math.max(...MILESTONES.filter((m) => m <= (done ? (100 * done) / (done + left) : 0))), key = "push-cheer/" + it.who, o = await env.VIDEOS.get(key), was = o ? await o.json() : {};
+  if (!Number.isFinite(at) || (was.day === day && was.at >= at)) return null;
+  await env.VIDEOS.put(key, JSON.stringify({ day, at })); // first, so that it never comes twice
+  const line = cheerWords(name, at), task = String(it.task || "").slice(0, 200);
+  // (At night only the last one is worth keeping until the morning)
+  return { who: it.who, line, note: { title: line, body: cut(it.title, 120), task, team: true, tag: "team-" + it.who, eve: at === 100 ? `${name} finished all of yesterday's tasks` : "" } };
+}
+const cheerWords = (name, at) => (at === 100 ? `${name} finished all of today's tasks 🎉` : at === 50 ? `${name} is halfway through today's tasks` : at ? `${name} has done ${at}% of today's tasks` : `${name} finished their first task today`);
 // As many as fit in one notification (about 4 KB in all)
 function lines(list) {
   const out = [];
@@ -126,7 +153,7 @@ async function notThere(env, wait) {
 }
 async function wanting(env, uid, kind) {
   let n = 0;
-  for (const { key } of await listAll(env, `push/${uid}/`)) { const o = await env.VIDEOS.get(key); if (o && (await o.json()).prefs[kind]) n++; }
+  for (const { key } of await listAll(env, `push/${uid}/`)) { const o = await env.VIDEOS.get(key); if (o && wants(await o.json(), kind)) n++; }
   return n;
 }
 // A file that was removed before it arrived
@@ -159,13 +186,15 @@ export async function arrived(env, now = new Date()) {
 }
 
 // To each device of this person that wants this kind; at night it waits. → how many were sent or kept
-async function tell(env, uid, kind, { late, ...note }, site) {
-  let n = 0; // (late: only true right now, not in the morning)
+// heard: they follow the task, so a device that wants status changes has the milestone in that one already
+async function tell(env, uid, kind, { late, cheer, eve, ...note }, site, heard) {
+  let n = 0; // (late and cheer: only true right now, not in the morning. eve: the title in the morning; empty: not then)
   for (const { key } of await listAll(env, `push/${uid}/`)) {
     const o = await env.VIDEOS.get(key), dev = o && await o.json();
-    if (!dev || !dev.prefs[kind]) continue;
-    if (dev.prefs.quiet && isNight(dev.zone)) { await hold(env, key, { ...note, site }); n++; }
-    else if (await sendOrHold(env, key, dev, late ? { ...note, body: `${note.body}\n${late}` } : note, site)) n++;
+    if (!dev || !wants(dev, kind) || (heard && wants(dev, "status"))) continue;
+    const more = late || (cheer && wants(dev, "team") ? cheer : "");
+    if (dev.prefs.quiet && isNight(dev.zone)) { if (eve === "") continue; await hold(env, key, { ...note, ...(eve ? { title: eve } : {}), site }); n++; }
+    else if (await sendOrHold(env, key, dev, more ? { ...note, body: `${note.body}\n${more}` } : note, site)) n++;
   }
   return n;
 }

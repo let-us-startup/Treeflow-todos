@@ -102,21 +102,25 @@ async function filesSent(event) {
 self.addEventListener("backgroundfetchclick", (event) => event.waitUntil(self.clients.matchAll({ type: "window" }).then((w) => (w[0] ? w[0].focus() : self.clients.openWindow("/")))));
 
 // ---------- notifications: worker/push.js sends them, a tap opens the task ----------
+const BUTTONS = "actions" in Notification.prototype;
 self.addEventListener("push", (event) => {
   let d = {};
   try { d = event.data.json(); } catch (_) {}
   event.waitUntil(self.registration.showNotification(d.title || "TreeFlow", {
-    body: d.body || "", tag: d.tag || "treeflow", renotify: true, icon: "/icons/icon-192.png", data: { task: d.task || "", comments: Boolean(d.comments), today: Boolean(d.today) },
+    body: d.body || "", tag: d.tag || "treeflow", renotify: true, icon: "/icons/icon-192.png", data: { task: d.task || "", comments: Boolean(d.comments), today: Boolean(d.today), team: Boolean(d.team) },
+    // What a teammate has done today can be muted right here (iPhones show no buttons: a tap leads to it there)
+    ...(d.team && BUTTONS ? { actions: [{ action: "mute", title: "Mute team updates" }] } : {}),
   }));
 });
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const { task, comments, today } = event.notification.data || {};
+  const { task, comments, today, team } = event.notification.data || {}, mute = event.action === "mute", alerts = mute || (team && !BUTTONS);
   event.waitUntil((async () => {
     const pages = await self.clients.matchAll({ type: "window" }), page = pages.find((p) => p.visibilityState === "visible") || pages[0];
-    if (!page) return self.clients.openWindow("/" + (task ? `?open=${encodeURIComponent(task)}${comments ? "&comments=1" : ""}` : today ? "?today=1" : ""));
+    if (!page) return self.clients.openWindow("/" + (alerts ? `?alerts=${mute ? "mute" : "team"}&about=${encodeURIComponent(task)}` : task ? `?open=${encodeURIComponent(task)}${comments ? "&comments=1" : ""}` : today ? "?today=1" : ""));
     await page.focus().catch(() => {});
-    if (task) page.postMessage({ type: "tf-open", task, comments });
+    if (alerts) page.postMessage({ type: "tf-alerts", mute, task });
+    else if (task) page.postMessage({ type: "tf-open", task, comments });
     else if (today) page.postMessage({ type: "tf-today" });
   })());
 });

@@ -19,7 +19,7 @@ const PORT = 8787, PUSH = 8788, HOME = `http://localhost:${PORT}/?emulator=1&own
   };
   const A = await open(OWNER, 'Olivia Owner'); await A.evaluate((e) => window.__tfTeam.fb.updateDoc(window.__tfTeam.teamRef, { invites: window.__tfTeam.fb.arrayUnion(e) }), DEV); const B = await open(DEV, 'Dev Eloper'), a = await uidOf(A), b = await uidOf(B);
   await until(() => A.evaluate(() => Object.keys(window.__tfTeam.teamData.members).length === 2));
-  const kept = (u, p, zone, quiet) => store.set(`push/${u}/x`, { buf: Buffer.from(JSON.stringify({ endpoint: p.sub.endpoint, keys: p.sub.keys, prefs: { day: false, task: true, comment: true, quiet }, zone })), at: new Date() }); kept(a, all.mine, 'Asia/Kolkata', false); kept(b, all.dev, 'Asia/Kolkata', false);
+  const kept = (u, p, zone, quiet) => store.set(`push/${u}/x`, { buf: Buffer.from(JSON.stringify({ endpoint: p.sub.endpoint, keys: p.sub.keys, prefs: { day: false, task: true, comment: true, status: false, team: false, quiet }, zone })), at: new Date() }); kept(a, all.mine, 'Asia/Kolkata', false); kept(b, all.dev, 'Asia/Kolkata', false);
   const waits = () => [...store.keys()].filter(k => k.startsWith('push-wait/')), tick = (min = 0) => w.arrived(env, new Date(Date.now() + min * 60000)), toast = () => A.innerText('#toast');
   const seen = (id) => until(() => B.evaluate((id) => window.TreeFlowApp.getState().tasks.some(t => t.id === id), id));
   const add = (id, more = '') => local(A, `st.tasks.push({ id: a.id, title: 'Task ' + a.id, parentId: null, completed: false, tagIds: [], createdAt: Date.now(), updatedAt: 1, order: Date.now(), dueDate: new Date().toLocaleDateString('en-CA'), assigneeUids: [a.b], assigneeUid: a.b }); ${more}`, { id, b });
