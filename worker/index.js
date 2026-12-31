@@ -12,6 +12,7 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const part = /^\/api\/video(-file)?(\/|$)/.test(url.pathname) ? video : /^\/api\/file(-data)?\//.test(url.pathname) ? files : url.pathname === "/api/cost" ? cost : url.pathname === "/api/voice" ? voice : url.pathname === "/api/subtasks" ? subtasks : url.pathname === "/api/refine" ? refine : url.pathname.startsWith("/api/writing/") ? writing : /^\/api\/push(\/|$)/.test(url.pathname) ? push : /^\/api\/claude(\/|$)/.test(url.pathname) ? claude : null;
+    if (url.pathname === "/share-recording") return Response.redirect(url.origin + "/?shared=1", 303); // normally sw.js answers this itself (a recording from the phone's Share menu)
     if (!part) return preview.fetch(request, env, ctx);
     try { return await part(request, env, url); } catch (err) {
       console.log(url.pathname.slice(0, 11), String(err));

@@ -126,8 +126,30 @@ self.addEventListener("notificationclick", (event) => {
   })());
 });
 
+function keepShared(file) {
+  return new Promise((ok, no) => {
+    const r = indexedDB.open("treeflow_picks", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("picks");
+    r.onerror = () => no(r.error);
+    r.onsuccess = () => {
+      const tx = r.result.transaction("picks", "readwrite");
+      if (file && file.size) tx.objectStore("picks").put({ file, at: Date.now() }, "shared"); else tx.objectStore("picks").delete("shared");
+      tx.oncomplete = () => { r.result.close(); ok(); };
+      tx.onerror = tx.onabort = () => { r.result.close(); no(tx.error); };
+    };
+  });
+}
+
 self.addEventListener("fetch", (event) => {
   const req = event.request;
+  // Android's Share menu: the recording waits in the app's own storage (index.html: screenRec.shared) and the app opens with it
+  if (req.method === "POST" && new URL(req.url).pathname === "/share-recording") {
+    event.respondWith((async () => {
+      try { await keepShared((await req.formData()).get("video")); } catch (_) {}
+      return Response.redirect("/?shared=1", 303);
+    })());
+    return;
+  }
   if (req.method !== "GET") return;
   const url = new URL(req.url);
 

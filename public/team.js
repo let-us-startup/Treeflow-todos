@@ -701,7 +701,7 @@ class Team {
   async veilAsk() {
     clearTimeout(this.veilTimer);
     const list = () => (this.user && this.ready ? [...[...this.veiled.values()].map(v => v.t), ...APP.getState().tasks].filter(t => t.uploading && !t.trashedAt) : []);
-    const complete = (t) => (t.video ? 1 : 0) + (t.files || []).filter(f => f.type !== "link").length >= (t.uploading.n || 1); // everything it was made with is on it
+    const complete = (t) => (t.video && !t.video.temp ? 1 : 0) + (t.files || []).filter(f => f.type !== "link").length >= (t.uploading.n || 1); // everything it was made with is on it
     if (this.veilBusy || !location.protocol.startsWith("http")) return;
     this.veilBusy = true;
     let again = 12000;
@@ -1898,6 +1898,7 @@ class Team {
     const q = new URLSearchParams(location.search), id = q.get("open");
     if (q.has("today")) { q.delete("today"); history.replaceState(history.state, "", location.pathname + (String(q) ? "?" + q : "") + location.hash); this.openFromToday(); }
     if (q.has("review")) { q.delete("review"); history.replaceState(history.state, "", location.pathname + (String(q) ? "?" + q : "") + location.hash); this.openFromReview(); }
+    if (q.has("shared")) { q.delete("shared"); history.replaceState(history.state, "", location.pathname + (String(q) ? "?" + q : "") + location.hash); this.openShared(); }
     if (q.has("alerts")) {
       const mute = q.get("alerts") === "mute", about = q.get("about") || "";
       ["alerts", "about"].forEach(k => q.delete(k));
@@ -1925,6 +1926,12 @@ class Team {
   openFromReview(tries = 40) {
     if (this.settled() && APP.openReviews(tries < 10)) return;
     if (tries) setTimeout(() => this.openFromReview(tries - 1), 500);
+  }
+  // A screen recording came from the phone's Share menu: into the Add Task box
+  openShared(tries = 40) {
+    if (!this.settled() || (!APP.videosKnown() && tries)) { if (tries) setTimeout(() => this.openShared(tries - 1), 500); return; }
+    this.closeBoxes();
+    APP.takeShared();
   }
   openFromToday(tries = 40) {
     if (!this.ready) { if (tries) setTimeout(() => this.openFromToday(tries - 1), 500); return; }
