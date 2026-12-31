@@ -2981,7 +2981,7 @@
     .who-done-all { width: 100%; justify-content: center; }
     .top-modes .mode-btn[hidden] { display: none; }
     body.team-page-on .context-toolbar, body.team-page-on #focus-bar, body.team-page-on #focused-root-container,
-    body.team-page-on #task-output, body.team-page-on #fab-add-task, body.team-page-on #filter-drawer { display: none !important; }
+    body.team-page-on #task-output, body.team-page-on #filter-drawer { display: none !important; }
     .team-page { padding-top: 2px; }
     .team-page:empty { display: none; }
     .mini-badge.week-badge { color: #38bdf8; border-color: rgba(56,189,248,0.4); }
@@ -16399,9 +16399,10 @@
           deleteBtn.style.display = "inline-flex";
           saveBtn.textContent = "Save";
         } else {
-          let initialParent = defaultParentId !== null ? defaultParentId : state.focusedTaskId;
+          const openHere = teamPageShown() ? null : state.focusedTaskId; // on the Team tab an opened task is out of sight: as at the top level
+          let initialParent = defaultParentId !== null ? defaultParentId : openHere;
           // At the top level (any mode, any "+"): start where you last chose in this sheet, else in the task you last opened or added a task into
-          if (!initialParent && defaultParentId === null && !state.focusedTaskId) {
+          if (!initialParent && defaultParentId === null && !openHere) {
             const last = lastPicks().place || recentPlaces()[0];
             if (last && last !== "__root") initialParent = last;
             if (startPlace() && !inStartPlace(initialParent)) initialParent = startPlace();
