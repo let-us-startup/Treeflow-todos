@@ -12,10 +12,10 @@ const { ok, wait, until, local, shot, person, twoPeople, done, URL, DEV } = requ
   // Starts a person's tips anew, as if they had seen these
   const seen = async (p, ids) => { await p.evaluate(async (ids) => { const T = window.__tfTeam, k = 'treeflow_tips_' + T.user.uid, v = { first: '2026-12-28', shown: {}, done: Object.fromEntries(ids.map(i => [i, 9])) }; await T.fb.setDoc(T.fb.doc(T.db, 'users', T.user.uid, 'prefs', 'tips'), v); await new Promise(r => setTimeout(r, 300)); localStorage.setItem(k, JSON.stringify(v)); location.reload(); }, ids).catch(() => {}); await wait(500); await until(() => p.evaluate(() => window.__tfTeam && window.__tfTeam.ready).catch(() => false), 15000); await p.evaluate(() => document.getElementById('mode-plan').click()); await wait(300); };
   const MAIN = ['mic', 'next', 'bar', 'prompt', 'hide', 'moveto', 'clear'];
-  await Promise.all([seen(A, MAIN), seen(B, [...MAIN, 'swipe'])]);
+  await Promise.all([seen(A, MAIN), seen(B, [...MAIN, 'swipe', 'made'])]);
   ok(/Put a task in Priority[^]*Your team sees Priority first[^]*Only you, the owner/.test(await tip(A)), 'the owner: ☆, with 🔒'); await shot(A, 't217-owner'); await A.tap('.first-tip-ok');
   ok(await tip(B, 2500) === '', 'a teammate gets nothing about ☆');
-  await B.tap('#mode-execute'); await wait(400); await seen(B, [...MAIN, 'swipe', 'total']); await B.tap('#mode-execute'); ok(await tip(B, 2500) === '', 'and nothing about saving a view');
+  await B.tap('#mode-execute'); await wait(400); await seen(B, [...MAIN, 'swipe', 'total', 'made']); await B.tap('#mode-execute'); ok(await tip(B, 2500) === '', 'and nothing about saving a view');
   await seen(A, [...MAIN, 'total', 'swipe']); await A.tap('#mode-execute'); ok(/Keep your filters/.test(await tip(A)), 'the owner does');
   await seen(B, ['prompt']);
   // ---- 🎤

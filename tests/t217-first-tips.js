@@ -35,8 +35,12 @@ let bad = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if
     await p.context().close();
   };
   const four = async () => { // a computer and the smallest phone
-    const p = await open({ viewport: { width: 1280, height: 800 } }, { ...yesterday, done: { ...MAIN, star: 9, total: 9 } }); ok(await tip(p, 2500) === '', 'a computer: nothing about swiping'); await p.click('#mode-execute'); ok(await tip(p) === 'Keep your filters as a view' && await fits(p), 'the view tip on a computer'); await shot(p, 't217-wide');
+    const p = await open({ viewport: { width: 1280, height: 800 } }, { ...yesterday, done: { ...MAIN, star: 9, total: 9, made: 9 } }); ok(await tip(p, 2500) === '', 'a computer: nothing about swiping'); await p.click('#mode-execute'); ok(await tip(p) === 'Keep your filters as a view' && await fits(p), 'the view tip on a computer'); await shot(p, 't217-wide');
     const q = await open({ ...phone, viewport: { width: 360, height: 640 } }); await q.tap('#mode-execute'); ok(await tip(q) !== '' && await fits(q), 'the smallest phone'); await q.evaluate(() => document.getElementById('btn-theme-toggle').click()); await shot(q, 't217-small');
+  };
+  const six = async () => { // when a task was created: the tip points at it, and tapping it counts as using it
+    const p = await open(phone, { ...yesterday, done: { ...MAIN, star: 9, total: 9, swipe: 9, view: 9, link: 9 } }); ok(await tip(p) === 'See when a task was created' && await fits(p), 'when it was created'); await shot(p, 't217-made');
+    await p.locator('.made-when').first().tap(); ok(!!(await kept(p)).done.made, 'a tap on it counts as used'); await p.context().close();
   };
   const five = async () => { // the newest first, hiding and the total
     const p = await open(phone, { first: '2026-12-30', done: { star: 9 } }); await p.tap('#mode-execute'); ok(await tip(p) === 'Done, or not now?', 'someone from before: the new main one');
@@ -49,6 +53,6 @@ let bad = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if
     ok(rows.length >= 11 && !wrong.length, rows.length + ' tips, each with a day, a place, a title and a text ' + wrong.map(l => l.trim().slice(0, 40)));
     await p.context().close();
   };
-  await Promise.all([one(), two(), three(), four(), five()]);
+  await Promise.all([one(), two(), three(), four(), five(), six()]);
   ok(!errs.length, 'no page errors ' + errs); console.log(bad ? bad + ' FAILED' : 'ALL PASSED'); await b.close(); process.exit(bad ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
