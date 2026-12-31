@@ -9433,6 +9433,7 @@
             else if (el.dataset.quick === "assign") openAssignPicker(task, peopleOf(task), (list) => assignTask(task, list));
             else if (el.dataset.quick === "status") openStatusFor(task);
             else if (el.dataset.quick === "attach") attachTo(task.id);
+            else if (el.dataset.quick === "remind") { openTaskModal({ editTaskId: task.id }); openRemind(); }
             else if (el.dataset.quick === "video-at") openVideoAt(task);
             else openEstimateMenu(task, el);
           });
@@ -9448,6 +9449,7 @@
           task.isFolder ? "" : dueChipHtml(task),
           assignChipHtml(task),
           days.length ? `<span class="mini-badge repeat-badge" title="Repeats ${escapeHtml(repeatLabel(days))}">↻ ${escapeHtml(repeatLabel(days))}</span>` : "",
+          remindChipHtml(task),
           videoAtHtml(task),
           canAttach(task) ? `<button type="button" class="mini-badge quick-chip empty" data-quick="attach" title="Attach a photo, a file or a screen recording">＋ Attach</button>` : ""
         ].join("");
@@ -13057,6 +13059,8 @@
         })();
         const rDays = task.isFolder || task.completed ? [] : repeatDaysOf(task);
         if (rDays.length) badges.push(`<span class="mini-badge repeat-badge" title="Repeats ${escapeHtml(repeatLabel(rDays))}">↻ ${escapeHtml(repeatLabel(rDays))}</span>`);
+        const bell = remindChipHtml(task);
+        if (bell) badges.push(bell);
         const doneToday = rDays.length ? doneTodayEntry(task) : null;
         if (doneToday) badges.push(`<button type="button" class="mini-badge repeat-done" data-repeat-undo="${doneToday.at}" title="Done today · tap to undo">✓ Done today</button>`);
         else if (offToday(task)) badges.push(`<button type="button" class="mini-badge repeat-done" data-rest-undo title="Done for today, back tomorrow · tap to undo">✓ Done today</button>`);
@@ -18055,6 +18059,15 @@
         if (!w.r.length && rem.on === "due" && !day) return `${remindClock(rem.time)} · pick a day`;
         const when = w.r.length ? repeatLabel(w.r) : rem.on === "due" ? dayChipLabel(day) : (rem.on === "daily" ? "Every day" : repeatLabel(rem.days || [])) + (w.d ? ` until ${dayChipLabel(w.d)}` : "");
         return `${remindClock(rem.time)} · ${when}${nextRemind(rem, w) ? "" : " (over)"}`;
+      }
+      // On a task's card, for the one who set it: the time, as long as it still rings. A tap opens it
+      function remindChipHtml(task) {
+        const rem = teamOn() && teamApi().reminderOf && !task.isFolder && !finished(task) ? teamApi().reminderOf(task.id) : null;
+        if (!rem) return "";
+        const w = remindDates(task, (x) => state.tasks.find(t => t.id === x.parentId));
+        if (!nextRemind(rem, w)) return "";
+        const text = escapeHtml(`Reminder: ${remindLabel(rem, w)}`);
+        return `<span class="mini-badge mini-badge-link quick-chip remind-badge" role="button" tabindex="0" data-quick="remind" title="${text}" aria-label="${text}">⏰ ${escapeHtml(remindClock(rem.time))}${lockTag("own:Reminder")}</span>`;
       }
       // The open tasks for the server: { id: "start|due|repeat days|who did their part already" }, with "|day:who" when they
       // are done with it for that day ("*": everyone). What isn't in it doesn't ring.

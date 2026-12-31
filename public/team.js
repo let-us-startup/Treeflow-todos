@@ -503,7 +503,9 @@ class Team {
     }, () => {}));
     // Their reminders, kept the same way. The server gets a copy with the plan (sendPlan), and sends them at their time
     this.unsubs.push(onSnapshot(collection(this.db, "users", this.user.uid, "reminders"), { includeMetadataChanges: true }, (snap) => {
+      const before = JSON.stringify([...this.reminders].sort());
       this.reminders = new Map(snap.docs.map(d => [d.id, d.data()]));
+      if (this.ready && before !== JSON.stringify([...this.reminders].sort())) setTimeout(() => APP.applyRemote(() => {}, { soon: true }), 0); // (the cards show them)
       this.remindersLive = !snap.metadata.fromCache;
       if (this.remindersLive && !snap.metadata.hasPendingWrites && this.ready && this.remindSent !== this.remindText()) { this.planFast = true; this.planSoon(); }
     }, (err) => this.listenError(err, "extra")));
