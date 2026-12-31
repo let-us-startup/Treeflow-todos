@@ -26,7 +26,7 @@ const task = (p, id) => p.evaluate((id) => window.TreeFlowApp.getState().tasks.f
   ok(/In review/.test(await B.textContent(`${row('Design review')} .status-chip`)), 'dev sees ● In review');
   ok(await until(async () => { const x = await task(A, 'S'); return x && x.statusBy && x.statusBy[ub] === 'review'; }), 'reaches the owner');
   await wait(300);
-  ok(!(await A.$(`${row('Design review')} .status-chip`)), "owner's own status is still Open (no chip)");
+  ok((await A.textContent(`${row('Design review')} .status-chip`)) === 'Open', "owner's own status is still Open");
 
   // 2. Subtask has its own status
   ok(!(await task(B, 'S1')).status && !(await task(B, 'S1')).statusBy, 'subtask untouched');

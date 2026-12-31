@@ -5,14 +5,15 @@ let bad = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if
   const b = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] }), errs = [];
   const open = async (opt, keep = {}) => { const c = await b.newContext(opt), p = await c.newPage(); p.on('pageerror', e => errs.push(e.message));
     await p.addInitScript((k) => { if (!localStorage.getItem('treeflow_tips_test')) { localStorage.setItem('treeflow_tips_test', '1'); if (k.first) localStorage.setItem('treeflow_tips', JSON.stringify(k)); } }, keep);
-    await p.goto('file://' + path.resolve(__dirname, '../public/index.html')); return p; };
+    await c.route('http://localhost:9/**', r => new URL(r.request().url()).pathname === '/' ? r.fulfill({ path: path.resolve(__dirname, '../public/index.html'), contentType: 'text/html' }) : r.fulfill({ status: 404, body: '' })); // (a file:// page sometimes loses its localStorage on a reload)
+    await p.goto('http://localhost:9/?demo=1'); return p; };
   const tip = (p, ms = 3500) => p.waitForSelector('.first-tip:not([hidden])', { timeout: ms }).then(() => p.innerText('.first-tip b'), () => '');
   const fits = (p) => p.evaluate(() => { const r = document.querySelector('.first-tip').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight && document.documentElement.scrollWidth <= innerWidth; });
   const kept = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('treeflow_tips') || '{}')), shot = (p, n) => p.screenshot({ path: path.resolve(__dirname, '../screenshots/' + n + '.png') });
   const phone = { ...devices['iPhone 13'], deviceScaleFactor: 1 }, yesterday = { first: '2020-01-01' };
-  const MAIN = { mic: 9, record: 9, next: 9, bar: 9, prompt: 9, hide: 9, moveto: 9, clear: 9 };
+  const MAIN = { mic: 9, record: 9, next: 9, bar: 9, prompt: 9, hide: 9, moveto: 9, clear: 9, status: 9 };
   const one = async () => { // the first day: what helps to do tasks comes first
-    const p = await open(phone); ok(await tip(p, 2500) === '', 'Plan: nothing, the more useful ones come first'); await p.tap('#mode-execute'); ok(await tip(p) === 'Done, or not now?' && await fits(p), 'Execute: the circle'); await shot(p, 't217-hide');
+    const p = await open(phone); ok(await tip(p) === 'See where each task stands' && await fits(p), 'Plan: the status on every task'); await shot(p, 't217-status'); await p.locator('#task-output .status-chip').first().tap(); ok(!(await p.isVisible('.first-tip')) && !!(await kept(p)).done.status && await p.isVisible('#pick-backdrop'), 'a tap on it opens the statuses and counts as used'); await p.tap('#pick-backdrop [aria-label="Close"]'); await p.tap('#mode-execute'); ok(await tip(p) === 'Done, or not now?' && await fits(p), 'Execute: the circle'); await shot(p, 't217-hide');
     await p.tap('.first-tip-ok'); ok(!(await p.isVisible('.first-tip')) && !!(await kept(p)).done.hide, 'Got it closes it'); ok(await tip(p, 2200) === '', 'one for each visit to a screen');
     await p.reload(); ok(await tip(p, 2500) === '', 'after Got it and a reload: nothing more'); await p.context().close();
     // the main ones seen: now the others
@@ -46,7 +47,7 @@ let bad = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if
     const p = await open(phone, { first: '2026-12-30', done: { star: 9 } }); await p.tap('#mode-execute'); ok(await tip(p) === 'Done, or not now?', 'someone from before: the new main one');
     await p.locator('#task-output .task-row .task-checkbox').first().tap(); ok(!((await kept(p)).done || {}).hide, 'tapping the circle alone is not using it'); await p.tap('#pick-snooze'); await p.waitForTimeout(200); await p.tap('#pick-backdrop .pick-item:has(.pick-name:text-is("2 hours"))'); await p.waitForTimeout(200); ok(!!(await kept(p)).done.hide, 'hiding one is');
     for (let i = 0; i < 5 && !((await kept(p)).done || {}).moveto; i++) { // (a reload sometimes brings back an older localStorage from a file:// page: then once more)
-      await p.evaluate(() => { const k = JSON.parse(localStorage.getItem('treeflow_tips')); k.done = { ...k.done, swipe: 9, mic: 9, record: 9, next: 9, bar: 9, prompt: 9, moveto: 9, hide: 9, clear: 9 }; localStorage.setItem('treeflow_tips', JSON.stringify(k)); }); await p.waitForTimeout(600); await p.reload();
+      await p.evaluate(() => { const k = JSON.parse(localStorage.getItem('treeflow_tips')); k.done = { ...k.done, swipe: 9, mic: 9, record: 9, next: 9, bar: 9, prompt: 9, moveto: 9, hide: 9, clear: 9, status: 9 }; localStorage.setItem('treeflow_tips', JSON.stringify(k)); }); await p.waitForTimeout(600); await p.reload();
     }
     await p.tap('#mode-plan'); await p.waitForTimeout(400); await p.tap('#mode-execute'); ok(await tip(p) === 'What is in this total?' && await fits(p), 'the total'); await shot(p, 't217-total'); await p.tap('#view-total'); ok(!(await p.isVisible('.first-tip')) && !!(await kept(p)).done.total, 'a tap on it opens it and counts');
     const src = require('fs').readFileSync(path.resolve(__dirname, '../public/index.html'), 'utf8'), a = src.indexOf('        const TIPS = {'), rows = src.slice(a, src.indexOf('\n        };', a)).split('\n').slice(1), wrong = rows.filter(l => !/^ {10}\w+: \{ (main: true, )?on: "20\d\d-\d\d-\d\d", .*\bat: .*\bhead: ".{5,40}", text: /.test(l));

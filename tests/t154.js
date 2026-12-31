@@ -23,7 +23,7 @@ const path = require('path');
     ok(a[0] === 'Planning' && /Do now/.test(a[1]) && /^Due/.test(a[2]) && a.filter(x => x === 'Planning').length === 1, where + ': before Do now: ' + a.join(' | '));
     ok(r[0] === 'Planning' && /#2/.test(r[1]), where + ': before #2: ' + r.join(' | '));
     ok(c[0] === 'Planning' && /↻/.test(c[1]), where + ': before repeat: ' + c.join(' | '));
-    ok(/#3/.test(d[0]), where + ': an open task has no status chip: ' + d.join(' | '));
+    ok(/^Open/.test(d[0]) && /#3/.test(d[1]), where + ': an open task says Open first: ' + d.join(' | '));
   }
   await p.tap('#mode-execute'); await p.waitForTimeout(250); const l = await chips('a', '#prio-lane'); ok(l[0] === 'Planning' && /Do now/.test(l[1]), 'in Priority: ' + l.join(' | '));
   await p.locator('#prio-lane .task-row[data-task-id="a"] [data-quick="status"]').tap(); await p.waitForTimeout(250); ok(await p.locator('.modal-backdrop.open, .prio-menu').count() > 0, 'tapping it still opens the statuses');
