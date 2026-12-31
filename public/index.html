@@ -11389,7 +11389,7 @@
       const NAMES = { mov: "video/quicktime", mp4: "video/mp4", m4v: "video/x-m4v", webm: "video/webm", mkv: "video/x-matroska", "3gp": "video/3gpp" };
       // Looked at once, as soon as it is chosen: its length and picture, and its sound
       const onlyForAi = new WeakSet(); // files recorded or chosen with "Record screen for AI": the video itself isn't saved, unless you tap Keep video
-      const micSound = new WeakMap(), noSound = new WeakSet(); // file → its sound alone, as recorded here; files without a sound track
+      const micSound = new WeakMap(), muteFiles = new WeakSet(); // file → its sound alone, as recorded here; files without a sound track
       const videoLooks = new WeakMap(); // file → { wait, sound, got }
       function prepareVideo(file) {
         let p = videoLooks.get(file);
@@ -11996,7 +11996,7 @@
           if (d && !d.state && d.why !== "size") throw new Error("sound");
           job.sounding = null;
           if (d && d.state) videoStates.set(job.id, d);
-          keepJob(job, { sound: d && d.state ? "sent" : "none", ...(noSound.has(job.file) ? { silent: true } : {}) });
+          keepJob(job, { sound: d && d.state ? "sent" : "none", ...(muteFiles.has(job.file) ? { silent: true } : {}) });
           redrawVideoCard(job.task);
           await turnAi(job); // (tapped while the sound was being sent)
           followSteps();
@@ -12174,7 +12174,7 @@
         if (micSound.has(file)) { const own = await packSound(mixSound([await decodeSound(await micSound.get(file).arrayBuffer())])).catch(() => null); if (own) return own; }
         return Promise.race([late, (async () => {
           const tracks = await mp4Sound(file).catch(() => null);
-          if (tracks && !tracks.length) { noSound.add(file); return null; }
+          if (tracks && !tracks.length) { muteFiles.add(file); return null; }
           let all = [];
           try {
             if (tracks) for (const t of tracks) all.push(await decodeSound(t.buffer));
