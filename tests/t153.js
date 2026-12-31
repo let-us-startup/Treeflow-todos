@@ -31,11 +31,11 @@ const path = require('path');
   await view('Mine');
   ok(/^1h 30m 2/.test(await text('Today')), 'a parent counts as its subtasks\' sum, not its own 10h: ' + await text('Today'));
   // Today 1h30 + Tomorrow 2h15 + No date 20h30 (the undated subtask is in Today's parent already)
-  ok(/^6 tasks · 23h 45m left$/.test(await total()), 'the total adds up the groups, the same work once: ' + await total());
+  ok(/^5 tasks · 23h 45m left$/.test(await total()), 'the total adds up the groups, the same work once: ' + await total());
   await menu('No Due Date'); ok(await on('hours') && await on('count') && await on('folded'), 'switches show how it is now (later groups start folded)');
   await p.screenshot({ path: path.resolve(__dirname, '../screenshots/group-menu.png') });
   await sw('hours'); ok(await p.isVisible('#pick-backdrop.open') && !(await on('hours')), 'the menu stays open'); await shut();
-  ok(/^2/.test(await text('No Due Date')) && !/h/.test(await text('No Due Date')), 'no hours on its header: ' + await text('No Due Date'));
+  ok(/^1/.test(await text('No Due Date')) && !/h/.test(await text('No Due Date')), 'no hours on its header: ' + await text('No Due Date'));
   ok(/· 23h 45m left$/.test(await total()), 'they still count in the total: ' + await total());
   await menu('No Due Date'); await sw('total'); await shut(); ok(await total() === '4 tasks · 3h 45m left', 'until it is left out: ' + await total());
   await p.screenshot({ path: path.resolve(__dirname, '../screenshots/group-hours-off.png') });

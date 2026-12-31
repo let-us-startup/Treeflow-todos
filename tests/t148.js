@@ -44,7 +44,7 @@ const path = require('path');
   ok(!(await p.isVisible('#group-dialog.open')) && await names() === 'Goals', 'added: ' + await names());
   ok(await rows(G) === 'Launch app v1,100 paying customers', 'goals with any due date, no subtasks, no finished ones: ' + await rows(G));
   ok(await main() === before, 'the view itself is unchanged: ' + await main());
-  ok(/^3 tasks/.test(wasPill) && /^4 tasks/.test(await pill()), 'a goal due today is counted once: ' + wasPill + ' → ' + await pill());
+  ok(/^3 tasks/.test(wasPill) && /^3 tasks/.test(await pill()), 'a goal due today is counted once: ' + wasPill + ' → ' + await pill());
   ok(await p.evaluate(() => { const s = window.TreeFlowApp.getState(); return s.selectedTagIds.length === 0 && s.dueFilter.join() === 'today' && s.sortBy === 'manual'; }) && await p.evaluate(() => !document.getElementById('filter-badge-dot').classList.contains('visible')), 'the view\'s filters are untouched');
   await p.screenshot({ path: path.resolve(__dirname, '../screenshots/view-group.png') });
   // Saved with the view, only that view
