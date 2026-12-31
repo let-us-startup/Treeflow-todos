@@ -1,4 +1,4 @@
-// "Move down to subtask": the typed name (with its details) becomes the first subtask, and the name is free for the main task.
+// "Move to subtask": the typed name (with its details) becomes the first subtask, and the name is free for the main task.
 const { chromium, devices } = require('playwright');
 const path = require('path');
 (async () => {
