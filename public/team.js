@@ -158,6 +158,7 @@ async function start() {
 }
 
 // Voice messages: see heard()
+const ASK = "ask:", isAsk = (id) => String(id || "").startsWith(ASK); // a conversation without a task, where a task's id is used otherwise
 const VOICE_TEXT = /^🎤 Voice message (\d+):(\d\d) \[voice:([a-f0-9]{32})\]$/, soundClock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s) % 60).padStart(2, "0")}`;
 const VM_PLAY = `<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4.5 2.3v11.4a.6.6 0 0 0 .9.5l9-5.7a.6.6 0 0 0 0-1l-9-5.7a.6.6 0 0 0-.9.5z"></path></svg>`;
 const VM_PAUSE = `<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="3" y="2" width="3.5" height="12" rx="1"></rect><rect x="9.5" y="2" width="3.5" height="12" rx="1"></rect></svg>`;
@@ -198,6 +199,7 @@ class Team {
     this.reminders = new Map();       // task id -> this person's own reminder on it
     this.given = new Map();           // the owner's tasks given to Claude: task id -> { at, sig, title, description, subs }
     this.claudeStates = {};           // how far Claude is with them, from the server
+    this.asks = new Map();           // conversations without a task (worker/ask.js): id → { id, people, list }
     this.unfollowed = new Set();      // the tasks they made whose comments they don't want to be notified of
     this.feeds = new Set();           // the comment feeds that are open, to show a new private comment in
   }
@@ -283,7 +285,19 @@ class Team {
         this.fb.updateDoc(this.teamRef, { "settings.startPlace": id || null }).catch(e => this.writeError(e));
       },
       saveLook: (look) => this.fb.updateDoc(this.teamRef, { "settings.look": look }).catch(e => this.writeError(e)),
+      // Questions without a task: only the people in them can read them
+      asks: () => [...this.asks.values()].filter(a => a.list.length),
+      askNew: (a) => this.askNew(a),
+      askWords: (c) => this.heard(c).text,
+      askTitle: (a) => this.askTitle(a),
+      sendAsk: (to, text) => this.sendAsk(to, text),
+      openAsk: (id) => { if (this.asks.has(id)) this.openCommentsPage(ASK + id); },
+      askLook: () => this.askSoon(0),
+      commentOn: (id, text, also) => { const box = { value: text, style: {} }; return this.addComment(box, id, also).then(() => !box.value); },
+      known: (id) => this.remoteTasks.has(id),
+      taggedIn: (text) => [...new Set(this.tagsIn(text).flatMap(g => g.uids))].filter(u => u !== this.user.uid),
       unread: (t) => this.unread(t),
+      taggedMe: (t) => this.taggedMe(t),
       lastWords: (t) => this.lastWords(t),
       markAllRead: (ids) => this.markAllRead(ids),
       ago: (ms) => this.ago(ms),
@@ -578,6 +592,9 @@ class Team {
     (this.soundUrls || new Map()).forEach(u => URL.revokeObjectURL(u));
     this.soundUrls = null;
     this.privates.clear();
+    clearTimeout(this.askTimer);
+    this.asks.clear();
+    this.askAt = 0;
     this.reminders.clear();
     this.given.clear();
     this.givenLive = false;
@@ -653,6 +670,7 @@ class Team {
     APP.render();
     this.applyStart();
     this.pushStart();
+    this.askSoon(0);
   }
   // Own order or A to Z in Plan, for everyone: settings.order = { az, at }. A new "at" makes each device take it over once.
   saveOrder(az) {
@@ -1005,6 +1023,7 @@ class Team {
   // The file is uploaded already. true: it is in the comments
   async sendSound(taskId, id, sec, lock) {
     const s = Math.max(1, Math.round(sec)), box = { value: `🎤 Voice message ${soundClock(s)} [voice:${id}]`, style: {} };
+    if (taskId === "ask") return APP.sendNewAsk(box.value); // (from the box in Activity)
     if (lock) await this.addPrivate(box, taskId); else await this.addComment(box, taskId);
     return !box.value;
   }
@@ -1091,7 +1110,7 @@ class Team {
   // The words of a comment; a private one says so, and its "@" tags nobody
   commentHtml(c) { return `${c.sound ? this.soundHtml(c.sound) : `<div class="st-text">${c.private ? esc(c.text) : this.tagHtml(c.text)}</div>`}${c.private ? `<div class="pv-mark">🔒 Only you</div>` : ""}`; }
   // 👍 below a comment, with who tapped it. Kept on the task as likes: { comment: { person: when } }, because the rules let nobody change a comment
-  likeHtml(c, taskId) { return c.private ? "" : `<button type="button" class="lk-btn" data-like="${esc(c.id)}" data-task="${esc(taskId)}" data-by="${esc(c.by)}">${this.likeWords(c.id, taskId)}</button>`; }
+  likeHtml(c, taskId) { return c.private || isAsk(taskId) ? "" : `<button type="button" class="lk-btn" data-like="${esc(c.id)}" data-task="${esc(taskId)}" data-by="${esc(c.by)}">${this.likeWords(c.id, taskId)}</button>`; }
   likersOf(id, taskId) {
     const me = this.user.uid, by = (((this.remoteTasks.get(taskId) || {}).likes || {})[id]) || {};
     return Object.keys(by).sort((x, y) => (y === me) - (x === me) || by[x] - by[y]);
@@ -1190,10 +1209,11 @@ class Team {
   setLock(box, on) {
     box.querySelector(".pv-lock").setAttribute("aria-pressed", String(on));
     box.querySelector(".pv-note").hidden = !on;
-    box.querySelector("textarea").placeholder = on ? "Private comment" : "Comment, @ to tag";
+    box.querySelector("textarea").placeholder = on ? "Private comment" : box.classList.contains("asking") ? "Answer" : "Comment, @ to tag";
   }
   // Who fits what was typed after "@": the task's own people first, "all" for everyone
   tagChoices(q, taskId) {
+    if (isAsk(taskId)) return []; // (only the people in it can read it)
     const me = this.user.uid, t = this.remoteTasks.get(taskId), own = t ? [...APP.effectivePeople(t), t.createdBy] : [];
     q = q.toLowerCase();
     const fits = (n) => n.toLowerCase().startsWith(q) || (q && n.toLowerCase().split(/\s+/).some(w => w.startsWith(q)));
@@ -1337,6 +1357,8 @@ class Team {
     if (l.tags && l.tags[me] > (this.seen.get(t.id) || 0)) return true;
     return t.createdBy === me || APP.effectivePeople(t).includes(me);
   }
+  // Someone tagged you there, and you haven't opened its comments since
+  taggedMe(t) { return this.unread(t) && Boolean(t.lastComment.tags) && t.lastComment.tags[this.user.uid] > (this.seen.get(t.id) || 0); }
   // The latest comment on a task: { text, by, byName, at }. null: being read, the screen is drawn again when it's here
   lastWords(t) {
     const key = t.id + "/" + (t.lastComment ? t.lastComment.id : "n" + t.commentCount), all = this.words = this.words || new Map();
@@ -1358,7 +1380,7 @@ class Team {
       APP.render();
     };
     const was = {}, now = {};
-    ids.forEach(id => { const l = (this.remoteTasks.get(id) || {}).lastComment; if (l) { was[id] = this.seen.get(id) || 0; now[id] = l.at; } });
+    ids.forEach(id => { const l = isAsk(id) ? ((this.asks.get(id.slice(ASK.length)) || {}).list || []).at(-1) : (this.remoteTasks.get(id) || {}).lastComment; if (l) { was[id] = this.seen.get(id) || 0; now[id] = l.at; } });
     save(now);
     return () => save(was);
   }
@@ -1408,8 +1430,10 @@ class Team {
       this.wireComposer(pg, () => this.page && this.page.taskId);
     }
     this.closeCommentsPage();
-    const t = this.remoteTasks.get(taskId) || {};
-    pg.querySelector(".cp-task").textContent = t.title || "";
+    const t = this.remoteTasks.get(taskId) || {}, talk = isAsk(taskId) ? this.asks.get(taskId.slice(ASK.length)) : null;
+    pg.classList.toggle("asking", Boolean(talk));
+    pg.querySelector("h3").textContent = talk ? this.askTitle(talk) : "Comments & activity";
+    pg.querySelector(".cp-task").textContent = talk ? APP.askSeen(talk.people.filter(u => u !== this.user.uid)).replace(/\.$/, "") : t.title || "";
     pg.querySelector(".st-list").innerHTML = `<div class="st-empty">Loading…</div>`;
     const ta = pg.querySelector("textarea");
     const draft = this.commentDrafts.get(taskId) || { text: "", lock: false }; // (a private one stays private)
@@ -1417,7 +1441,8 @@ class Team {
     this.setLock(pg, draft.lock);
     pg.classList.add("open");
     ta.dispatchEvent(new Event("input"));
-    const page = this.page = this.chatFeed(taskId, () => { if (this.page === page) this.renderCommentsPage(); });
+    const page = this.page = talk ? this.askFeed(taskId) : this.chatFeed(taskId, () => { if (this.page === page) this.renderCommentsPage(); });
+    if (talk) { page.show(); this.askSoon(0); }
     APP.drawVoice();
     this.drawFollow();
   }
@@ -1432,6 +1457,100 @@ class Team {
     }, (err) => console.warn("Activity:", err.code || err));
     feed.unsub = () => { this.reading.delete(feed); stopComments(); stopEvents(); };
     return feed;
+  }
+  // ---------- questions without a task (worker/ask.js) ----------
+  // The same page as a task's comments; new answers come with askSync
+  askFeed(taskId) {
+    const feed = { taskId, team: [], comments: [], events: [], loaded: true };
+    feed.show = () => {
+      const a = this.asks.get(taskId.slice(ASK.length));
+      feed.team = feed.comments = (a ? a.list : []).map(c => this.heard(c));
+      this.markRead(feed);
+      if (this.page === feed) this.renderCommentsPage();
+    };
+    this.reading.add(feed);
+    feed.unsub = () => { this.reading.delete(feed); };
+    return feed;
+  }
+  askTitle(a) {
+    const names = a.people.filter(u => u !== this.user.uid).map(u => this.nameOf(u, "Someone who left").split(a.people.length > 2 ? " " : "\n")[0]);
+    return APP.askNames(names);
+  }
+  askNew(a) { const l = a.list.at(-1); return Boolean(l && this.seen && l.by !== this.user.uid && l.at > (this.seen.get(ASK + a.id) || 0)); }
+  takeAsks(list) {
+    let news = false;
+    list.forEach(a => { const was = this.asks.get(a.id); if (was && JSON.stringify(was) === JSON.stringify(a)) return; this.asks.set(a.id, a); news = true; });
+    if (!news) return;
+    if (this.page && isAsk(this.page.taskId)) this.page.show();
+    if (this.ready) APP.applyRemote(() => {}, { soon: true });
+  }
+  // The server doesn't call by itself: asked again while TreeFlow is open, more often while the comments are shown. A notification asks at once
+  askSoon(ms) {
+    clearTimeout(this.askTimer);
+    if (this.askOff || !this.user) return;
+    this.askTimer = setTimeout(() => this.askSync(), ms !== undefined ? ms : this.page && isAsk(this.page.taskId) ? 6000 : APP.talkShown() ? 20000 : 60000);
+  }
+  async askSync() {
+    clearTimeout(this.askTimer);
+    if (!this.user || !this.ready || this.askOff || document.visibilityState !== "visible") return; // (visible again: it goes on)
+    if (this.askBusy) { this.askMore = true; return this.askBusy; }
+    const uid = this.user.uid;
+    this.askBusy = (async () => {
+      try {
+        for (let more = true, i = 0; more && i < 30; i++) {
+          const res = await fetch("/api/ask?since=" + (this.askAt || 0), { headers: { Authorization: "Bearer " + await this.user.getIdToken() } });
+          if (res.status === 404) this.askOff = true; // no server part here
+          const d = res.ok ? await res.json() : null;
+          if (!d || !Array.isArray(d.list) || !this.user || this.user.uid !== uid) break;
+          this.askAt = d.at;
+          this.takeAsks(d.list);
+          more = d.more;
+        }
+      } catch (_) {} // no internet: the next time
+    })();
+    await this.askBusy;
+    this.askBusy = null;
+    if (this.askMore) { this.askMore = false; return this.askSync(); }
+    this.askSoon();
+  }
+  // The conversation it is in. null: not sent
+  async sendAsk(to, text) {
+    const what = JSON.stringify([[...to].sort(), text]), id = this.askTry && this.askTry.what === what ? this.askTry.id : Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, "0")).join("");
+    this.askTry = { what, id }; // (tried again after a bad connection: it is there once)
+    try {
+      const res = await fetch("/api/ask", { method: "POST", headers: { Authorization: "Bearer " + await this.user.getIdToken(), "Content-Type": "application/json" }, body: JSON.stringify({ to, id, text }) });
+      if (!res.ok) throw new Error(String(res.status));
+      const a = await res.json();
+      this.askTry = null;
+      this.takeAsks([a]);
+      return a;
+    } catch (err) { console.warn("Not sent:", err.message); APP.toast("Couldn't send it. Check your internet and tap Send again."); return null; }
+  }
+  async answerAsk(ta, a) {
+    const text = ta.value.trim();
+    ta.value = ""; ta.style.height = "auto";
+    if (await this.sendAsk(a.people.filter(u => u !== this.user.uid), text)) return;
+    ta.value = ta.value ? text + "\n" + ta.value : text;
+    if (ta.dispatchEvent) ta.dispatchEvent(new Event("input"));
+  }
+  async deleteAsk(id, c) {
+    try {
+      const a = await this.videoCall("DELETE", `/${id}/${c.id}`, null, "/api/ask");
+      if (!a.list) throw new Error(a.why);
+      if (c.sound) { if (this.playing && this.playing.id === c.sound.id) this.stopSound(); this.videoCall("DELETE", "/" + c.sound.id, null, "/api/file").catch(() => {}); }
+      this.takeAsks([a]);
+    } catch (_) { APP.toast("Couldn't delete it. Check your internet and try again."); }
+  }
+  // From a notification
+  async openAskFrom(id, tries = 40) {
+    if (this.settled() && !this.asks.has(id)) await this.askSync();
+    if (!this.settled() || !this.asks.has(id)) {
+      if (tries) setTimeout(() => this.openAskFrom(id, tries - 1), 500); else APP.toast("Couldn't open it. Check your internet and try again.");
+      return;
+    }
+    this.closeBoxes();
+    this.openCommentsPage(ASK + id);
+    this.askSoon(0);
   }
   recentLog() {
     if (!this.recent) {
@@ -1472,7 +1591,7 @@ class Team {
       day = d;
       if (e) return head + `<div class="ch-event">${esc(this.nameOf(e.by, e.byName).split(" ")[0])} ${esc(words(e))} · ${esc(time(at))}</div>`;
       const mine = c.by === me;
-      return head + `<div class="st-comment${mine ? " mine" : ""}" data-id="${esc(c.id)}">${this.avatarOf(c)}<div class="st-body"><div class="st-who">${mine ? "" : `<b>${esc(this.nameOf(c.by, c.byName))}</b> · `}${esc(time(at))}${mine || owner ? ` <button type="button" class="st-del" aria-label="Delete comment" title="Delete">✕</button>` : ""}</div>${this.commentHtml(c)}</div>${this.likeHtml(c, f.taskId)}</div>`;
+      return head + `<div class="st-comment${mine ? " mine" : ""}" data-id="${esc(c.id)}">${this.avatarOf(c)}<div class="st-body"><div class="st-who">${mine ? "" : `<b>${esc(this.nameOf(c.by, c.byName))}</b> · `}${esc(time(at))}${mine || (owner && !isAsk(f.taskId)) ? ` <button type="button" class="st-del" aria-label="Delete comment" title="Delete">✕</button>` : ""}</div>${this.commentHtml(c)}</div>${this.likeHtml(c, f.taskId)}</div>`;
     }).join("") + (f.comments.length ? "" : `<div class="st-empty">No comments yet.</div>`);
     this.paintSounds();
     list.querySelectorAll(".st-del").forEach(b => b.addEventListener("click", () => this.deleteComment(b.closest(".st-comment").dataset.id, f.taskId)));
@@ -1490,13 +1609,15 @@ class Team {
     const el = $("focused-root-comments");
     if (el) el.focus({ preventScroll: true });
   }
-  async addComment(ta, taskId) {
+  // also: who else is told, as if they were tagged
+  async addComment(ta, taskId, also = []) {
     const text = ta.value.trim();
     if (!text || !taskId) return;
+    if (isAsk(taskId)) { const a = this.asks.get(taskId.slice(ASK.length)); if (a) await this.answerAsk(ta, a); return; }
     if (!this.remoteTasks.has(taskId)) { APP.toast("Save the task first, then comment"); return; }
     const { writeBatch, doc, collection, increment } = this.fb;
     const b = writeBatch(this.db);
-    const ref = doc(collection(this.teamRef, "tasks", taskId, "comments")), at = Date.now(), tagged = [...new Set(this.tagsIn(text).flatMap(g => g.uids))].filter(u => u !== this.user.uid);
+    const ref = doc(collection(this.teamRef, "tasks", taskId, "comments")), at = Date.now(), tagged = [...new Set([...this.tagsIn(text).flatMap(g => g.uids), ...also])].filter(u => u !== this.user.uid);
     const tags = { ...((this.remoteTasks.get(taskId).lastComment || {}).tags || {}) }; // who was tagged, and when: kept when others write after it
     tagged.forEach(u => { tags[u] = at; });
     b.set(ref, { text: text.slice(0, 2000), by: this.user.uid, byName: this.user.displayName || this.user.email, at });
@@ -1519,6 +1640,7 @@ class Team {
   }
   async deleteComment(id, taskId, sure) {
     if (!taskId || (!sure && !confirm("Delete this comment?"))) return;
+    if (isAsk(taskId)) { const c = this.page && this.page.team.find(c => c.id === id); if (c) await this.deleteAsk(taskId.slice(ASK.length), c); return; }
     // Its sound goes with it
     const own = this.privates.get(taskId) || [], c = [...own, ...this.comments, ...(this.page ? this.page.team : [])].find(c => c.id === id), sound = c && c.sound && c.sound.id;
     const quietly = () => { if (!sound) return; if (this.playing && this.playing.id === sound) this.stopSound(); this.videoCall("DELETE", "/" + sound, null, "/api/file").catch(() => {}); };
@@ -2043,11 +2165,14 @@ class Team {
     document.addEventListener("visibilitychange", () => { if (document.hidden) { this.sendNews(); this.sendPlan(); if (this.given.size) this.claudeSend(); } else this.claudeAsk(); });
     window.addEventListener("online", () => this.sendNews());
     document.addEventListener("visibilitychange", () => { if (!document.hidden && this.veiled.size) this.veilSoon(0); });
+    document.addEventListener("visibilitychange", () => this.askSoon(0));
+    window.addEventListener("online", () => this.askSoon(0));
     this.tellWaiting();
     this.planSoon();
     // A tapped notification: the task it is about. Or a link that someone copied: a task, a view, a group
     const q = new URLSearchParams(location.search), id = q.get("open");
     if (q.has("today")) { q.delete("today"); history.replaceState(history.state, "", location.pathname + (String(q) ? "?" + q : "") + location.hash); this.openFromToday(); }
+    if (q.has("ask")) { const talk = q.get("ask"); q.delete("ask"); history.replaceState(history.state, "", location.pathname + (String(q) ? "?" + q : "") + location.hash); this.openAskFrom(talk); }
     if (q.has("review")) { q.delete("review"); history.replaceState(history.state, "", location.pathname + (String(q) ? "?" + q : "") + location.hash); this.openFromReview(); }
     if (q.has("alerts")) {
       const mute = q.get("alerts") === "mute", about = q.get("about") || "";
@@ -2063,7 +2188,7 @@ class Team {
       if (!id) this.openLinkedView(view, group);
     }
     if (!this.pushCan()) return;
-    navigator.serviceWorker.addEventListener("message", (e) => { if (e.data && e.data.type === "tf-open") this.openFrom(e.data.task, e.data.comments); if (e.data && e.data.type === "tf-today") this.openFromToday(); if (e.data && e.data.type === "tf-review") this.openFromReview(); if (e.data && e.data.type === "tf-alerts") this.openAlerts(e.data.mute, e.data.task); });
+    navigator.serviceWorker.addEventListener("message", (e) => { if (e.data && e.data.type === "tf-open") this.openFrom(e.data.task, e.data.comments); if (e.data && e.data.type === "tf-today") this.openFromToday(); if (e.data && e.data.type === "tf-review") this.openFromReview(); if (e.data && e.data.type === "tf-alerts") this.openAlerts(e.data.mute, e.data.task); if (e.data && e.data.type === "tf-asks") this.askSoon(0); if (e.data && e.data.type === "tf-ask") this.openAskFrom(e.data.ask); });
     const c = this.pushChoice();
     if (c.on) { if (Notification.permission === "granted") this.pushOn(c).catch(() => {}); else this.keepPush({ ...c, on: false }); return; } // (the browser may have made a new address for it)
     let asked = "1";
