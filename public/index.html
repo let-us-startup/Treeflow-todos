@@ -1576,11 +1576,11 @@
       15%  { box-shadow: 0 0 0 3px var(--accent), 0 0 18px rgba(139, 92, 246, 0.55); background-color: var(--accent-soft); }
       100% { box-shadow: 0 0 0 0 rgba(139, 92, 246, 0); background-color: transparent; }
     }
-    .task-row.reveal-flash {
+    .task-row.reveal-flash, .focused-root-card.reveal-flash {
       animation: revealFlash 2.2s ease-out;
     }
     @media (prefers-reduced-motion: reduce) {
-      .task-row.reveal-flash { animation-duration: 1.2s; }
+      .task-row.reveal-flash, .focused-root-card.reveal-flash { animation-duration: 1.2s; }
     }
 
     .hidden-done-note {
@@ -8638,6 +8638,7 @@
         if (!taskId) return;
         const exists = state.tasks.some(t => t.id === taskId);
         if (!exists) return;
+        if (teamPageShown() && !state.boxReturn) { openInBox(taskId); return; } // the Team tab would hide it: on top of that, and closing it leads back
         if (state.focusedTaskId === taskId) return;
         rememberScroll();
         // Going up to a task above this one (path or breadcrumb) is "back"; anything else goes deeper.
@@ -10638,8 +10639,8 @@
       const laterFail = (j) => (j.why === "none" ? (j.kind === "voice" ? "No task heard in your recording" : "AI found no work to do in this text") : j.why === "size" ? "This text is too long for AI" : `AI couldn't write ${j.kind === "voice" ? "this task" : "the prompt"}`);
       function openLater(job) {
         if (laterReady(job)) { reviewLater(job); return; }
-        if (laterBusy(job)) { focusOnTask(job.task); return; }
-        if (job.why !== "trouble") { forgetLater(job); focusOnTask(job.task); renderAll(); return; }
+        if (laterBusy(job)) { openFromBar(job.task); return; }
+        if (job.why !== "trouble") { forgetLater(job); openFromBar(job.task); renderAll(); return; }
         openPickList({ title: laterFail(job), note: "The task is saved as you created it.", items: [
           { html: "Try again", onClick: () => { keepLater(job, { why: undefined }).then(() => writeLater(job)); drawVideoDock(); } },
           { html: "Leave it as it is", onClick: () => { forgetLater(job); renderAll(); } }] });
@@ -11899,6 +11900,15 @@
       // AI is still writing its steps, title and description
       const aiWrites = (j) => { const st = videoStates.get(j.id); return !j.hold && !j.stop && !j.settled && j.sound !== "none" && !(st && /^(ready|failed|stopped|waiting)$/.test(st.state)) && state.tasks.some(t => t.id === j.task); };
       const taskTitle = (id) => (state.tasks.find(x => x.id === id) || {}).title || "";
+      const inFront = (id) => state.focusedTaskId === id && !teamPageShown();
+      // From the bar or its list. The task you are on already: its top comes into sight and lights up, so a tap never seems to do nothing
+      function openFromBar(id) {
+        if (!inFront(id)) { focusOnTask(id); return; }
+        const card = document.querySelector(".focused-root-card");
+        if (!card) return;
+        window.scrollTo({ top: 0, behavior: "auto" });
+        flashTaskRow(card);
+      }
       function drawVideoDock() {
         drawStages();
         if (document.hidden) tellAway(); // (something new to prepare: a recording got its number after the app was minimized)
@@ -11932,20 +11942,20 @@
           go = () => openLater(stuck);
         } else if (writing.length && !(going.some(j => j.trouble))) {
           html = `<span><b>✨ AI is preparing ${writing.length} ${writing.length === 1 ? "task" : "tasks"}…</b><small>${escapeHtml(taskTitle(writing[0]))}${writing.length > 1 ? ` and ${writing.length - 1} more` : ""}${going.length ? ` · ⬆ ${sent()}%` : ""}</small></span><i aria-hidden="true">›</i>`;
-          go = writing.length === 1 && going.every(j => j.task === writing[0]) && state.focusedTaskId !== writing[0] ? () => focusOnTask(writing[0]) : listVideos;
+          go = writing.length === 1 && going.every(j => j.task === writing[0]) && !inFront(writing[0]) ? () => openFromBar(writing[0]) : listVideos;
         } else {
           const many = (n, w) => (n ? [`${n} ${w}${n === 1 ? "" : "s"}`] : []);
           html = `<span>⬆ ${!navigator.onLine && going.some(j => j.trouble) ? "No internet · continues by itself" : `${[...many(ups.length, "video"), ...many(files.length, "file")].join(" · ")} · ${sent()}%`}</span><i aria-hidden="true">›</i>`;
           // All for one task: that task, unless it is open already
           const one = new Set(going.map(j => j.task)).size === 1 && state.tasks.find(x => x.id === going[0].task);
-          go = one && state.focusedTaskId !== one.id ? () => focusOnTask(one.id) : listVideos;
+          go = one && !inFront(one.id) ? () => openFromBar(one.id) : listVideos;
         }
         el.onclick = go;
         if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
       }
       // The new task that isn't created yet, while its box is closed
       function openHeld() { openTaskModal({ resume: true }); }
-      function openFailed(j) { stepsSeen(j.task, j.id); focusOnTask(j.task); }
+      function openFailed(j) { stepsSeen(j.task, j.id); openFromBar(j.task); }
       function heldNews({ job: j, coming, draft: d, files, work }) {
         const st = j && j.id ? videoStates.get(j.id) : null, rec = `Recording${j && j.dur ? ` · ${clock(j.dur)}` : ""}`, n = st && st.steps ? st.steps.length : 0;
         const ready = work && laterReady(work), typed = ready && (work.kind === "refine" || !(d && (d.title || "").trim())) ? work.data.title : d && d.title ? d.title.trim() : "", title = (j && (!typed || typed === j.wrote) && !j.cleared && titleFor(j.id, st)) || (j && st && st.why === "none" && typed === j.wrote ? "" : typed);
@@ -11967,13 +11977,13 @@
         const items = [...own.map(n => ({ html: n.check ? line(escapeHtml(n.name), n.n ? `${steps(n.n)} · not created yet` : "Not created yet") : line(n.head, escapeHtml(n.sub)), onClick: n.go })),
           ...waiting.map(j => ({ html: line(escapeHtml(taskTitle(j.task)), isReady(j) ? `${steps(videoStates.get(j.id).steps.length)} · from your recording` : `⚠ ${failText(videoStates.get(j.id))}`), onClick: () => (isReady(j) ? reviewSteps(j.task) : openFailed(j)) })),
           ...[...late].sort((a, b) => laterReady(b) - laterReady(a) || a.at - b.at).map(j => ({ html: line(escapeHtml(taskTitle(j.task)), laterReady(j) ? (j.kind === "voice" ? "Written from your voice" : "Prompt written by AI") : laterBusy(j) ? (navigator.onLine || !j.trouble ? j.kind === "subs" ? "✨ Making subtasks…" : "✨ AI is writing it…" : "No internet · continues by itself") : `⚠ ${laterFail(j)}`), onClick: () => openLater(j) })),
-          ...[...videoJobs.values()].filter(j => j.done && aiWrites(j)).sort((a, b) => a.at - b.at).map(j => ({ html: line(escapeHtml(taskTitle(j.task)), "✨ AI is writing it…"), onClick: () => focusOnTask(j.task) })), ...[...videoJobs.values()].filter(j => !j.done && !j.hold).sort((a, b) => a.at - b.at).map(j => {
+          ...[...videoJobs.values()].filter(j => j.done && aiWrites(j)).sort((a, b) => a.at - b.at).map(j => ({ html: line(escapeHtml(taskTitle(j.task)), "✨ AI is writing it…"), onClick: () => openFromBar(j.task) })), ...[...videoJobs.values()].filter(j => !j.done && !j.hold).sort((a, b) => a.at - b.at).map(j => {
           const t = state.tasks.find(x => x.id === j.task);
-          return { html: `<span class="video-words"><span class="video-name">${escapeHtml(t ? t.title : "Deleted task")}</span><br /><span class="video-line">${aiWrites(j) ? "✨ AI is writing it… · " : ""}⬆ ${uploadLine(t || {}, j)}</span></span>`, onClick: () => { if (t) focusOnTask(j.task); }, side: { text: "✕", label: "Stop this upload", onClick: () => stopVideo(j.task) } };
+          return { html: `<span class="video-words"><span class="video-name">${escapeHtml(t ? t.title : "Deleted task")}</span><br /><span class="video-line">${aiWrites(j) ? "✨ AI is writing it… · " : ""}⬆ ${uploadLine(t || {}, j)}</span></span>`, onClick: () => { if (t) openFromBar(j.task); }, side: { text: "✕", label: "Stop this upload", onClick: () => stopVideo(j.task) } };
         })];
         [...fileJobs.values()].sort((a, b) => a.at - b.at).forEach(j => {
           const t = state.tasks.find(x => x.id === j.task);
-          items.push({ html: `<span class="video-words"><span class="video-name">${escapeHtml(j.name)}</span><br /><span class="video-line">⬆ ${fileState(j)}${t ? " · " + escapeHtml(t.title) : ""}</span></span>`, onClick: () => { if (t) focusOnTask(j.task); }, side: { text: "✕", label: "Stop this upload", onClick: () => dropFile(j.task, j.id) } });
+          items.push({ html: `<span class="video-words"><span class="video-name">${escapeHtml(j.name)}</span><br /><span class="video-line">⬆ ${fileState(j)}${t ? " · " + escapeHtml(t.title) : ""}</span></span>`, onClick: () => { if (t) openFromBar(j.task); }, side: { text: "✕", label: "Stop this upload", onClick: () => dropFile(j.task, j.id) } });
         });
         const checks = waiting.some(isReady) || late.some(laterReady) || own.some(n => n.check);
         if (items.length) openPickList({ title: checks ? "To review" : own.length || late.length || [...videoJobs.values()].some(aiWrites) ? "In progress" : "Uploading", note: checks ? "" : "You can keep working. This goes on in the background.", items });
@@ -14382,8 +14392,9 @@
         const t = state.tasks.find(x => x.id === id);
         if (!t) return;
         if (state.boxReturn) { focusOnTask(id); return; }
+        const wasTeam = teamPageShown();
         openTaskBox(id);
-        document.getElementById("tbx-title").textContent = "Close to go back to your numbers";
+        document.getElementById("tbx-title").textContent = wasTeam ? "Close to go back to the Team tab" : "Close to go back to your numbers";
       }
       function openTaskBox(parentId) {
         const y = window.scrollY;
