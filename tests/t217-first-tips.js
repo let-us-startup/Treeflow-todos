@@ -49,7 +49,7 @@ let bad = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if
     for (let i = 0; i < 5 && !((await kept(p)).done || {}).moveto; i++) { // (a reload sometimes brings back an older localStorage from a file:// page: then once more)
       await p.evaluate(() => { const k = JSON.parse(localStorage.getItem('treeflow_tips')); k.done = { ...k.done, swipe: 9, mic: 9, next: 9, bar: 9, prompt: 9, moveto: 9, hide: 9, clear: 9, status: 9 }; localStorage.setItem('treeflow_tips', JSON.stringify(k)); }); await p.waitForTimeout(600); await p.reload();
     }
-    await p.tap('#mode-plan'); await p.waitForTimeout(400); await p.tap('#mode-execute'); ok(await tip(p) === 'What is in this total?' && await fits(p), 'the total'); await shot(p, 't217-total'); await p.tap('#view-total'); ok(!(await p.isVisible('.first-tip')) && !!(await kept(p)).done.total, 'a tap on it opens it and counts');
+    await p.tap('#mode-plan'); await p.waitForTimeout(400); await p.tap('#mode-execute'); ok(await tip(p) === 'Your total for today' && await fits(p), 'the total'); await shot(p, 't217-total'); await p.tap('#view-total'); ok(!(await p.isVisible('.first-tip')) && !!(await kept(p)).done.total, 'a tap on it opens it and counts');
     const src = require('fs').readFileSync(path.resolve(__dirname, '../public/index.html'), 'utf8'), a = src.indexOf('        const TIPS = {'), rows = src.slice(a, src.indexOf('\n        };', a)).split('\n').slice(1), wrong = rows.filter(l => !/^ {10}\w+: \{ (main: true, )?on: "20\d\d-\d\d-\d\d", .*\bat: .*\bhead: ".{5,40}", text: /.test(l));
     ok(rows.length >= 11 && !wrong.length, rows.length + ' tips, each with a day, a place, a title and a text ' + wrong.map(l => l.trim().slice(0, 40)));
     await p.context().close();

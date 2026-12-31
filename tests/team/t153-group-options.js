@@ -21,7 +21,8 @@ const { ok, wait, until, local, twoPeople, shot, done } = require('./helpers');
   ok(await until(async () => !/20h/.test(await text(B))), 'saved by the owner: everyone gets it: ' + await text(B));
   await A.reload(); await wait(1500); await show(A); ok(await until(async () => !/20h/.test(await text(A))), 'and it stays after a refresh');
   // Count in the total: a member's stays on their own screen, the owner's is for everyone
-  const sum = async (p) => (await p.innerText('#view-total')).replace(/\s+/g, ' ').trim(), leave = async (p) => { await head(p).locator('.group-menu-btn').click(); await wait(200); await p.click('#pick-backdrop .group-switch:has([data-opt="total"])'); await wait(200); await p.click('#pick-backdrop .icon-btn'); };
+  const sum = async (p) => (await p.evaluate(() => { const t = [...document.querySelectorAll('#view-total .view-total-n')].pop().textContent.replace(/\s+/g, ' ').replace(/^[^:]*: |🔒| left$/g, '').trim(); return t + (/·/.test(t) ? ' left' : ''); })), leave = async (p) => { await head(p).locator('.group-menu-btn').click(); await wait(200); await p.click('#pick-backdrop .group-switch:has([data-opt="total"])'); await wait(200); await p.click('#pick-backdrop .icon-btn'); };
+  await A.evaluate(() => { const T = window.__tfTeam; return T.fb.updateDoc(T.teamRef, { 'settings.perms.devSeeAllDays': true }); }); await wait(500); // (t263: only the owner's, until they say otherwise)
   ok(await sum(A) === '2 tasks · 21h left' && await sum(B) === '2 tasks · 21h left', 'the total beside the member picker: ' + await sum(A)); await shot(A, 't240-team');
   await leave(B); ok(await sum(B) === '1 task · 1h left' && await sum(A) === '2 tasks · 21h left', 'left out by a member: only for them: ' + await sum(B));
   await show(B); await B.locator('#views-bar .view-chip', { hasText: 'Timeline' }).first().click(); await wait(200); await show(B); ok(await sum(B) === '2 tasks · 21h left', 'and back when they reopen the view');
@@ -30,6 +31,6 @@ const { ok, wait, until, local, twoPeople, shot, done } = require('./helpers');
   const at = await A.locator('#view-total-set .only-me').boundingBox(); await A.touchscreen.tap(at.x + at.width / 2, at.y + at.height / 2); await wait(300); ok(/What counts in the total/.test(await A.innerText('#pick-backdrop')) && !(await A.isVisible('#only-me-backdrop.open')), 'a tap on it, also on the lock, opens the groups');
   await A.click('#pick-backdrop .icon-btn');
   await B.tap('#view-total'); await wait(300); const info = (await B.innerText('.total-info')).replace(/\s+/g, ' '); await shot(B, 't241-info');
-  ok(/Counted ✓ Today 1 task · 1h left Not counted – No Due Date 1 task · 20h left/i.test(info) && !(await B.locator('#pick-backdrop input').count()), 'a member taps the total: what is in it, nothing to change: ' + info);
+  ok(/Today: 1 task · 1h left\./.test(info) && /Counted ✓ Today 1 task · 1h left/i.test(info) && /Not counted: no date 1/.test(info) && !(await B.locator('#pick-backdrop input').count()), 'a member taps the total: what is in it, nothing to change: ' + info);
   done(A, B);
 })().catch(e => { console.error(e); process.exit(1); });
