@@ -1,10 +1,10 @@
 // "Save for team" is there on private views too: it shares the view (after a question). From Plan it makes a new team view.
 const { chromium } = require('playwright');
-const { ok, wait, until, local, shot, twoPeople, done } = require('./helpers');
+const { ok, wait, until, local, shot, twoPeople, lettingFilter, done } = require('./helpers');
 const views = (p) => p.evaluate(() => window.TreeFlowApp.getState().views.filter(v => !v.builtin).map(v => v.name + ':' + v.scope).join());
 const btn = '#btn-drawer-team-view';
 (async () => {
-  const browser = await chromium.launch(), { A, B } = await twoPeople(browser);
+  const browser = await chromium.launch(), { A, B } = await twoPeople(browser); await lettingFilter(A, B);
   await local(A, "st.tasks.push({ id: 'a', title: 'One', parentId: null, completed: false, tagIds: [], createdAt: 1 });");
   await until(() => B.evaluate(() => window.TreeFlowApp.getState().tasks.length === 1));
   const make = async (p, name) => { await p.click('#mode-execute'); await wait(150); await p.click('#views-bar .view-chip:has-text("Timeline")'); await wait(200); await p.click('#btn-toggle-drawer'); await wait(200); await p.selectOption('#group-by-primary', 'status'); await p.click('#btn-drawer-save-view'); await wait(200);

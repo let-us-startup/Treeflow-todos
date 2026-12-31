@@ -1,10 +1,10 @@
 // Views bar: the order is the team's (only the owner can drag), and saved views are deleted from the
 // Filters dialog (no × on chips). Members can't delete team views.
 const { chromium } = require('playwright');
-const { ok, wait, until, local, shot, twoPeople, done } = require('./helpers');
+const { ok, wait, until, local, shot, twoPeople, lettingFilter, done } = require('./helpers');
 (async () => {
   const browser = await chromium.launch();
-  const { A, B } = await twoPeople(browser);
+  const { A, B } = await twoPeople(browser); await lettingFilter(A, B);
   await local(A, `st.views.push({ id: 'v-today', name: 'Today', builtin: false, scope: 'team', groupByPrimary: 'timeline', groupBySecondary: 'none', sortBy: 'dueAsc', showCompleted: false, includeSubtasks: true, flatView: true, selectedTagIds: [] });`);
   ok(await until(async () => B.evaluate(() => window.TreeFlowApp.getState().views.some(v => v.id === 'v-today'))), 'team view reaches the member');
   const chips = (pg) => pg.$$eval('#views-bar .view-chip', els => els.map(e => e.dataset.viewId).join(','));

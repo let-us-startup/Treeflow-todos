@@ -1,10 +1,10 @@
 // 🔒 = only you see it. A tap says so, and the owner can make it visible for everyone (after "Are you sure").
 // Also: with tasks in Priority, every other group is closed when the app starts afresh.
 const { chromium } = require('playwright');
-const { ok, wait, until, local, shot, twoPeople, done } = require('./helpers');
+const { ok, wait, until, local, shot, twoPeople, lettingFilter, done } = require('./helpers');
 const box = '#only-me-backdrop';
 (async () => {
-  const browser = await chromium.launch(), { A, B } = await twoPeople(browser);
+  const browser = await chromium.launch(), { A, B } = await twoPeople(browser); await lettingFilter(A, B);
   await local(A, `const n = Date.now(), d = new Date(), iso = (k) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate() + k); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
     [['a', 'Late', -2], ['b', 'Now', 0], ['c', 'Next', 1]].forEach(([id, title, k], i) => st.tasks.push({ id, title, parentId: null, completed: false, tagIds: [], createdAt: n + i, dueDate: iso(k) }));`);
   await until(() => B.evaluate(() => window.TreeFlowApp.getState().tasks.length === 3));
