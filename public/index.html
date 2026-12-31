@@ -4079,111 +4079,115 @@
           <button data-src-line="4079" id="btn-saveview-confirm" type="submit" class="btn btn-primary">Save view</button>
         </div>
       </form>
+      <div data-src-line="4082" id="gone-views" class="tag-filter-section" hidden>
+        <div data-src-line="4083" class="field-label">Deleted views · tap to bring back</div>
+        <div data-src-line="4084" class="tag-pills-wrap"></div>
+      </div>
     </div>
   </div>
 
   <!-- Delete all tasks -->
-  <div data-src-line="4086" id="delete-all-backdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="delete-all-title">
-    <div data-src-line="4087" class="modal">
-      <div data-src-line="4088" class="modal-header">
-        <h3 data-src-line="4089" id="delete-all-title" class="modal-title">Delete all tasks?</h3>
-        <button data-src-line="4090" id="btn-close-delete-all" type="button" class="icon-btn" aria-label="Close">✕</button>
+  <div data-src-line="4090" id="delete-all-backdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="delete-all-title">
+    <div data-src-line="4091" class="modal">
+      <div data-src-line="4092" class="modal-header">
+        <h3 data-src-line="4093" id="delete-all-title" class="modal-title">Delete all tasks?</h3>
+        <button data-src-line="4094" id="btn-close-delete-all" type="button" class="icon-btn" aria-label="Close">✕</button>
       </div>
-      <p data-src-line="4092" id="delete-all-summary" class="delete-all-summary"></p>
-      <p data-src-line="4093" class="data-note">Tags, views and settings stay. The tasks stay in Trash for 3 days, then they are deleted forever. Download a backup if you might want them later.</p>
-      <div data-src-line="4094" class="delete-all-actions">
-        <button data-src-line="4095" id="btn-delete-all-backup" type="button" class="btn">Download a backup first</button>
-        <span data-src-line="4096" class="spacer"></span>
-        <button data-src-line="4097" id="btn-delete-all-cancel" type="button" class="btn">Cancel</button>
-        <button data-src-line="4098" id="btn-delete-all-confirm" type="button" class="btn btn-danger">Delete all</button>
+      <p data-src-line="4096" id="delete-all-summary" class="delete-all-summary"></p>
+      <p data-src-line="4097" class="data-note">Tags, views and settings stay. The tasks stay in Trash for 3 days, then they are deleted forever. Download a backup if you might want them later.</p>
+      <div data-src-line="4098" class="delete-all-actions">
+        <button data-src-line="4099" id="btn-delete-all-backup" type="button" class="btn">Download a backup first</button>
+        <span data-src-line="4100" class="spacer"></span>
+        <button data-src-line="4101" id="btn-delete-all-cancel" type="button" class="btn">Cancel</button>
+        <button data-src-line="4102" id="btn-delete-all-confirm" type="button" class="btn btn-danger">Delete all</button>
       </div>
     </div>
   </div>
 
   <!-- Sample tasks -->
-  <div data-src-line="4104" id="sample-modal-backdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="sample-modal-title">
-    <div data-src-line="4105" class="modal">
-      <div data-src-line="4106" class="modal-header">
-        <h3 data-src-line="4107" id="sample-modal-title" class="modal-title">Sample tasks</h3>
-        <button data-src-line="4108" id="btn-close-sample-modal" type="button" class="icon-btn" aria-label="Close">✕</button>
+  <div data-src-line="4108" id="sample-modal-backdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="sample-modal-title">
+    <div data-src-line="4109" class="modal">
+      <div data-src-line="4110" class="modal-header">
+        <h3 data-src-line="4111" id="sample-modal-title" class="modal-title">Sample tasks</h3>
+        <button data-src-line="4112" id="btn-close-sample-modal" type="button" class="icon-btn" aria-label="Close">✕</button>
       </div>
-      <p data-src-line="4110" class="data-note">Load a ready-made project to try TreeFlow's features. It's added to your own tasks, and you can remove it in one tap.</p>
-      <div data-src-line="4111" class="sample-card">
-        <div data-src-line="4112" class="sample-card-head">
-          <span data-src-line="4113" class="sample-card-title">App development</span>
-          <span data-src-line="4114" id="sample-appdev-size" class="count-pill"></span>
+      <p data-src-line="4114" class="data-note">Load a ready-made project to try TreeFlow's features. It's added to your own tasks, and you can remove it in one tap.</p>
+      <div data-src-line="4115" class="sample-card">
+        <div data-src-line="4116" class="sample-card-head">
+          <span data-src-line="4117" class="sample-card-title">App development</span>
+          <span data-src-line="4118" id="sample-appdev-size" class="count-pill"></span>
         </div>
-        <p data-src-line="4116" class="sample-desc">An app launch: five projects (app, backend, website, feedback, team admin) and two one-off tasks. Up to four levels deep, with finished branches, overdue and upcoming due dates, 5m, 30m and 2h+ tasks, and five priority tasks.</p>
-        <button data-src-line="4117" id="btn-load-sample" type="button" class="btn btn-primary">Load sample</button>
+        <p data-src-line="4120" class="sample-desc">An app launch: five projects (app, backend, website, feedback, team admin) and two one-off tasks. Up to four levels deep, with finished branches, overdue and upcoming due dates, 5m, 30m and 2h+ tasks, and five priority tasks.</p>
+        <button data-src-line="4121" id="btn-load-sample" type="button" class="btn btn-primary">Load sample</button>
       </div>
-      <div data-src-line="4119" id="sample-loaded" class="sample-loaded" hidden>
-        <p data-src-line="4120" id="sample-loaded-text"></p>
-        <button data-src-line="4121" id="btn-remove-sample" type="button" class="btn btn-ghost-danger">Remove sample tasks</button>
+      <div data-src-line="4123" id="sample-loaded" class="sample-loaded" hidden>
+        <p data-src-line="4124" id="sample-loaded-text"></p>
+        <button data-src-line="4125" id="btn-remove-sample" type="button" class="btn btn-ghost-danger">Remove sample tasks</button>
       </div>
     </div>
   </div>
 
   <!-- Export & Import -->
-  <div data-src-line="4127" id="data-modal-backdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="data-modal-title">
-    <div data-src-line="4128" class="modal">
-      <div data-src-line="4129" class="modal-header">
-        <h3 data-src-line="4130" id="data-modal-title" class="modal-title">Export &amp; Import</h3>
-        <button data-src-line="4131" id="btn-close-data-modal" type="button" class="icon-btn" aria-label="Close">✕</button>
+  <div data-src-line="4131" id="data-modal-backdrop" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="data-modal-title">
+    <div data-src-line="4132" class="modal">
+      <div data-src-line="4133" class="modal-header">
+        <h3 data-src-line="4134" id="data-modal-title" class="modal-title">Export &amp; Import</h3>
+        <button data-src-line="4135" id="btn-close-data-modal" type="button" class="icon-btn" aria-label="Close">✕</button>
       </div>
 
-      <section data-src-line="4134" class="data-section" aria-labelledby="export-heading">
-        <h4 data-src-line="4135" id="export-heading" class="data-heading">Export</h4>
-        <p data-src-line="4136" id="export-summary" class="data-summary"></p>
-        <div data-src-line="4137" class="data-actions">
-          <button data-src-line="4138" id="btn-export-download" type="button" class="btn btn-primary">Download backup</button>
-          <button data-src-line="4139" id="btn-export-copy" type="button" class="btn">Copy as text</button>
+      <section data-src-line="4138" class="data-section" aria-labelledby="export-heading">
+        <h4 data-src-line="4139" id="export-heading" class="data-heading">Export</h4>
+        <p data-src-line="4140" id="export-summary" class="data-summary"></p>
+        <div data-src-line="4141" class="data-actions">
+          <button data-src-line="4142" id="btn-export-download" type="button" class="btn btn-primary">Download backup</button>
+          <button data-src-line="4143" id="btn-export-copy" type="button" class="btn">Copy as text</button>
         </div>
-        <p data-src-line="4141" class="data-note">One .json file with every task and subtask, tags, priority order and views. Import it here later, or on another device.</p>
-        <textarea data-src-line="4142" id="export-text" class="textarea data-text" readonly hidden aria-label="Backup text"></textarea>
+        <p data-src-line="4145" class="data-note">One .json file with every task and subtask, tags, priority order and views. Import it here later, or on another device.</p>
+        <textarea data-src-line="4146" id="export-text" class="textarea data-text" readonly hidden aria-label="Backup text"></textarea>
       </section>
 
-      <section data-src-line="4145" id="copies-section" class="data-section" aria-labelledby="copies-heading" hidden>
-        <h4 data-src-line="4146" id="copies-heading" class="data-heading">Automatic copies</h4>
-        <p data-src-line="4147" class="data-note">One copy a day, kept for 7 days on this device only.</p>
-        <div data-src-line="4148" id="copies-list"></div>
+      <section data-src-line="4149" id="copies-section" class="data-section" aria-labelledby="copies-heading" hidden>
+        <h4 data-src-line="4150" id="copies-heading" class="data-heading">Automatic copies</h4>
+        <p data-src-line="4151" class="data-note">One copy a day, kept for 7 days on this device only.</p>
+        <div data-src-line="4152" id="copies-list"></div>
       </section>
 
-      <section data-src-line="4151" class="data-section" aria-labelledby="import-heading">
-        <h4 data-src-line="4152" id="import-heading" class="data-heading">Import</h4>
-        <div data-src-line="4153" class="data-actions">
-          <button data-src-line="4154" id="btn-import-file" type="button" class="btn">Choose file…</button>
-          <button data-src-line="4155" id="btn-import-paste" type="button" class="btn" aria-expanded="false">Paste text</button>
+      <section data-src-line="4155" class="data-section" aria-labelledby="import-heading">
+        <h4 data-src-line="4156" id="import-heading" class="data-heading">Import</h4>
+        <div data-src-line="4157" class="data-actions">
+          <button data-src-line="4158" id="btn-import-file" type="button" class="btn">Choose file…</button>
+          <button data-src-line="4159" id="btn-import-paste" type="button" class="btn" aria-expanded="false">Paste text</button>
         </div>
-        <textarea data-src-line="4157" id="import-text" class="textarea data-text" hidden placeholder="Paste a TreeFlow backup or a ClickUp CSV export here"></textarea>
-        <p data-src-line="4158" id="import-error" class="import-error" role="alert" hidden></p>
-        <div data-src-line="4159" id="import-preview" class="import-preview" hidden>
-          <p data-src-line="4160" id="import-summary" class="import-summary"></p>
-          <p data-src-line="4161" id="import-note" class="import-note" hidden></p>
-          <label data-src-line="4162" class="import-choice">
-            <input data-src-line="4163" id="import-mode-merge" type="radio" name="import-mode" value="merge" checked />
-            <span data-src-line="4164"><b data-src-line="4164">Add to my tasks</b><small data-src-line="4164">Keeps everything you have and adds the backup's tasks. Tasks you already have are skipped, and tags with the same name are combined.</small></span>
-          </label>
+        <textarea data-src-line="4161" id="import-text" class="textarea data-text" hidden placeholder="Paste a TreeFlow backup or a ClickUp CSV export here"></textarea>
+        <p data-src-line="4162" id="import-error" class="import-error" role="alert" hidden></p>
+        <div data-src-line="4163" id="import-preview" class="import-preview" hidden>
+          <p data-src-line="4164" id="import-summary" class="import-summary"></p>
+          <p data-src-line="4165" id="import-note" class="import-note" hidden></p>
           <label data-src-line="4166" class="import-choice">
-            <input data-src-line="4167" id="import-mode-replace" type="radio" name="import-mode" value="replace" />
-            <span data-src-line="4168"><b data-src-line="4168">Replace everything</b><small data-src-line="4168">Your current tasks, tags and views are swapped for the backup's.</small></span>
+            <input data-src-line="4167" id="import-mode-merge" type="radio" name="import-mode" value="merge" checked />
+            <span data-src-line="4168"><b data-src-line="4168">Add to my tasks</b><small data-src-line="4168">Keeps everything you have and adds the backup's tasks. Tasks you already have are skipped, and tags with the same name are combined.</small></span>
           </label>
-          <button data-src-line="4170" id="btn-import-confirm" type="button" class="btn btn-primary">Import</button>
+          <label data-src-line="4170" class="import-choice">
+            <input data-src-line="4171" id="import-mode-replace" type="radio" name="import-mode" value="replace" />
+            <span data-src-line="4172"><b data-src-line="4172">Replace everything</b><small data-src-line="4172">Your current tasks, tags and views are swapped for the backup's.</small></span>
+          </label>
+          <button data-src-line="4174" id="btn-import-confirm" type="button" class="btn btn-primary">Import</button>
         </div>
       </section>
     </div>
   </div>
 
-  <div data-src-line="4176" id="toast" class="toast" role="status" aria-live="polite"></div>
+  <div data-src-line="4180" id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <div data-src-line="4178" id="time-snackbar" class="time-snackbar" role="status" aria-live="polite">
-    <div data-src-line="4179" class="ts-row">
-      <div data-src-line="4180" id="ts-lines" class="ts-lines"></div>
-      <div data-src-line="4181" class="ts-side">
-        <button data-src-line="4182" id="ts-dismiss" type="button" class="ts-dismiss" aria-label="Dismiss">✕</button>
-        <button data-src-line="4183" id="ts-who" type="button" class="ts-who" hidden></button>
+  <div data-src-line="4182" id="time-snackbar" class="time-snackbar" role="status" aria-live="polite">
+    <div data-src-line="4183" class="ts-row">
+      <div data-src-line="4184" id="ts-lines" class="ts-lines"></div>
+      <div data-src-line="4185" class="ts-side">
+        <button data-src-line="4186" id="ts-dismiss" type="button" class="ts-dismiss" aria-label="Dismiss">✕</button>
+        <button data-src-line="4187" id="ts-who" type="button" class="ts-who" hidden></button>
       </div>
     </div>
-    <div data-src-line="4186" class="ts-bar"><div data-src-line="4186" id="ts-bar-fill" class="ts-bar-fill"></div></div>
+    <div data-src-line="4190" class="ts-bar"><div data-src-line="4190" id="ts-bar-fill" class="ts-bar-fill"></div></div>
   </div>
 
   <script>
@@ -4544,6 +4548,8 @@
         const fixed = [PLAN_VIEW_ID, RECENT_VIEW_ID, "view-timeline", BY_TIME_VIEW_ID, "view-deadlines"];
         return [...fixed.map(id => list.find(v => v.id === id)).filter(Boolean), ...list.filter(v => !fixed.includes(v.id))];
       }
+      // The view Execute falls back to: Timeline, or the first one in the row when Timeline was deleted
+      function homeExecView() { return state.views.find(v => v.id === EXECUTE_DEFAULT_ID) || orderedExecuteViews()[0] || state.views[0]; }
       function viewMode(viewId) {
         return viewId === PLAN_VIEW_ID ? "plan" : viewId === RECENT_VIEW_ID ? "recent" : "execute";
       }
@@ -7806,7 +7812,7 @@
             if (snap && state.views.some(v => v.id === snap.activeViewId)) Object.assign(state, snap);
             else if (state.activeViewId === TREE_VIEW_ID) {
               loadViewFields(state.views.find(v => v.id === state.lastExecuteViewId && viewMode(v.id) === "execute")
-                || state.views.find(v => v.id === EXECUTE_DEFAULT_ID) || state.views[0]);
+                || homeExecView());
             }
           }
           state.treeForTaskId = null;
@@ -7888,10 +7894,17 @@
         });
       }
 
-      // Saved views you may delete: your own, and team views only if you're the owner.
+      // Views you may delete: your own, and team views (Timeline, By Time and Deadlines too) only if you're the owner.
       function canDeleteActiveView(v) {
         const t = teamApi();
-        return !!(v && !v.builtin && viewMode(v.id) === "execute" && (!t || t.canDeleteView(v)));
+        return !!(v && viewMode(v.id) === "execute" && (!t || (v.builtin ? t.isOwner() : t.canDeleteView(v))));
+      }
+      // Timeline, By Time and Deadlines keep their names
+      const canRenameView = (v) => canDeleteActiveView(v) && !v.builtin;
+      // Execute is never left without a view, and neither is the team ("" = it can go)
+      function lastViewProblem(v) {
+        const team = isTeamView(v), left = team ? startViews() : orderedExecuteViews();
+        return left.length > 1 ? "" : `“${v.name}” is the last view${team ? " your team has" : ""}. Make another one first.`;
       }
       // Why a view can't have this name ("" = it can)
       function viewNameProblem(name, exceptId) {
@@ -7904,7 +7917,7 @@
       let renamingViewId = null;
       function renderViewName(v) {
         const form = document.getElementById("view-name-form");
-        const can = canDeleteActiveView(v);
+        const can = canRenameView(v);
         form.hidden = !can;
         if (!can || !state.drawerOpen || renamingViewId !== v.id) renamingViewId = null;
         const editing = renamingViewId !== null;
@@ -7915,13 +7928,31 @@
         ["view-name-input", "btn-view-rename-cancel", "btn-view-rename-save"].forEach(id => { document.getElementById(id).hidden = !editing; });
         if (!editing) document.getElementById("view-name-error").hidden = true;
       }
+      // Timeline, By Time and Deadlines move to state.goneViews, so that they can come back (team.js: "gone", for everyone)
       function deleteView(view) {
+        const problem = lastViewProblem(view), team = isTeamView(view), was = state.activeViewId === view.id;
+        if (problem) { showToast(problem); return; }
         state.views = state.views.filter(v => v.id !== view.id);
-        if (state.lastExecuteViewId === view.id) state.lastExecuteViewId = EXECUTE_DEFAULT_ID;
-        const fallback = state.views.find(v => v.id === EXECUTE_DEFAULT_ID) || state.views.find(v => viewMode(v.id) === "execute") || state.views[0];
-        if (state.activeViewId === view.id) applyView(fallback);
+        if (view.builtin) state.goneViews = [...(state.goneViews || []).filter(v => v.id !== view.id), { ...view, gone: true }];
+        if (state.lastExecuteViewId === view.id) state.lastExecuteViewId = homeExecView().id;
+        if (was) applyView(homeExecView());
         else { saveState(); renderAll(); }
-        showToast(`“${view.name}” deleted`);
+        showToastUndo(`“${view.name}” deleted${team ? " for the whole team" : ""}`, () => bringBackView(view, was));
+      }
+      function bringBackView(view, open) {
+        if (state.views.some(v => v.id === view.id)) return;
+        if (state.views.some(v => v.name.trim().toLowerCase() === view.name.trim().toLowerCase())) { showToast(`There's already a view called “${view.name}”. Rename that one first.`); return; }
+        const { gone, ...back } = view;
+        state.goneViews = (state.goneViews || []).filter(v => v.id !== view.id);
+        state.views = orderViews([...state.views, back]);
+        if (open) applyView(back); else { saveState(); renderAll(); }
+        showToast(`“${back.name}” is back${isTeamView(back) ? " for the whole team" : ""}`);
+      }
+      // In the box of +: the deleted ones of Timeline, By Time and Deadlines
+      function drawGoneViews() {
+        const box = document.getElementById("gone-views"), list = !teamOn() || isOwnerNow() ? state.goneViews || [] : [];
+        box.hidden = !list.length;
+        box.querySelector(".tag-pills-wrap").innerHTML = list.map(v => `<button type="button" class="btn" data-gone-view="${escapeHtml(v.id)}">${escapeHtml(v.name)}</button>`).join("");
       }
       // In a team the view order is the team's, set by the owner; on your own it's yours.
       function canReorderViews() {
@@ -8078,8 +8109,7 @@
         if (mode === "plan") target = state.views.find(v => v.id === PLAN_VIEW_ID);
         else if (mode === "recent") target = state.views.find(v => v.id === RECENT_VIEW_ID);
         else target = state.views.find(v => v.id === state.lastExecuteViewId && viewMode(v.id) === "execute")
-          || state.views.find(v => v.id === EXECUTE_DEFAULT_ID)
-          || state.views.find(v => viewMode(v.id) === "execute");
+          || homeExecView();
         if (mode === "execute" && state.activeViewId === TREE_VIEW_ID) target = null;
         if (target && target.id !== state.activeViewId) { applyView(target); return; }
         // Tapping the view you're already on: back to its top level (out of any opened task), and to the top of the list.
@@ -8510,6 +8540,7 @@
       function unshareView(id) {
         const v = state.views.find(x => x.id === id);
         if (!canUnshare(v)) return;
+        if (lastViewProblem(v)) { showToast(lastViewProblem(v)); return; }
         v.scope = "personal";
         teamApi().viewUnshared(v);
         saveState();
@@ -14752,7 +14783,7 @@
           const all = orderedExecuteViews(), withBox = !(state.focusedTaskId && inExecuteView()) && all.find(v => v.showPriority);
           if (withBox) applyView(withBox);
           else {
-            if (!inExecuteView()) applyView(all.find(v => v.id === EXECUTE_DEFAULT_ID) || all[0]);
+            if (!inExecuteView()) applyView(homeExecView());
             state.showPriority = true;
             saveState();
             renderAll();
@@ -15243,6 +15274,7 @@
           star: { on: "2026-12-29", use: ".prio-action", at: () => { const r = canPrio() && rowIn(); return r ? r.querySelector(".prio-action:not(.on)") : null; }, head: "Put a task in Priority", text: () => `Tap ☆ on what matters most. ${teamOn() ? "Your team sees" : "Execute shows"} Priority first.`, small: () => (teamOn() && isOwnerNow() && !membersHave("devReorderPrio") ? "🔒 Only you, the owner, can do this." : "") },
           swipe: { on: "2026-12-29", at: () => (kept.first && kept.first !== dayOf(Date.now()) && window.matchMedia("(pointer: coarse)").matches ? rowIn() : null), head: "Swipe a task", text: "To the right copies it. To the left deletes it, but you are asked first." },
           view: { on: "2026-12-29", use: "#btn-save-view", at: () => (isTaskSheetOpen() || (teamOn() && !isOwnerNow()) ? null : $id("btn-save-view")), head: "Keep your filters as a view", text: "Choose filters, then tap + and give them a name. Your view then stays in this row." },
+          delview: { on: "2026-12-31", use: "#btn-drawer-delete-view", at: () => (isTaskSheetOpen() || !canDeleteActiveView(activeViewObj()) || document.getElementById("btn-toggle-drawer").hidden ? null : $id("btn-toggle-drawer")), head: "Remove a view you don't use", text: () => `Open the view, tap here, then “Delete view” at the bottom. ${teamOn() ? "It goes away for the whole team. " : ""}No task is deleted.` },
           goals: { on: "2026-12-31", use: "#goals-for", at: () => (teamOn() && isOwnerNow() && !isTaskSheetOpen() ? document.querySelector('.extra-group[data-group-id="goals"] .group-menu-btn') : null), head: "Choose who sees Goals", text: "Tap ⋯, then “Who sees this box”. Show Goals to the whole team, or keep it only for you.", small: "🔒 Only you, the owner, can do this." },
           made: { on: "2026-12-31", use: ".made-when", at: () => (isTaskSheetOpen() ? null : [...document.querySelectorAll(".made-when")].find(inSight)), head: "See when a task was created", text: "Tap “Created … ago” on a task to see the exact date and time. Tap again to close it." }
         };
@@ -20340,6 +20372,7 @@
           if (!mayFilter()) { showToast("Only the team owner can save views"); return; }
           saveviewName.value = "";
           saveviewError.hidden = true;
+          drawGoneViews();
           const scopeBox = document.getElementById("saveview-scope");
           scopeBox.hidden = !(team && team.isOwner());
           const teamRadio = scopeBox.querySelector('input[value="team"]');
@@ -20376,7 +20409,7 @@
         document.getElementById("view-name-form").addEventListener("submit", (e) => {
           e.preventDefault();
           const v = activeView();
-          if (!v || renamingViewId !== v.id || !canDeleteActiveView(v)) { stopRename(); return; }
+          if (!v || renamingViewId !== v.id || !canRenameView(v)) { stopRename(); return; }
           const name = renameInput.value.trim(), problem = viewNameProblem(name, v.id);
           if (problem) { renameError.textContent = problem; renameError.hidden = false; renameInput.focus(); return; }
           renamingViewId = null;
@@ -20390,11 +20423,16 @@
           const btn = e.currentTarget;
           const v = state.views.find(x => x.id === state.activeViewId);
           if (!canDeleteActiveView(v)) return;
+          if (lastViewProblem(v)) { showToast(lastViewProblem(v)); return; }
           if (!btn.classList.contains("arm")) { btn.classList.add("arm"); btn.textContent = "Delete? Tap again"; return; }
           btn.classList.remove("arm"); btn.textContent = "Delete view";
           deleteView(v);
         });
         document.getElementById("btn-close-saveview").addEventListener("click", closeSaveView);
+        document.getElementById("gone-views").addEventListener("click", (e) => {
+          const b = e.target.closest("[data-gone-view]"), v = b && (state.goneViews || []).find(x => x.id === b.dataset.goneView);
+          if (v) { closeSaveView(); bringBackView(v, true); }
+        });
         document.getElementById("btn-saveview-cancel").addEventListener("click", closeSaveView);
         document.getElementById("saveview-backdrop").addEventListener("click", (e) => { if (e.target.id === "saveview-backdrop") closeSaveView(); });
         saveviewName.addEventListener("input", () => { saveviewError.hidden = true; });
@@ -20953,6 +20991,7 @@
         toastUndo: (m, fn) => showToastUndo(m, fn),
         syncDrawerInputs: () => syncDrawerInputs(),
         orderViews: (v) => orderViews(v),
+        homeExecView: () => homeExecView(),
         upgradeImported: (st) => upgradeImportedState(st),
         openWorkload: () => openWorkload(),
         openPlanner: () => openPlanner(),
@@ -21010,6 +21049,7 @@
       let seenAt = 0, startPending = false;
       function savedStart() { try { return JSON.parse(localStorage.getItem(START_KEY) || "null") || {}; } catch (_) { return {}; } }
       function startViews() { return orderedExecuteViews().filter(isTeamViewAnyTime); }
+      function homeStartView() { const l = startViews(); return l.find(v => v.id === EXECUTE_DEFAULT_ID) || l[0]; }
       // Also right for the cached copy, before the team is connected
       function isTeamViewAnyTime(v) { return v.builtin ? isSharedBuiltin(v) : v.scope === "team"; }
       // Out of any task, search, box or tab
@@ -21031,7 +21071,7 @@
       }
       function goToStart() {
         const s = savedStart(), views = startViews();
-        const view = views.find(v => v.id === s.view) || views.find(v => v.id === EXECUTE_DEFAULT_ID) || views[0];
+        const view = views.find(v => v.id === s.view) || homeStartView();
         if (!view) return;
         clearPlace();
         // Your own tasks. Opened from the cache, team.js isn't here yet: it left your id behind.
@@ -21079,7 +21119,7 @@
         views: startViews().map(v => ({ id: v.id, name: v.name })),
         filters: startViews().filter(viewNarrows).map(v => ({ id: v.id, name: v.name })),
         sorts: PRIO_SORTS.map(o => ({ id: o.id, name: o.id === "estAsc" || o.id === "estDesc" ? `${o.label}, ${o.sub.toLowerCase()}` : o.label })),
-        fallbackView: EXECUTE_DEFAULT_ID
+        fallbackView: (homeStartView() || {}).id || EXECUTE_DEFAULT_ID
       });
       // Did the person refresh the page, rather than the phone bringing back a page it had closed to save memory
       // (Chrome says so) or the "New version ready" button (it leaves a note)?
