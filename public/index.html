@@ -9487,14 +9487,14 @@
           });
         });
       }
-      // When a task was created, small and last on its card: how long ago, and after a tap the date and time too
+      // When a task was created, small and last on its card: how long ago (today: the time), and after a tap the date and time too
       const madeOpen = new Set();
       function madeWords(ms, exact) {
         const d = new Date(ms), n = new Date(), days = Math.max(0, Math.round((new Date(n.getFullYear(), n.getMonth(), n.getDate()) - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 86400000));
         const many = (x, unit) => `${x} ${unit}${x === 1 ? "" : "s"} ago`;
         const ago = !days ? "today" : days < 30 ? many(days, "day") : days < 365 ? many(Math.min(11, Math.floor(days / 30)), "month") : many(Math.floor(days / 365), "year");
-        if (!exact) return `Created ${ago}`;
-        const time = d.getHours() || d.getMinutes() ? { hour: "numeric", minute: "2-digit" } : {}; // (an imported task has a day only)
+        const time = d.getHours() || d.getMinutes() ? { hour: "numeric", minute: "2-digit" } : null; // (an imported task has a day only)
+        if (!exact) return `Created ${ago}${!days && time ? `, ${d.toLocaleTimeString([], time)}` : ""}`; // today: the time at once
         return `Created ${ago} · ${d.toLocaleString([], { day: "numeric", month: "short", year: "numeric", ...time })}`;
       }
       function madeHtml(task) {

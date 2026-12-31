@@ -16,7 +16,8 @@ let bad = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if
     });
     await p.reload(); await p.waitForTimeout(300);
     const row = (id) => p.locator(`#task-output .task-row[data-task-id="${id}"] .made-when`), says = (id) => row(id).first().textContent();
-    ok((await Promise.all(['now', 'one', 'two', 'mon', 'year'].map(says))).join('|') === 'Created today|Created 1 day ago|Created 2 days ago|Created 1 month ago|Created 1 year ago', name + ': how long ago');
+    ok((await Promise.all(['now', 'one', 'two', 'mon', 'year'].map(says))).join('|').replace(/\s(am)/i, ' am') === 'Created today, 9:00 am|Created 1 day ago|Created 2 days ago|Created 1 month ago|Created 1 year ago', name + ': how long ago');
+    await row('now').first().click(); ok(/^Created today · 17 Dec,? 2026, 9:00\sam$/i.test(await says('now')), name + ': today, after a tap the date too: ' + await says('now')); await row('now').first().click();
     ok(await row('none').count() === 0 && await row('fol').count() === 0, name + ': nothing when it is unknown, or on a folder');
     ok(await p.evaluate(() => { const l = document.querySelector('#task-output .task-row[data-task-id="two"] .task-meta-line'); return l.lastElementChild.classList.contains('made-when') && parseFloat(getComputedStyle(l.lastElementChild).fontSize) <= 11; }), name + ': small and last');
     await p.screenshot({ path: path.resolve(__dirname, `../screenshots/t257-${name}.png`) });
