@@ -6723,6 +6723,7 @@
         clearPlace();
         startFold = false;
         loadViewFields(view);
+        if (groupKey === XG_KEY + "goals" && !seesGoals()) { groupKey = null; showToast("Only the team owner sees Goals now"); }
         if (groupKey) {
           const added = groupKey.startsWith(XG_KEY), spec = groupKey.split("::")[0];
           if (!added && spec !== state.groupByPrimary && (["status", "due", "timeline", "estimate"].includes(spec) || spec.startsWith("tagGroup:"))) {
@@ -8259,9 +8260,20 @@
           onClick: () => { state.hiddenGroups = (state.hiddenGroups || []).filter(g => g.spec !== spec); saveState(); renderAll(); } });
         openPickList({ title: bucket.label, items, top: withTotalSwitch(groupSwitches(groupOpt(spec, bucket.key), groupStartsFolded(bucket.key, idx), bucket.key, (c) => setGroupOpt(spec, bucket.key, c), groupSaveNote()), spec, bucket.key) });
       }
-      function openGoalsMenu(tasks = []) {
+      // Who sees the Goals box, in every view: the whole team, or only the owner (🔒)
+      function goalsForRow() {
+        if (!isOwnerNow()) return [];
+        const all = membersHave("devSeeGoals"), names = { true: "Everyone in the team", false: "Only me 🔒" };
+        const save = (on) => teamApi().allowMembers("devSeeGoals", on);
+        const pick = (on, sub) => ({ id: on ? "goals-for-all" : "goals-for-me", selected: on === all, html: `<span class="pick-main"><span class="pick-name">${names[on]}</span><span class="pick-sub">${sub}</span></span>`,
+          onClick: () => { if (on !== all) save(on).then(done => { if (done) showToastUndo(on ? "Everyone in the team sees Goals now" : "Only you see Goals now", () => save(all)); }); } });
+        return [{ id: "goals-for", html: `<span class="pick-main"><span class="pick-name">Who sees this box</span><span class="pick-sub">${names[all]}</span></span>`,
+          onClick: () => openPickList({ title: "Who sees the Goals box?", note: "For all views.", items: [pick(true, "Each person sees the goals that concern them"), pick(false, "It goes away for your team. Their tasks stay.")] }) }];
+      }
+      function openGoalsMenu(tasks = [], none = false) {
+        if (none) { openPickList({ title: GOALS_GROUP.name, items: goalsForRow() }); return; } // (no goals yet: nothing to sort, count or hide)
         const o = groupOpt("goals", "goals");
-        openPickList({ title: GOALS_GROUP.name, items: [groupSortRow("goals", "goals", GOALS_GROUP.name), hideRow("goals", "goals", GOALS_GROUP.name), ...groupLinkRow(XG_KEY + "goals"), ...claudeGroupRow(tasks)], top: withTotalSwitch(groupSwitches(o, !!o.folded, XG_KEY + "goals", (c) => setGroupOpt("goals", "goals", c.folded === false ? { folded: undefined } : c), groupSaveNote()), "goals", "goals") });
+        openPickList({ title: GOALS_GROUP.name, items: [...goalsForRow(), groupSortRow("goals", "goals", GOALS_GROUP.name), hideRow("goals", "goals", GOALS_GROUP.name), ...(teamOn() && !membersHave("devSeeGoals") ? [] : groupLinkRow(XG_KEY + "goals")), ...claudeGroupRow(tasks)], top: withTotalSwitch(groupSwitches(o, !!o.folded, XG_KEY + "goals", (c) => setGroupOpt("goals", "goals", c.folded === false ? { folded: undefined } : c), groupSaveNote()), "goals", "goals") });
       }
       function openHiddenGroups() {
         const hidden = currentHiddenGroups();
@@ -8326,12 +8338,14 @@
       // ---- 🔒: only you see this. A tap on it says so, and the owner can make the thing visible for everyone ----
       const isOwnerNow = () => teamOn() && teamApi().isOwner();
       // Off for members until the owner says otherwise: { perm in settings.perms: its name }
-      const OWNER_THINGS = { devDoNow: "Do it now", devSeeOverall: "Overall", devSeeTeam: "the Team tab" };
+      const OWNER_THINGS = { devDoNow: "Do it now", devSeeOverall: "Overall", devSeeTeam: "the Team tab", devSeeGoals: "Goals" };
       // (Do it now changes the order, so it takes the right to change priorities too)
       const membersHave = (perm) => !!teamApi().perm(perm) && (perm !== "devDoNow" || !!teamApi().perm("devReorderPrio"));
       function canDoNow() { return !TEAM_MODE || isOwnerNow() || (teamOn() && membersHave("devDoNow")); }
       // Who sets the Priority order: the owner. Everyone else sees their own tasks in that order (unless the owner lets members change it).
       function canPrio() { return !TEAM_MODE || isOwnerNow() || (teamOn() && membersHave("devReorderPrio")); }
+      // The Goals box: everyone's, until the owner keeps it to themselves (⋯ on Goals, or Team settings)
+      const seesGoals = () => !teamOn() || isOwnerNow() || membersHave("devSeeGoals");
       // The filter button and + (save a view): the owner's, unless the owner lets members have them
       const mayFilter = () => !TEAM_MODE || isOwnerNow() || (teamOn() && membersHave("devFilters"));
       function syncFilterButtons() {
@@ -8566,6 +8580,7 @@
         drawer.querySelector(".drawer-grid").hidden = drawer.querySelector(".toggle-row").hidden = act;
         document.getElementById("btn-drawer-save-view").hidden = act;
         document.getElementById("row-show-goals").hidden = document.getElementById("row-show-priority").hidden = viewMode(state.activeViewId) !== "execute";
+        if (!seesGoals()) document.getElementById("row-show-goals").hidden = true;
         document.getElementById("chk-include-subtasks").checked = Boolean(state.includeSubtasks);
         document.getElementById("chk-flat-view").checked = Boolean(state.flatView);
         document.getElementById("chk-hide-done-parents").checked = Boolean(state.hideDoneParents);
@@ -13803,7 +13818,7 @@
       // [{ g, tasks, parts: [{ bucket, tasks }] | null }] for the view on screen: Goals first, then the view's own groups. Inside a task: only groups with something in it.
       function extraGroupsHere() {
         if (!inExecuteView() || searching()) return [];
-        const tagMap = getTagMap(), goals = state.focusedTaskId || state.hideGoals ? null : goalsHere(); // always there, unless a view turns it off
+        const tagMap = getTagMap(), goals = state.focusedTaskId || state.hideGoals || !seesGoals() ? null : goalsHere(); // always there, unless a view turns it off or it is only the owner's
         return (goals ? [{ g: GOALS_GROUP, tasks: goals, parts: null }] : []).concat(extraGroupsOf(activeViewObj()).map(g => withFilters({
           searchQuery: "", selectedTagIds: strList(g.selectedTagIds), dueFilter: strList(g.dueFilter), statusFilter: strList(g.statusFilter),
           hiddenGroups: [], groupByPrimary: g.groupByPrimary || "none", groupBySecondary: "none", sortBy: g.sortBy || "manual", flatView: true, includeSubtasks: false
@@ -13856,14 +13871,15 @@
           const x = build(XG_KEY + g.id, g.name || "Group", only && only.color, tasks.concat(out.filter(t => g !== GOALS_GROUP || !goalWaits(t))), false, opt);
           x.section.dataset.groupId = g.id;
           x.section.dataset.bucket = XG_KEY + g.id;
-          if (!noGoals && (can || !state.focusedTaskId)) {
+          if (g === GOALS_GROUP) x.head.querySelector(".group-header-left").insertAdjacentHTML("beforeend", ownerLock("devSeeGoals"));
+          if (noGoals ? isOwnerNow() : can || !state.focusedTaskId) {
             const m = document.createElement("span");
             m.className = "group-menu-btn";
             m.setAttribute("role", "button");
             m.tabIndex = 0;
             m.setAttribute("aria-label", `Options for ${g.name || "Group"}`);
             m.textContent = "⋯";
-            const open = (e) => { e.stopPropagation(); e.preventDefault(); if (g === GOALS_GROUP) openGoalsMenu(tasks); else openExtraGroupMenu(g.id, tasks, every); };
+            const open = (e) => { e.stopPropagation(); e.preventDefault(); if (g === GOALS_GROUP) openGoalsMenu(tasks, noGoals); else openExtraGroupMenu(g.id, tasks, every); };
             m.addEventListener("click", open);
             m.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") open(e); });
             x.head.querySelector(".group-head-counts").appendChild(m);
@@ -15163,6 +15179,7 @@
           star: { on: "2026-12-29", use: ".prio-action", at: () => { const r = canPrio() && rowIn(); return r ? r.querySelector(".prio-action:not(.on)") : null; }, head: "Put a task in Priority", text: () => `Tap ☆ on what matters most. ${teamOn() ? "Your team sees" : "Execute shows"} Priority first.`, small: () => (teamOn() && isOwnerNow() && !membersHave("devReorderPrio") ? "🔒 Only you, the owner, can do this." : "") },
           swipe: { on: "2026-12-29", at: () => (kept.first && kept.first !== dayOf(Date.now()) && window.matchMedia("(pointer: coarse)").matches ? rowIn() : null), head: "Swipe a task", text: "To the right copies it. To the left deletes it, but you are asked first." },
           view: { on: "2026-12-29", use: "#btn-save-view", at: () => (isTaskSheetOpen() || (teamOn() && !isOwnerNow()) ? null : $id("btn-save-view")), head: "Keep your filters as a view", text: "Choose filters, then tap + and give them a name. Your view then stays in this row." },
+          goals: { on: "2026-12-31", use: "#goals-for", at: () => (teamOn() && isOwnerNow() && !isTaskSheetOpen() ? document.querySelector('.extra-group[data-group-id="goals"] .group-menu-btn') : null), head: "Choose who sees Goals", text: "Tap ⋯, then “Who sees this box”. Show Goals to the whole team, or keep it only for you.", small: "🔒 Only you, the owner, can do this." },
           made: { on: "2026-12-31", use: ".made-when", at: () => (isTaskSheetOpen() ? null : [...document.querySelectorAll(".made-when")].find(inSight)), head: "See when a task was created", text: "Tap “Created … ago” on a task to see the exact date and time. Tap again to close it." }
         };
         const canHide = (id) => { const t = state.tasks.find(x => x.id === id); return !!t && !snoozedUntil(t) && snoozeRow(t).length > 0; };
