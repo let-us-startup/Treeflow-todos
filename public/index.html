@@ -10327,6 +10327,16 @@
         more.addEventListener("click", () => { if (open) briefOpen.delete(task.id); else briefOpen.add(task.id); el.remove(); briefBox(after, task); });
         el.querySelector(".brief-copy").addEventListener("click", () => copyTask(state.tasks.find(t => t.id === task.id) || task));
       }
+      // ---- Who sees the buttons that let AI write. task.noAi: whoever created the task (or the owner) turned them off for the others; it counts for the tasks inside too.
+      const ownsAi = (task) => !teamOn() || !task.createdBy || task.createdBy === myUid() || teamApi().isOwner();
+      function aiAllowed(task) {
+        if (!task || ownsAi(task)) return true;
+        const seen = new Set();
+        for (let t = task; t && !seen.has(t.id); t = t.parentId && state.tasks.find(x => x.id === t.parentId)) { if (t.noAi) return false; seen.add(t.id); }
+        return true;
+      }
+      // AI wrote its title and description already
+      function aiWritten(task) { const text = String(task.description || "").trim(); return !!text && (hasPrompt(text) || !!(task.video && task.video.brief)); }
       // ---------- A video on a task, and the steps said in it (team mode; worker/video.js does the work) ----------
       // task.video = { id, dur, size, by, at, thumb, added, up, brief, made }: added = how many steps became subtasks (none yet: missing); made = they came from the description instead;
       // up = "phone" or "computer" while the video itself is still being uploaded from there.
@@ -10419,7 +10429,7 @@
         const mic = document.getElementById("btn-voice"), bar = document.getElementById("voice-bar"), here = voiceHere();
         if (here && titleWatch && voice && voice.data && voice.state === "busy") { fillFromVoice(); return; } // it came while a subtask's details were open
         const v = here ? voice : null;
-        mic.hidden = !voiceBox() || here || !canSpeak();
+        mic.hidden = !voiceBox() || here || !canSpeak() || !aiAllowed(state.tasks.find(t => t.id === modalState.editingTaskId));
         mic.title = voiceBox() === "new" ? "Say the task" : "Say more about this task";
         mic.setAttribute("aria-label", mic.title);
         const home = document.querySelector(voiceBox() !== "new" ? ".sheet-in-row" : document.getElementById("task-title-input").value ? ".name-tools" : ".sheet-title-row"); // it leaves the name its room
@@ -10655,9 +10665,9 @@
       function drawRefine() {
         const btn = document.getElementById("btn-refine"), [title, desc] = taskWords(), here = !!voiceBox();
         if (refiner && here && refiner.was !== title.value + "\n" + desc.value) refiner = null; // it became another text meanwhile (✕, or a recording wrote it)
-        const on = !!refiner && here;
+        const on = !!refiner && here, made = here && state.tasks.find(t => t.id === modalState.editingTaskId), over = !!made && (!aiAllowed(made) || (!ownsAi(made) && aiWritten(made)));
         title.readOnly = desc.readOnly = on;
-        btn.hidden = !here || !videosOn() || (!on && (!!subsMaker || voiceHere() || !(title.value + desc.value).trim() || recordingWrites()));
+        btn.hidden = !here || !videosOn() || (!on && (over || !!subsMaker || voiceHere() || !(title.value + desc.value).trim() || recordingWrites()));
         btn.textContent = on ? "✨ Writing the prompt… Stop" : "✨ Generate prompt for AI";
         const copy = !on && hasPrompt(desc.value), ai = !on && aiInBox();
         document.getElementById("prompt-bar").hidden = !copy && !ai;
@@ -10767,7 +10777,7 @@
       // The same on the opened task, until AI has written it: the Edit box opens and writes, so nothing changes before Save
       function drawCardRefine(task) {
         const st = task.video && videoStates.get(task.video.id);
-        if (!videosOn() || task.isFolder || task.completed || hasPrompt(task.description) || (st && typeof task.video.added !== "number" && stepsBusy(st))) return;
+        if (!videosOn() || task.isFolder || task.completed || aiWritten(task) || !aiAllowed(task) || (st && typeof task.video.added !== "number" && stepsBusy(st))) return;
         const b = document.createElement("button");
         b.type = "button"; b.className = "sub-add card-refine";
         b.textContent = "✨ Generate prompt for AI";
@@ -10808,7 +10818,7 @@
       const cardMakers = new Map(); // task id → what is running
       function drawCardSubs(task) {
         const card = document.querySelector(".focused-root-card"), busy = cardMakers.has(task.id), text = String(task.description || "").trim(), many = text.length > 80 || /\n/.test(text);
-        if (!card || !videosOn() || task.isFolder || task.completed || !many) return;
+        if (!card || !videosOn() || task.isFolder || task.completed || !many || (!busy && !aiAllowed(task))) return;
         // A recording's steps that still wait are added on its card
         const v = task.video, st = v && videoStates.get(v.id), wait = !!v && typeof v.added !== "number" && !(st && /^(failed|stopped)$/.test(st.state));
         if (!busy && (wait || (getChildrenMap(state.tasks).get(task.id) || []).length)) return;
@@ -10847,7 +10857,8 @@
         const btn = document.getElementById("btn-make-subs");
         if (!modalState || modalState.draft) return; // (a subtask's details: the list is out of sight)
         if (subsMaker && subsMaker.data) { takeMadeSubs(); return; }
-        btn.hidden = !subsMaker && (!!refiner || !videosOn() || !!modalState.folder || !document.getElementById("task-desc-input").value.trim() || recordingWrites());
+        const made = state.tasks.find(t => t.id === modalState.editingTaskId), over = !!made && (!aiAllowed(made) || (!ownsAi(made) && (getChildrenMap(state.tasks).get(made.id) || []).length > 0));
+        btn.hidden = !subsMaker && (over || !!refiner || !videosOn() || !!modalState.folder || !document.getElementById("task-desc-input").value.trim() || recordingWrites());
         btn.textContent = subsMaker ? "✨ Making subtasks… Stop" : "✨ Make from description";
         setCreateLabel();
       }
@@ -11163,9 +11174,12 @@
         const steps = `${n} ${n === 1 ? "step" : "steps"}`, added = typeof from.added === "number";
         const off = !added && aiOff(up || (job && job.id === from.id) ? job : null, st);
         let line, more = "", bar = "", below = "";
-        if (off) { line = AI_OFF; more = AI_ON_BTN; }
+        // Once the task is written, its card says nothing about the AI any more (⋯ can still write the steps again)
+        const text = String(task.description || "").trim(), may = aiAllowed(task), aiQuiet = !up && !added && (off ? !!text || !may : !st ? !(job && job.id === from.id && !job.settled) : st.state === "failed" && st.why !== "gone" && !(job && job.id === from.id) && aiWritten(task)); // (whoever added it still sees that it failed)
+        if (aiQuiet) line = ""; // (!st: not known yet, so it doesn't claim to be writing)
+        else if (off) { line = AI_OFF; more = AI_ON_BTN; }
         else if (added) {
-          line = from.made ? "✓ Subtasks made from the description" : from.none ? "✓ Saved without subtasks" : !from.added ? "✓ 1 step found, used as the title" : `✓ ${from.added} ${from.added === 1 ? "step" : "steps"} added as subtasks`;
+          line = "";
           // (The opened task has them right under this card)
           const kids = inSheet ? state.tasks.filter(t => t.videoAt && t.videoAt.v === from.id).sort((a, b) => a.videoAt.t - b.videoAt.t) : [], shown = stepsOpen.has(from.id) ? kids : kids.slice(0, 3);
           if (kids.length) below = shown.map(t => `<div class="step-in${t.completed ? " done" : ""}"><span class="step-dot" aria-hidden="true">${t.completed ? "✓" : "•"}</span><span class="step-words">${escapeHtml(t.title)}</span><span class="step-at">${clock(t.videoAt.t)}</span></div>`).join("") + (kids.length > shown.length ? `<button type="button" class="step-more">+ ${kids.length - shown.length} more</button>` : "");
@@ -11181,18 +11195,19 @@
           line = `⚠ ${failText(st)}`;
           if (st.why !== "gone") more = `<button type="button" class="btn video-again">Try again</button>`;
         }
-        if (!added && !off && n && st.state !== "failed") {
+        if (!added && !off && !aiQuiet && n && st.state !== "failed") {
           const busy = stepsBusy(st), on = list.filter((x, i) => stepOn(from.id, x, i)).length;
           below = stepRows(from.id, st)
             + `<div class="step-acts">${from.again ? `<button type="button" class="btn btn-primary video-check">Review</button></div>` : `${st.state === "working" ? "" : `<button type="button" class="btn btn-primary step-add"${on && !busy ? "" : " disabled"}>${on ? `Add ${on} as ${on === 1 ? "subtask" : "subtasks"}` : "Tick the ones to add"}</button>`}<button type="button" class="btn video-check">Edit first</button></div>`}`;
         }
-        const upText = temp ? "" : uploadLine(task, job);
+        if (!may) more = "";
+        const upText = temp ? "" : uploadLine(task, job), menu = videoChoices(task).length > 0;
         if (up && !bar && !temp) bar = `<div class="video-bar"><i style="width:${typeof job.smaller === "number" ? job.smaller : job.pct}%"></i></div>`;
         el.classList.toggle("no-times", temp);
         const play = canPlay(task) || (up && !!job.file && !!v && v.id === job.id);
         el.innerHTML = `<button type="button" class="video-thumb" aria-label="Play the video"${play ? "" : " disabled"}>${pic}${play ? `<span aria-hidden="true">▶</span>` : ""}</button>
-          <div class="video-words"><div class="video-name">Recording${from.dur ? ` · ${clock(from.dur)}` : ""}</div><div class="video-line">${line}</div>${temp ? `<div class="video-up">The video isn't saved</div>` : ""}${upText ? `<div class="video-up">${job && job.trouble ? "⚠" : "⬆"} ${upText}</div>` : ""}${bar}</div>${more}
-          <button type="button" class="icon-action video-more" aria-label="Video options">⋯</button>${below ? `<div class="steps-in">${below}</div>` : ""}`;
+          <div class="video-words"><div class="video-name">Recording${from.dur ? ` · ${clock(from.dur)}` : ""}</div>${line ? `<div class="video-line">${line}</div>` : ""}${temp ? `<div class="video-up">The video isn't saved</div>` : ""}${upText ? `<div class="video-up">${job && job.trouble ? "⚠" : "⬆"} ${upText}</div>` : ""}${bar}</div>${more}
+          ${menu ? `<button type="button" class="icon-action video-more" aria-label="Video options">⋯</button>` : ""}${below ? `<div class="steps-in">${below}</div>` : ""}`;
         const on = (sel, fn) => { const b = el.querySelector(sel); if (b) b.addEventListener("click", (e) => { e.stopPropagation(); fn(); }); };
         on(".video-check", () => reviewSteps(task.id));
         on(".video-again", () => writeStepsAgain(task.id));
@@ -11379,15 +11394,24 @@
         drawVideoDock();
         followSteps();
       }
-      function videoMenu(taskId) {
-        const task = state.tasks.find(t => t.id === taskId);
-        if (videoUploading(taskId)) { openPickList({ title: "Video", items: [{ html: `<span class="danger-text">Stop the upload</span>`, onClick: () => stopVideo(taskId) }] }); return; }
-        if (!task || !task.video) return;
-        const mine = teamApi().isOwner() || task.video.by === myUid();
-        if (task.video.temp) { openPickList({ title: "Recording", note: mine ? "The video isn't saved, only what AI wrote from it." : "Only the person who recorded it, or the team owner, can remove it.", items: mine ? [{ html: `<span class="danger-text">Remove the recording</span>`, onClick: () => dropVideo(taskId, true) }] : [] }); return; }
-        const items = [{ html: "✨ Write the steps again", onClick: () => writeStepsAgain(taskId) }];
+      function videoChoices(task) {
+        const taskId = task.id;
+        if (videoUploading(taskId)) return [{ html: `<span class="danger-text">Stop the upload</span>`, onClick: () => stopVideo(taskId) }];
+        if (!task.video) return [];
+        // Again, once AI has written it: only for whoever created the task, and the owner
+        const mine = teamApi().isOwner() || task.video.by === myUid(), st = videoStates.get(task.video.id), over = typeof task.video.added === "number" || aiWritten(task) || stepsFinal(st);
+        // Not saved: AI can only go on where it was stopped
+        if (task.video.temp) return [...(aiOff(videoJobs.get(taskId), st) && ownsAi(task) ? [{ html: "✨ Write the steps again", onClick: () => startAi(taskId) }] : []), ...(mine ? [{ html: `<span class="danger-text">Remove the recording</span>`, onClick: () => dropVideo(taskId, true) }] : [])];
+        const items = ownsAi(task) || (aiAllowed(task) && !over) ? [{ html: "✨ Write the steps again", onClick: () => writeStepsAgain(taskId) }] : [];
         if (mine) items.push({ html: "Replace the video", onClick: () => pickVideo(taskId) },
           { html: `<span class="danger-text">Delete the video</span>`, onClick: () => openPickList({ title: "Delete the video?", note: "It will be deleted for the whole team. The subtasks stay.", items: [{ html: `<span class="danger-text">Delete the video</span>`, onClick: () => dropVideo(taskId) }, { html: "Cancel", onClick: () => {} }] }) });
+        return items;
+      }
+      function videoMenu(taskId) {
+        const task = state.tasks.find(t => t.id === taskId), items = task ? videoChoices(task) : [];
+        if (!items.length) return;
+        const mine = videoUploading(taskId) || teamApi().isOwner() || task.video.by === myUid();
+        if (!videoUploading(taskId) && task.video.temp) { openPickList({ title: "Recording", note: "The video isn't saved, only what AI wrote from it.", items }); return; }
         openPickList({ title: "Video", note: mine ? "" : "Only the person who added it, or the team owner, can replace or delete it.", items });
       }
       async function dropVideo(taskId, temp) {
@@ -11980,7 +12004,7 @@
         if (old) await forgetJob(old);
         const fp = await filePrint(file).wait, isNew = surelyNew(fp, { name: file.name, size: file.size, dur: info.dur });
         uploadLost(taskId, false);
-        newVideoJob(taskId, file, info, { before: task.video || null, naming: naming || null, fp, temp: onlyForAi.has(file) });
+        newVideoJob(taskId, file, info, { before: task.video || null, naming: naming || null, fp, temp: onlyForAi.has(file) && aiAllowed(task), ...(aiAllowed(task) ? {} : { stop: true }) }); // (AI is off for you here: it only uploads)
         if (!created) { if (isNew) showToast("New file added"); else saySameFile(fp, taskId, "recording"); }
       }
       function newVideoJob(taskId, file, info, more) {
@@ -12675,7 +12699,7 @@
         // Again, from the description as it reads now: they take the place of the steps above
         const make = body.querySelector(".review-make");
         let made = false, making = null;
-        const drawMake = () => { if (!make) return; make.hidden = !steps() || busy() || !words.desc.value.trim(); make.textContent = making ? "✨ Making subtasks… Stop" : "✨ Make from description"; yes.disabled = busy() || !!making || nameless(); if (wipe) wipe.hidden = busy() || !!making; };
+        const drawMake = () => { if (!make) return; make.hidden = !aiAllowed(state.tasks.find(t => t.id === taskId)) || !steps() || busy() || !words.desc.value.trim(); make.textContent = making ? "✨ Making subtasks… Stop" : "✨ Make from description"; yes.disabled = busy() || !!making || nameless(); if (wipe) wipe.hidden = busy() || !!making; };
         if (make) {
           words.desc.addEventListener("input", drawMake);
           make.addEventListener("click", async () => {
@@ -15560,6 +15584,7 @@
           link: { on: "2026-12-31", use: "#focused-root-link-btn", at: () => $id("focused-root-link-btn"), head: "Copy a link to this task", text: "Paste it in a chat or an email. Only people in your team can open it." },
           tagged: { on: "2026-12-31", use: "#mode-recent", at: () => { const b = $id("mode-recent"); return b.classList.contains("tagged") && !b.classList.contains("active") ? b : null; }, head: "Someone tagged you", text: "@ on Activity means that a comment is meant for you. Tap it to open the comments, with yours at the top." },
           ask: { on: "2026-12-31", use: ".wc", at: () => (teamOn() && askBox && askBox.isConnected && !askBox.querySelector("textarea").value ? askBox.querySelector(".pv-box") : null), head: "Ask someone a quick question", text: "Write here and choose who gets it. It needs no task, and only the people you choose can read it." },
+          noai: { on: "2026-12-31", use: "#more-noai", at: () => (voiceBox() === "new" && videosOn() && othersInTeam() ? $id("sheet-more-chip") : null), head: "Keep AI to yourself on this task", text: "Tap More, then “Turn off AI for others”. Your teammates then can't generate a prompt or subtasks here." },
           total: { on: "2026-12-31", use: "#view-total", at: () => $id("view-total"), head: "Your total for today", text: "Overdue and today's tasks, with the time they need. Tap it to see which tasks are counted.", small: () => (teamOn() && isOwnerNow() && !membersHave("devSeeAllDays") ? "🔒 Only you, the owner, also see “All days”." : "") },
           voicemsg: { on: "2026-12-31", use: ".v-send", at: () => [...document.querySelectorAll(".talk-mic")].find(m => inSight(m) && !m.closest(".pv-box").querySelector("textarea").value), head: "Send your voice in a comment", text: "Tap 🎤 and speak. Then send the recording as it is, or let AI write it as text." },
           star: { on: "2026-12-29", use: ".prio-action", at: () => { const r = canPrio() && rowIn(); return r ? r.querySelector(".prio-action:not(.on)") : null; }, head: "Put a task in Priority", text: () => `Tap ☆ on what matters most. ${teamOn() ? "Your team sees" : "Execute shows"} Priority first.`, small: () => (teamOn() && isOwnerNow() && !membersHave("devReorderPrio") ? "🔒 Only you, the owner, can do this." : "") },
@@ -15898,6 +15923,7 @@
         if (!!prev.isGoal !== !!next.isGoal) parts.push(next.isGoal ? "Marked as a goal" : "No longer a goal");
         const goes = (t) => { const d = doneToOf(t); return d ? statusById(d.id).name : ""; };
         if (goes(prev) !== goes(next)) parts.push(goes(next) ? `When done → ${goes(next)}` : "When done: as usual");
+        if (!!prev.noAi !== !!next.noAi) parts.push(next.noAi ? "AI turned off for others" : "AI turned on for others");
         if (!!prev.isLocked !== !!next.isLocked) parts.push(next.isLocked ? "Locked" : "Unlocked");
         if (!!prev.isFolder !== !!next.isFolder) parts.push(next.isFolder ? "Turned into a folder" : "Turned into a task");
         if ([...(prev.tagIds || [])].sort().join() !== [...(next.tagIds || [])].sort().join()) parts.push("Tags changed");
@@ -17568,7 +17594,7 @@
             estimateMin: typeof task.estimateMin === "number" ? task.estimateMin : null,
             openGroupId: null, locOpen: false, locKbIndex: -1,
             prio: isPriority(task),
-            folder: Boolean(task.isFolder), goal: Boolean(task.isGoal), doneTo: task.doneTo || null, doneToWas: JSON.stringify(task.doneTo || null), lock: Boolean(task.isLocked),
+            folder: Boolean(task.isFolder), goal: Boolean(task.isGoal), doneTo: task.doneTo || null, doneToWas: JSON.stringify(task.doneTo || null), noAi: Boolean(task.noAi), noAiWas: Boolean(task.noAi), lock: Boolean(task.isLocked),
             repeatDays: repeatDaysOf(task),
             doNow: !task.completed && getPriorityPositions().get(task.id) === 1,
             wasTop: !task.completed && getPriorityPositions().get(task.id) === 1,
@@ -18326,6 +18352,9 @@
         lock.setAttribute("aria-pressed", String(!!modalState.lock));
         lock.title = "Unlock: new tasks go straight in again";
         lock.innerHTML = `${LOCK_ICON}<span>Locked</span>`;
+        // Off: the other members get no buttons that let AI write on this task. For whoever creates it, and the owner
+        const saved = modalState.editingTaskId && state.tasks.find(t => t.id === modalState.editingTaskId), mayAiOff = !modalState.draft && !modalState.folder && videosOn() && othersInTeam() && (!saved || ownsAi(saved));
+        const setAiOff = () => { modalState.noAi = !modalState.noAi; renderTaskModalTags(); };
         const setLock = () => { modalState.lock = !modalState.lock; renderTaskModalTags(); };
         lock.addEventListener("click", setLock);
         const sheetTask = modalState.editingTaskId ? state.tasks.find(t => t.id === modalState.editingTaskId) : null;
@@ -18476,6 +18505,7 @@
             item("more-goal", "🎯", "Goal", "Every task under it shows it", modalState.goal, setGoal),
             item("more-folder", FOLDER_ICON, "Folder", "Only holds other tasks: no date, time or status", modalState.folder, setFolder),
             ...(teamOn() && !modalState.folder ? [item("more-doneto", "✓", "When done, move to", doneToOf(modalState) ? escapeHtml(statusById(modalState.doneTo.id).name) : "As usual: they choose the status", !!doneToOf(modalState), () => chooseDoneTo(modalState, renderTaskModalTags))] : []),
+            ...(mayAiOff ? [item("more-noai", "✨", "Turn off AI for others", modalState.noAi ? "Off: others see no AI buttons here" : "Now on: others see the AI buttons", modalState.noAi, setAiOff)] : []),
             ...(mayLock ? [item("more-lock", LOCK_ICON, "Lock", "New tasks added here go into Random", modalState.lock, setLock)] : [])] });
         });
         line.appendChild(more);
@@ -18493,6 +18523,16 @@
         if (modalState.goal) extra.appendChild(goal);
         if (modalState.folder) extra.appendChild(fold);
         if (modalState.lock && mayLock) extra.appendChild(lock);
+        if (modalState.noAi && mayAiOff) {
+          const off = document.createElement("button");
+          off.type = "button";
+          off.id = "sheet-noai-chip";
+          off.className = "prop-chip set";
+          off.title = "Tap to let others use AI on this task again";
+          off.innerHTML = `<span aria-hidden="true">✨</span><span>AI off for others</span>`;
+          off.addEventListener("click", setAiOff);
+          extra.appendChild(off);
+        }
         if (pickedTags.length) {
           const names = document.createElement("button");
           names.type = "button";
@@ -21022,6 +21062,7 @@
               if (modalState.goal) task.isGoal = true;
               else if (task.isGoal) task.isGoal = false;
               if (teamOn() && JSON.stringify(modalState.doneTo || null) !== modalState.doneToWas) /* (else someone's newer choice stays) */ task.doneTo = modalState.doneTo || null;
+              if (Boolean(modalState.noAi) !== Boolean(modalState.noAiWas) && ownsAi(task)) task.noAi = Boolean(modalState.noAi);
               if (canLock() && Boolean(modalState.lock) !== Boolean(task.isLocked)) task.isLocked = Boolean(modalState.lock);
               if (repeatDays.length) task.repeatDays = repeatDays;
               else if (task.repeatDays) task.repeatDays = null;
@@ -21047,6 +21088,7 @@
             if (asFolder) createdTask.isFolder = true;
             if (modalState.goal) createdTask.isGoal = true;
             if (modalState.doneTo && !asFolder) createdTask.doneTo = modalState.doneTo;
+            if (modalState.noAi && teamOn() && !asFolder) createdTask.noAi = true;
             if (modalState.lock && canLock()) createdTask.isLocked = true;
             if (repeatDays.length) createdTask.repeatDays = repeatDays;
             if (teamOn() && (modalState.people || []).length && canSetPeople({ assigneeUid: null }, modalState.people)) setPeople(createdTask, modalState.people);
