@@ -59,7 +59,7 @@ const pickToggle = async (pg) => { await pg.waitForTimeout(150); if (!(await pg.
   await pickToggle(B);
   ok(await until(async () => { const t = await task(A, 'Stripe keys'); return t.completed && t.completedBy === ub && t.completedAt > Date.now() - 120000; }), 'completion stamped with who and when');
   // Plan hides completed tasks now: show them with the top switch, then un-tick
-  await B.click('#btn-done-toggle'); await wait(300);
+  await B.click('#btn-list-more'); await B.click('#btn-done-toggle'); await wait(300);
   await B.click(rowSel('Stripe keys') + ' .task-checkbox').catch(() => {}); await wait(300);
   await pickToggle(B);
   const un = await task(B, 'Stripe keys');

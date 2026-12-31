@@ -22,12 +22,12 @@ const pickToggle = async (pg) => { await pg.waitForTimeout(150); if (!(await pg.
       for (let i = 0; i < n; i++) {
         await p.locator('#views-bar .view-chip').nth(i).tap(); await p.waitForTimeout(250);
         const name = await p.locator('#views-bar .view-chip').nth(i).evaluate(e => e.firstChild.textContent.trim());
-        ok(await p.isVisible(btn), `visible in Execute › ${name}`);
+        ok(await p.isVisible(`#list-more:has(${btn}:not([hidden]):not([style*=none])) #btn-list-more`), `visible in Execute › ${name}`);
       }
-    } else ok(await p.isVisible(btn), 'visible in ' + mode);
+    } else ok(await p.isVisible(`#list-more:has(${btn}:not([hidden]):not([style*=none])) #btn-list-more`), 'visible in ' + mode);
   }
   ok((await p.textContent(btn)).includes('✓ 0') && await p.$eval(btn, e => e.classList.contains('empty')), 'nothing done: dimmed ✓ 0');
-  await p.tap(btn); await p.waitForTimeout(200);
+  await p.tap('#btn-list-more'); await p.tap(btn); await p.waitForTimeout(200);
   ok((await p.textContent('#toast')).includes('No completed tasks here yet'), 'tap says there is nothing to show');
   // tick the task: the switch counts it and works
   await p.tap('#top-modes [data-mode="plan"]'); await p.waitForTimeout(250);
@@ -38,7 +38,7 @@ const pickToggle = async (pg) => { await pg.waitForTimeout(150); if (!(await pg.
   // inside a task with no done subtasks: still there on the card
   await p.evaluate(() => { const s = window.TreeFlowApp.getState(); s.tasks.push({ id: 'b', title: 'Launch', parentId: null, completed: false, tagIds: [], createdAt: 2, updatedAt: 2 }, { id: 'b1', title: 'Step', parentId: 'b', completed: false, tagIds: [], createdAt: 3, updatedAt: 3 }); s.focusedTaskId = 'b'; window.TreeFlowApp.render(); });
   await p.waitForTimeout(300);
-  ok(await p.isVisible('.context-toolbar #btn-done-toggle'), 'above an opened task card even with nothing done');
+  ok(await p.isVisible('#list-more:has(#btn-done-toggle:not([hidden]):not([style*=none])) #btn-list-more'), 'above an opened task card even with nothing done');
   ok(!errs.length, 'no errors ' + errs.join(';'));
   await b.close(); process.exit(fails ? 1 : 0);
 })();

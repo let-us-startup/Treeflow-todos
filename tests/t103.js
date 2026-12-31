@@ -33,8 +33,8 @@ const path = require('path');
   ok(d[0] === 'Today | ✓ 2 completed · 1h 30m of work · + 2 created', 'today: count, work and created (a parent ticked with its subtasks is not counted): ' + d[0]);
   ok(d[1] === 'Yesterday | ✓ 1 completed · 1h 30m of work · + 0 created' && d.length === 2, 'yesterday: ' + d[1]);
   ok((await rows())[1] === 'Finished today / 1:00 PM · 1h · in App page', 'a row: ' + (await rows())[1]);
-  ok(!(await p.isVisible('#btn-expand-collapse-all')) && !(await p.isVisible('#task-count-pill')), 'no fold button, no total');
-  ok(!(await p.isVisible('#btn-done-toggle')), 'no done switch: finished tasks always show');
+  ok(!(await p.isVisible('#list-more:has(#btn-expand-collapse-all:not([hidden]):not([style*=none])) #btn-list-more')) && !(await p.isVisible('#task-count-pill')), 'no fold button, no total');
+  ok(!(await p.isVisible('#list-more:has(#btn-done-toggle:not([hidden]):not([style*=none])) #btn-list-more')), 'no done switch: finished tasks always show');
   await p.screenshot({ path: path.resolve(__dirname, '../screenshots/activity.png') });
   // changes are recorded from now on
   await p.evaluate(() => { window.confirm = () => true; });

@@ -24,7 +24,7 @@ const { ok, wait, until, local, uidOf, shot, twoPeople, done } = require('./help
   const total = async () => flat(await A.innerText('#view-total')).replace(/^Today: /, ''), pill = (k) => A.$eval(`#task-output [data-bucket="${k}"] > .group-head-row .count-pill, #task-output [data-bucket="${k}"] .count-pill`, e => e.textContent), rows = (k) => A.$$eval(`#task-output [data-bucket="${k}"] .task-row`, e => e.map(x => x.dataset.taskId).join());
   const t = await team(); // Late 45, Today, Mine in theirs 75, In a folder 10, Sub 20, Only later subs, Four days 20, Started 15, Every day 2, Both 60
   ok(/10 to go · 4h 7m ?6 overdue ?1 not estimated/.test(t), 'Team tab: ' + t);
-  for (const v of ['hides', 'due']) { await open(v); ok(await total() === '10 tasks · 4h 7m left', `${v}: the same: ` + await total()); await shot(A, 't243-' + v); await A.click('#view-total-set'); await wait(200); ok(!(await A.locator('.team-tab-note').count()), 'nothing to explain'); await A.click('#pick-backdrop .icon-btn'); await wait(200); }
+  for (const v of ['hides', 'due']) { await open(v); ok(await total() === '10 tasks · 4h 7m left', `${v}: the same: ` + await total()); await shot(A, 't243-' + v); await A.click('#btn-list-more'); await A.click('#view-total-set'); await wait(200); ok(!(await A.locator('.team-tab-note').count()), 'nothing to explain'); await A.click('#pick-backdrop .icon-btn'); await wait(200); }
   await open('hides'); ok(await pill('timeline::overdue') === '6' && await rows('timeline::overdue').then(x => /Mine in theirs/.test(x) && /In a folder/.test(x) && /Sub,|Sub$/.test(x) && !/Sub later|Theirs,/.test(x)), 'Overdue: 6, as in the Team tab: ' + await rows('timeline::overdue'));
   ok(/Parent due yesterday/.test(await A.innerText('#task-output .task-row[data-task-id="Mine in theirs"]')), 'the row says whose date it is');
   // Hidden for a few hours, or by its status: still in the total and in the group's number
@@ -42,7 +42,7 @@ const { ok, wait, until, local, uidOf, shot, twoPeople, done } = require('./help
   e = await est([{ id: 'P', estimateMin: 300 }, { id: 'a', parentId: 'P', dueDate: '', estimateMin: 20, assigneeUid: ub }, { id: 'b', parentId: 'P', dueDate: D.far, estimateMin: 10 }]); ok(e === '1 task | 1 to go', "another person's and a later one: not in my today: " + e);
   await A.evaluate(() => { const s = window.TreeFlowApp.getState(); s.tasks = window.__was; window.TreeFlowApp.render(); }); await wait(200); await open('hides');
   // A group left out on purpose: the totals differ, and the box says why
-  await A.click('#view-total-set'); await wait(200); await A.locator('#pick-backdrop .group-switch', { hasText: /^\s*Today/ }).click(); await wait(250);
+  await A.click('#btn-list-more'); await A.click('#view-total-set'); await wait(200); await A.locator('#pick-backdrop .group-switch', { hasText: /^\s*Today/ }).click(); await wait(250);
   ok(/The Team tab says 10 for today\. Not in this total: 4 left out by this view or its groups\./.test(await A.innerText('.team-tab-note')), await A.innerText('.team-tab-note')); await shot(A, 't243-why');
   await browser.close(); done(A, B);
 })().catch(e => { console.error(e); process.exit(1); });

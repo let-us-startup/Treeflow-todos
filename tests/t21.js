@@ -22,7 +22,7 @@ const pickToggle = async (pg) => { await pg.waitForTimeout(150); if (!(await pg.
       if (await p.evaluate(() => document.getElementById('time-snackbar').classList.contains('show'))) await p.tap('#ts-dismiss');
     }
     await log('drilled in');
-    const tick = async (t) => { const r = p.locator('#task-output .task-row').filter({ has: p.locator('.task-title-btn', { hasText: t }) }).first(); if (!(await r.isVisible())) { await p.tap('#btn-expand-collapse-all').catch(()=>{}); } await r.locator('.task-checkbox').tap(); await pickToggle(p); await p.waitForTimeout(250); await log('ticked ' + t.slice(0, 14)); };
+    const tick = async (t) => { const r = p.locator('#task-output .task-row').filter({ has: p.locator('.task-title-btn', { hasText: t }) }).first(); if (!(await r.isVisible())) { await p.tap('#btn-list-more'); await p.tap('#btn-expand-collapse-all').catch(()=>{}); } await r.locator('.task-checkbox').tap(); await pickToggle(p); await p.waitForTimeout(250); await log('ticked ' + t.slice(0, 14)); };
     await tick('Verify backup');
     await tick('Write release');
     for (let i = 0; i < 4; i++) { await p.tap('#hidden-done-note'); await p.waitForTimeout(300); await log('tap note #' + (i + 1)); }

@@ -54,7 +54,7 @@ const http = require('http'), { phone, openIt } = require('./push-phone'), PUSH 
   await B.goto(URL + '&ask=' + n.ask); ok(await until(() => B.isVisible(PG + '.vm-line'), 15000), 'a tapped notification opens the conversation');
   await A.setViewportSize({ width: 1200, height: 800 }); await A.tap('.wc textarea'); await shot(A, 't263-wide'); ok(await fits(A), 'a computer'); await A.setViewportSize({ width: 390, height: 664 });
   await C.evaluate(async () => { localStorage.setItem('treeflow_tips_test', '1'); }); await C.reload(); await until(() => C.evaluate(() => window.__tfTeam && window.__tfTeam.ready), 15000);
-  await C.evaluate(async () => { const T = window.__tfTeam, now = Date.now(), v = { first: '2026-12-28', reset: now, shown: {}, done: Object.fromEntries(['mic', 'record', 'next', 'bar', 'prompt', 'hide', 'moveto', 'clear', 'status', 'lock', 'swipe', 'total', 'made', 'link', 'thumb'].map(i => [i, now + 1])) }; await T.fb.setDoc(T.fb.doc(T.db, 'users', T.user.uid, 'prefs', 'tips'), v); });
+  await C.evaluate(async () => { const T = window.__tfTeam, now = Date.now(), v = { first: '2026-12-28', reset: now, shown: {}, done: Object.fromEntries(['mic', 'record', 'next', 'bar', 'prompt', 'hide', 'moveto', 'clear', 'status', 'lock', 'swipe', 'total', 'listmore', 'made', 'link', 'thumb'].map(i => [i, now + 1])) }; await T.fb.setDoc(T.fb.doc(T.db, 'users', T.user.uid, 'prefs', 'tips'), v); });
   await go(C); ok(await C.waitForSelector('.first-tip:not([hidden])', { timeout: 6000 }).then(() => C.innerText('.first-tip')).then(t => /Ask someone a quick question/.test(t), () => false), 'the tip'); await shot(C, 't263-tip');
   done(A, B);
 })().catch(e => { console.log('Error: ' + e.stack); process.exit(1); });

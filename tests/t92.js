@@ -6,7 +6,7 @@ const { chromium, devices } = require('playwright');
   const errs = []; p.on('pageerror', e => errs.push(e.message));
   let fails = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
   await p.goto('file://' + require('path').resolve(__dirname, '../public/index.html')); await p.evaluate(() => localStorage.clear()); await p.reload(); await p.waitForTimeout(200);
-  const vis = () => p.isVisible('#btn-expand-collapse-all');
+  const vis = () => p.isVisible('#list-more:has(#btn-expand-collapse-all:not([style*=none])) #btn-list-more');
   await p.tap('#mode-plan'); await p.waitForTimeout(200);
   ok(await vis(), 'Plan (tree): shown');
   await p.tap('#mode-recent'); await p.waitForTimeout(200);

@@ -21,7 +21,7 @@ const pickToggle = async (pg) => { await pg.waitForTimeout(150); if (!(await pg.
   ok(await until(async () => ((await task(A, 'Standup notes')).doneLog || []).length === 1), 'owner receives the round');
   // done today hides it in Plan (completed tasks are hidden there now): show them, then tick again
   await until(async () => !(await A.locator(rowSel('Standup notes')).count())); // the screen has caught up
-  await A.click('#btn-done-toggle'); await wait(300);
+  await A.click('#btn-list-more'); await A.click('#btn-done-toggle'); await wait(300);
   // The owner did the next round (days are one apart in life; here the same day)
   await local(A, `const t = st.tasks.find(x => x.id === 'R'); t.doneLog = [...t.doneLog, { at: Date.now(), by: a, spentMs: 0, estMin: 15 }]; t.updatedAt = Date.now();`, await uidOf(A));
   ok(await until(async () => ((await task(B, 'Standup notes')).doneLog || []).length === 2), 'second round (owner) syncs back');

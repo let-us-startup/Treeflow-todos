@@ -34,7 +34,7 @@ const path = require('path');
   ok(await p.evaluate(() => { const r = document.querySelector('#task-output .task-row[data-task-id="wk"]'), m = r.querySelector('.row-made'), c = r.querySelector('.task-meta-line'); return /^Created · /.test(m.textContent) && m.getBoundingClientRect().top >= c.getBoundingClientRect().bottom; }), 'who made it and when, at the bottom of the card');
   await p.screenshot({ path: path.resolve(__dirname, '../screenshots/recents.png') });
   // The ✓ button
-  ok(await p.isVisible('#btn-done-toggle'), 'the ✓ button is here'); await p.tap('#btn-done-toggle'); await wait(200); ok(!/Finished yesterday/.test(await names()), 'and hides completed: ' + await names()); await p.tap('#btn-done-toggle'); await wait(200); ok(/Finished yesterday/.test(await names()), 'and shows them');
+  ok(await p.isVisible('#list-more:has(#btn-done-toggle:not([hidden]):not([style*=none])) #btn-list-more'), 'the ✓ button is here'); await p.tap('#btn-list-more'); await p.tap('#btn-done-toggle'); await wait(200); ok(!/Finished yesterday/.test(await names()), 'and hides completed: ' + await names()); await p.tap('#btn-list-more'); await p.tap('#btn-done-toggle'); await wait(200); ok(/Finished yesterday/.test(await names()), 'and shows them');
   // Work on a card right here
   await p.tap('#task-output .task-row[data-task-id="old"] [title="Edit task"]'); await wait(300); await p.fill('#task-title-input', 'Old idea, better'); await p.tap('#btn-save-task'); await wait(400);
   ok(/^Old idea, better/.test(await names()), 'edited here: jumps to the top: ' + await names());
@@ -44,7 +44,7 @@ const path = require('path');
   ok(/^Edited this week/.test(await names()), 'opened and back: still Recents, now on top: ' + await names());
   // Search, the other chips, another mode
   await p.evaluate(() => { window.TreeFlowApp.getState().searchQuery = 'idea'; window.TreeFlowApp.render(); }); ok(await names() === 'Old idea, better', 'search works: ' + await names()); await p.evaluate(() => { window.TreeFlowApp.getState().searchQuery = ''; window.TreeFlowApp.render(); });
-  await p.tap('[data-act-type="created"]'); await wait(200); ok(await p.locator('.act-day').count() > 0 && await p.locator('#task-output .task-row').count() === 0 && !(await p.isVisible('#btn-done-toggle')), 'the other chips are as before');
+  await p.tap('[data-act-type="created"]'); await wait(200); ok(await p.locator('.act-day').count() > 0 && await p.locator('#task-output .task-row').count() === 0 && !(await p.isVisible('#list-more:has(#btn-done-toggle:not([hidden]):not([style*=none])) #btn-list-more')), 'the other chips are as before');
   await recents(); await p.tap('#mode-plan'); await wait(200); ok(await p.locator('.row-activity').count() === 0, 'Plan has no such lines'); await p.tap('#mode-recent'); await wait(200); ok(await p.locator('.act-types .active').textContent() === 'Recents' && (await items()).length === 5, 'keeps the chip you picked (completed stay hidden, as you left them)');
   await p.reload(); await wait(300); await p.tap('#mode-recent'); await wait(200); ok(await p.locator('.act-types .active').textContent() === 'Recents', 'after a refresh: Recents');
   ok(!errs.length, 'no errors ' + errs.join(' | '));

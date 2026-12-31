@@ -43,7 +43,7 @@ const path = require('path');
   ok(m.l > t.l + 200 && Math.abs(m.cy - row.cy) < 3, 'chips to the right of the name, in the middle of the row');
   ok(new Set(await p.$$eval(A + ' .row-path', e => e.map(x => Math.round((x.getBoundingClientRect().top + x.getBoundingClientRect().bottom) / 2 / 3)))).size === 1, 'the path on one line');
   const tops = []; for (const q of ['.brand-mark', '#mode-execute', '#btn-more']) tops.push((await box(p, q)).cy); ok(Math.max(...tops) - Math.min(...tops) < 3, 'logo, tabs and icons on one row');
-  const r2 = []; for (const q of ['#views-bar .view-chip', '#btn-save-view', '#btn-expand-collapse-all']) r2.push(await box(p, q)); ok(Math.max(...r2.map(x => x.cy)) - Math.min(...r2.map(x => x.cy)) < 4 && r2.every((x, i) => !i || x.l > r2[i - 1].r), 'views, Save View and the buttons on the next');
+  const r2 = []; for (const q of ['#views-bar .view-chip', '#btn-save-view', '#btn-list-more']) r2.push(await box(p, q)); ok(Math.max(...r2.map(x => x.cy)) - Math.min(...r2.map(x => x.cy)) < 4 && r2.every((x, i) => !i || x.l > r2[i - 1].r), 'views, Save View and the buttons on the next');
   await p.mouse.move(900, 500); await p.mouse.wheel(0, 700); await p.waitForTimeout(600);
   ok(await p.evaluate(() => scrollY > 400) && (await box(p, '#prio-lane')).t < 30 && (await box(p, '#prio-lane')).t >= 0, 'the left column stays while scrolling');
   await p.mouse.wheel(0, -100); await p.waitForTimeout(600); ok((await box(p, '#prio-lane')).t >= (await box(p, '#top-chrome')).b - 2, 'and is not under the top when that comes back');

@@ -46,13 +46,13 @@ const pickToggle = async (pg) => { await pg.waitForTimeout(150); if (!(await pg.
   ok(!(await titles()).includes('Set up Stripe keys'), 'tap again hides them');
   // global switch shows all; icons go green; hiding again clears per-parent reveals
   await p.tap(icon('Mobile App')); await p.waitForTimeout(250);
-  await p.tap('#btn-done-toggle'); await p.waitForTimeout(300);
+  await p.tap('#btn-list-more'); await p.tap('#btn-done-toggle'); await p.waitForTimeout(300);
   t = await titles();
   ok(t.includes('Old project') && t.includes('Draft copy'), 'top switch shows everything');
   ok(await p.$eval(icon('Website Redesign'), e => e.classList.contains('on')), 'every parent icon green');
   await p.tap(icon('Website Redesign')); await p.waitForTimeout(200);
   ok((await p.textContent('#toast')).includes('use 👁 at the top'), 'tapping a parent while all are shown explains');
-  await p.tap('#btn-done-toggle'); await p.waitForTimeout(300);
+  await p.tap('#btn-list-more'); await p.tap('#btn-done-toggle'); await p.waitForTimeout(300);
   t = await titles();
   ok(!t.includes('Old release') && !t.includes('Old project') && !t.includes('Set up Stripe keys'), 'top switch hides everything again (incl. Mobile App\'s)');
   // ticking a subtask hides it and bumps the count
