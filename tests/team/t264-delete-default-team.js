@@ -10,7 +10,7 @@ const { ok, wait, until, shot, twoPeople, lettingFilter, direct, done } = requir
   await A.click('#mode-execute'); await B.click('#mode-execute'); await wait(300);
   ok(await chips(B) === 'Timeline*,By Time,Deadlines', 'member starts on Timeline: ' + await chips(B));
   await B.click('#btn-toggle-drawer'); ok(await B.isHidden('#btn-drawer-delete-view'), 'member: no Delete'); await B.click('#btn-close-drawer');
-  await del(A); ok(/deleted for the whole team/.test(await A.textContent('#toast')), 'owner is told it is for the whole team'); await shot(A, 't263-team');
+  await del(A); ok(/deleted for the whole team/.test(await A.textContent('#toast')), 'owner is told it is for the whole team'); await shot(A, 't264-team');
   ok(await has(B, 'By Time*,Deadlines'), 'member had it open: the next view instead: ' + await chips(B));
   ok(await B.evaluate(() => { const s = window.TreeFlowApp.getState(); return s.groupByPrimary === s.views.find(v => v.id === s.activeViewId).groupByPrimary; }), 'with the settings of that view');
   ok(await B.evaluate(() => window.TreeFlowApp.openPlace('view-timeline', '')) === false, 'a link to it says that it is not there');

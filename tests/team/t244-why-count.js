@@ -44,16 +44,16 @@ const { ok, wait, local, uidOf, shot, twoPeople, done } = require('./helpers');
   }
   // Execute
   const open = async (p, id) => { await p.click('#mode-execute'); await wait(150); await p.evaluate((n) => [...document.querySelectorAll('#views-bar .view-chip')].find(x => x.textContent.includes(n)).click(), id); await wait(300); await p.evaluate((u) => { window.TreeFlowApp.getState().personFilter = u; window.TreeFlowApp.render(); }, ua); await wait(250); };
-  await open(A, 'days'); const total = flat(await A.innerText('#view-total')); await A.click('#view-total'); await wait(200); b = await box(A); await shot(A, 't244-total');
+  await open(A, 'days'); const total = flat(await A.innerText('#view-total')).replace(/^Today: /, ''); await A.click('#view-total'); await wait(200); b = await box(A); await shot(A, 't244-total');
   ok(total === `7 tasks · 7h 5m left` && counted(b) === 7 && adds(b) === 425, 'the total: the same: ' + total + ' | ' + counted(b) + ' ' + adds(b));
   ok(/hidden in its group, still counted/.test(why(b, 'To discuss')) && /put aside/.test(why(b, 'Put aside')) && /other days/.test(why(b, 'Far')), why(b, 'To discuss'));
-  await A.click('#pick-backdrop :text("Choose which groups count")'); await wait(200); ok(await A.locator('#pick-backdrop .group-switch').count() > 0, 'the owner gets to the switches'); await A.locator('#pick-backdrop .group-switch', { hasText: 'Today' }).click(); await wait(200); await close(A);
+  await A.click('#pick-backdrop :text("Choose what counts, and who sees it")'); await wait(200); ok(await A.locator('#pick-backdrop .group-switch').count() > 0, 'the owner gets to the switches'); await A.locator('#pick-backdrop .group-switch', { hasText: /^\s*Today/ }).click(); await wait(200); await close(A);
   await A.click('#view-total'); await wait(200); b = await box(A); ok(/group “Today” is left out of the total/.test(why(b, 'No time')), 'a group left out: ' + why(b, 'No time')); await close(A);
   // The group's header, in any view, counts what is hidden in it; its menu says how
   const head = (p, n) => p.locator('#task-output .group-section', { has: p.locator('.group-header', { hasText: n }) }).first();
   ok(/Overdue 1h 35m 3/.test(flat(await head(A, 'Overdue').locator('.group-header').first().innerText())), flat(await head(A, 'Overdue').locator('.group-header').first().innerText()));
   await head(A, 'Overdue').locator('.group-menu-btn').first().click(); await wait(200); await A.click('#group-why'); await wait(200); b = await box(A); await shot(A, 't244-group'); ok(/^Overdue/.test(b.title) && counted(b) === 3 && adds(b) === 95, b.title + ' ' + b.sum); await close(A);
-  await open(A, 'tags'); const first = flat((await A.locator('#task-output .group-header').allInnerTexts()).join(' | ')), all = flat(await A.innerText('#view-total')); await A.click('#view-total'); await wait(200); b = await box(A);
+  await open(A, 'tags'); const first = flat((await A.locator('#task-output .group-header').allInnerTexts()).join(' | ')), all = flat(await A.textContent('#view-total [data-total="all"]')).replace('🔒', '').replace(/^[^:]*: /, ''); await A.click('#view-total'); await wait(200); await A.click('[data-days="all"]'); await wait(200); b = await box(A);
   ok(/hidden in its group, still counted/.test(why(b, 'To discuss')) && counted(b) === parseInt(all) && first.includes(' ' + parseInt(all)) && Math.abs(adds(b) - mins(all.split(' · ')[1])) <= 1, `another view: ${first} | ${all} | ${counted(b)} ${adds(b)}`); await close(A);
   // The people list says how, and a member can read all of it
   await A.click('#person-filter-chip'); await wait(200); await A.click("#pick-backdrop :text(\"How it's counted\")"); await wait(200); ok(/overdue, due today, or running today/.test(await A.innerText('#pick-backdrop')), 'from the people list'); await shot(A, 't244-people'); await close(A);
