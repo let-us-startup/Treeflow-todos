@@ -16,7 +16,7 @@ const { ok, wait, until, local, shot, twoPeople, done } = require('./helpers');
   const row = await A.evaluate(() => { const [a, b, c] = ['btn-name-to-sub', 'btn-refine', 'btn-voice'].map(x => document.getElementById(x).getBoundingClientRect()); return { ok: Math.abs(a.top + a.height / 2 - b.top - b.height / 2) < 3 && b.left >= a.right && c.left >= b.right && c.right <= innerWidth && c.top < b.bottom, a: a.width, b: b.width }; }); ok(row.ok, 'one line with the others, no extra height: ' + JSON.stringify(row));
   ai.refined = { title: 'Fix the Pay button.', brief: { todo: ['Repair the Pay button, which does not work.'], background: '', keep: [], ask: ['Which page is it on?'] } };
   let go = hold(); await A.tap(R); ok(await until(async () => /Refining… Stop/.test(await A.innerText(R))) && await A.$eval(T, e => e.readOnly) && !(await A.isVisible('#btn-make-subs')), 'it says so'); await shot(A, 't235-busy');
-  await A.click('#btn-save-task'); ok(/Still refining/.test(await toast()) && await A.isVisible(T), 'Create waits'); go();
+  ok(await A.isEnabled('#btn-save-task') && await A.isVisible('#btn-save-next'), 'Create needn\'t wait (t245)'); go();
   ok(await until(async () => await A.inputValue(T) === 'Fix the Pay button') && sent().title === 'pay button not work', 'the title');
   const d1 = await A.inputValue(D); ok(/^What to do\n1\. Repair the Pay button, which does not work\. \[⚠️ REFERENCE NEEDED: paste from Inspector\]\n\nAsk first\n- Which page is it on\?\n\n\(Before you start/.test(d1), 'the description like a voice task: ' + d1);
   ok(/Refined by AI/.test(await A.innerText(N)) && !(await A.$eval(T, e => e.readOnly)), 'it says who wrote it'); await wait(200); await shot(A, 't235-done');

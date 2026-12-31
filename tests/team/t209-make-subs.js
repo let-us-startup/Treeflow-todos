@@ -17,7 +17,7 @@ const { ok, wait, until, local, shot, twoPeople, done } = require('./helpers');
   // ---- the description as it reads now
   await A.fill(D, (await A.inputValue(D)).replace('Show an error when a card fails.', 'Add a Retry button.')); await A.tap('#btn-add-subrow'); await A.fill('#sub-list .sub-input', 'My own'); await A.tap('#btn-add-subrow');
   ai.subs = ['Repair the Pay button', 'Add a Retry button', 'my own', 'add a retry button']; let go; ai.hold = new Promise(r => { go = r; }); await A.tap(M); ok(await until(async () => /Making subtasks… Stop/.test(await A.innerText(M))), 'it says so'); await shot(A, 't209-busy');
-  await A.click('#btn-save-task'); ok(/Still making the subtasks/.test(await toast()) && await kids('Fix the payment page') === null, 'Create waits'); go(); ai.hold = null;
+  ok(await A.isEnabled('#btn-save-task') && await A.isVisible('#btn-save-next'), 'Create needn\'t wait (t245)'); go(); ai.hold = null;
   ok(await until(async () => await subs() === 'My own|Repair the Pay button|Add a Retry button'), 'made, below your own, nothing twice: ' + await subs()); ok(/2 subtasks added/.test(await toast()), await toast()); await shot(A, 't209-made');
   ok(/Retry button/.test(last()) && !/card fails/.test(last()) && /"have":\["My own"\]/.test(last()) && !/REFERENCE NEEDED/.test(last()), 'your edits count, our marks are left out: ' + last());
   await A.locator('#toast button').tap(); await wait(200); ok(await subs() === 'My own|', 'Undo: ' + await subs());
