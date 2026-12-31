@@ -9018,7 +9018,7 @@
       function setSnooze(id, until, tell = false) {
         const keep = (l) => Object.fromEntries(Object.entries(l || {}).filter(([k, at]) => k !== id && at > Date.now() - 20 * 60000)), had = (state.snoozeBell || {})[id];
         state.snoozed = keep(state.snoozed);
-        if (until) state.snoozed[id] = until;
+        if (until) { state.snoozed[id] = until; firstTips.used("hide"); }
         if (tell || state.snoozeBell) state.snoozeBell = keep(state.snoozeBell);
         if (tell && until) state.snoozeBell[id] = until;
         saveState(); renderAll();
@@ -14682,17 +14682,29 @@
       // One at a time, one for each visit to a screen, 2 a day at most. Gone for good after "Got it" or after using the feature.
       // What was seen belongs to the person: in team mode it is kept in users/{uid}/prefs/tips, for all their devices.
       const firstTips = (() => {
-        const A_DAY = 2, TRIES = 3, CALM = 1000, $id = (id) => document.getElementById(id);
+        const A_DAY = 2, HOLD = 3, TRIES = 3, CALM = 1000, $id = (id) => document.getElementById(id);
         const plan = () => state.activeViewId && $id("mode-plan").getAttribute("aria-pressed") === "true" && !isTaskSheetOpen();
         const rowIn = () => (plan() ? [...document.querySelectorAll("#task-output .swipe-wrap > .task-row")].find(inSight) : null);
+        // A new feature: add one line here, and it needs nothing else. The order is how useful they are: the first ones go first.
+        //   on: the day it went live · at: () => what it points at (null when it's not the moment, or not for this person)
+        //   use: what counts as using it when tapped (or call firstTips.used("its name")) · head, text: what it does, for someone who never saw it, in one or two sentences
+        //   main: true when it helps to create tasks or get them done: these come first, the others wait for them (HOLD days at most)
+        //   small: a second line, such as who can see it · typed: true when it may come right after typing
         const TIPS = {
-          mic: { at: () => (voiceBox() === "new" && !$id("task-title-input").value ? $id("btn-voice") : null), head: "Say it instead of typing", text: "Speak in Hindi, English or a mix. AI writes the task, and you check it before it is created." },
-          lock: { at: () => [...document.querySelectorAll(".pv-lock")].find(l => inSight(l) && !l.closest(".pv-box").querySelector("textarea").value), head: "Write a note only you can see", text: "Tap 🔒 before you send, and the comment stays private. Without it, the team sees the comment." },
-          star: { at: () => { const r = canPrio() && rowIn(); return r ? r.querySelector(".prio-action:not(.on)") : null; }, head: "Put a task in Priority", text: () => `Tap ☆ on what matters most. ${teamOn() ? "Your team sees" : "Execute shows"} Priority first.`, small: () => (teamOn() && isOwnerNow() && !membersHave("devReorderPrio") ? "🔒 Only you, the owner, can do this." : "") },
-          view: { at: () => (isTaskSheetOpen() ? null : $id("btn-save-view")), head: "Keep your filters as a view", text: "Choose filters, then tap + and give them a name. Your view then stays in this row." },
-          swipe: { at: () => (kept.first && kept.first !== dayOf(Date.now()) && window.matchMedia("(pointer: coarse)").matches ? rowIn() : null), head: "Swipe a task", text: "To the right copies it. To the left deletes it, but you are asked first." }
+          mic: { main: true, on: "2026-12-29", use: "#btn-voice, .talk-mic", at: () => (voiceBox() === "new" && !$id("task-title-input").value ? $id("btn-voice") : null), head: "Say it instead of typing", text: "Speak in Hindi, English or a mix. AI writes the task, and you check it before it is created." },
+          next: { main: true, on: "2026-12-31", use: "#btn-save-next", typed: true, at: () => $id("btn-save-next"), head: "No need to wait for AI", text: "Create this task now and write the next one. AI goes on with it, and you review them all afterwards." },
+          prompt: { main: true, on: "2026-12-31", use: "#btn-refine, .card-refine", typed: true, at: () => [$id("btn-refine"), document.querySelector(".card-refine")].find(inSight), head: "Get a clear text for any AI", text: "AI rewrites the title and description of this task clearly, so you can paste them into Claude or ChatGPT. You check it before it is saved." },
+          hide: { main: true, on: "2026-12-31", at: () => { const r = $id("mode-execute").getAttribute("aria-pressed") === "true" && [...document.querySelectorAll("#task-output .task-row")].find(x => inSight(x.querySelector(".task-checkbox")) && canHide(x.dataset.taskId)); return r ? r.querySelector(".task-checkbox") : null; }, head: "Done, or not now?", text: () => `Tap the circle to choose the status, such as Done. There you can also hide the task for a few hours${teamOn() ? ", only for you" : ""}. It comes back by itself.` },
+          moveto: { main: true, on: "2026-12-31", use: "#sheet-more-chip", at: () => (teamOn() && voiceBox() && !modalState.folder ? $id("sheet-more-chip") : null), head: "Choose what happens when it's done", text: "Tap More, then “When done, move to”. Finished, the task goes straight to that status, for example testing." },
+          lock: { on: "2026-12-29", use: ".pv-lock", at: () => [...document.querySelectorAll(".pv-lock")].find(l => inSight(l) && !l.closest(".pv-box").querySelector("textarea").value), head: "Write a note only you can see", text: "Tap 🔒 before you send, and the comment stays private. Without it, the team sees the comment." },
+          link: { on: "2026-12-31", use: "#focused-root-link-btn", at: () => $id("focused-root-link-btn"), head: "Copy a link to this task", text: "Paste it in a chat or an email. Only people in your team can open it." },
+          total: { on: "2026-12-31", use: "#view-total", at: () => $id("view-total"), head: "What is in this total?", text: "Tap the numbers to see which tasks and hours are counted, and what is left out." },
+          star: { on: "2026-12-29", use: ".prio-action", at: () => { const r = canPrio() && rowIn(); return r ? r.querySelector(".prio-action:not(.on)") : null; }, head: "Put a task in Priority", text: () => `Tap ☆ on what matters most. ${teamOn() ? "Your team sees" : "Execute shows"} Priority first.`, small: () => (teamOn() && isOwnerNow() && !membersHave("devReorderPrio") ? "🔒 Only you, the owner, can do this." : "") },
+          swipe: { on: "2026-12-29", at: () => (kept.first && kept.first !== dayOf(Date.now()) && window.matchMedia("(pointer: coarse)").matches ? rowIn() : null), head: "Swipe a task", text: "To the right copies it. To the left deletes it, but you are asked first." },
+          view: { on: "2026-12-29", use: "#btn-save-view", at: () => (isTaskSheetOpen() || (teamOn() && !isOwnerNow()) ? null : $id("btn-save-view")), head: "Keep your filters as a view", text: "Choose filters, then tap + and give them a name. Your view then stays in this row." }
         };
-        const USES = { mic: "#btn-voice, .talk-mic", lock: ".pv-lock", star: ".prio-action", view: "#btn-save-view" };
+        const canHide = (id) => { const t = state.tasks.find(x => x.id === id); return !!t && !snoozedUntil(t) && snoozeRow(t).length > 0; };
+        const writing = () => { const e = document.activeElement; return !!e && (e.tagName === "TEXTAREA" || (e.tagName === "INPUT" && !/^(checkbox|radio|button)$/.test(e.type))); };
         const dayOf = (ms) => new Date(ms).toLocaleDateString("en-CA");
         const say = (x) => (typeof x === "function" ? x() : x) || "";
         let kept = {}, whose = null, answered = null, now = null, screen = "", calm = 0, rest = false, typed = false, box = null, ring = null;
@@ -14707,6 +14719,12 @@
         // kept: done and shown { tip: when }, tries { tip: how often } (this device only), first (day), off + offAt, reset (when they were turned on again)
         const since = (what, id) => { const at = (kept[what] || {})[id] || 0; return at > (kept.reset || 0) ? at : 0; };
         const left = () => Object.keys(TIPS).filter(id => !since("done", id) && !((kept.tries || {})[id] >= TRIES)); // (shown three times is often enough)
+        // The main ones first; the others only when those are seen, or had HOLD days
+        const inTurn = (ids) => {
+          const first = kept.first || dayOf(Date.now()), long = (id) => Date.now() - new Date((TIPS[id].on > first ? TIPS[id].on : first) + "T00:00").getTime() > HOLD * 86400000;
+          const main = ids.filter(id => TIPS[id].main);
+          return main.every(long) ? [...main, ...ids.filter(id => !TIPS[id].main)] : main;
+        };
         const today = () => Object.keys(TIPS).filter(id => { const at = since("shown", id); return at && dayOf(at) === dayOf(Date.now()); });
         function keep() {
           try { localStorage.setItem(key(), JSON.stringify(kept)); } catch (_) {}
@@ -14783,13 +14801,13 @@
           if (document.hidden) return;
           load();
           if (whose === null || (TEAM_MODE && answered !== whose) || kept.off) return;
-          const at = [isTaskSheetOpen() ? voiceBox() : "", state.activeViewId, document.querySelector("#comments-page.open") ? "c" : ""].join("|");
+          const at = [isTaskSheetOpen() ? voiceBox() : "", state.activeViewId, state.focusedTaskId || "", document.querySelector("#comments-page.open") ? "c" : ""].join("|");
           if (at !== screen) { screen = at; calm = Date.now(); rest = typed = false; }
           if (now) { if (inSight(TIPS[now].at())) put(); else hide(); return; }
-          if (rest || typed || Date.now() - calm < CALM) return;
-          const open = left();
+          if (rest || (typed && writing()) || Date.now() - calm < CALM) return;
+          const open = inTurn(left());
           if (!open.length) return;
-          const seen = today(), id = open.find(i => (seen.length < A_DAY || seen.includes(i)) && inSight(TIPS[i].at()));
+          const seen = today(), id = open.find(i => (!typed || TIPS[i].typed) /* (after typing only what belongs to that) */ && (seen.length < A_DAY || seen.includes(i)) && inSight(TIPS[i].at()));
           if (id) show(id);
         }
         function label() {
@@ -14809,7 +14827,7 @@
         }
         function start() {
           label();
-          document.addEventListener("click", (e) => { const t = e.target.closest ? e.target : null; if (t) Object.keys(USES).forEach(id => { if (t.closest(USES[id])) used(id); }); }, true);
+          document.addEventListener("click", (e) => { const t = e.target.closest ? e.target : null; if (t) Object.keys(TIPS).forEach(id => { if (TIPS[id].use && t.closest(TIPS[id].use)) used(id); }); }, true);
           document.addEventListener("input", (e) => { if (!e.isTrusted) return; typed = true; if (now) hide(); }, true);
           ["pointerdown", "scroll"].forEach(ev => document.addEventListener(ev, () => { if (now) put(); else calm = Date.now(); }, true));
           if (!quiet()) setInterval(look, 300);

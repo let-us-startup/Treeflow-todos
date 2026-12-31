@@ -16,7 +16,7 @@ A hierarchical task planner in a single HTML file. No build step and no server: 
 - Copy link (team mode): 🔗 on a task, ⋯ on a group, or the ⋯ menu for a view. It opens only for signed-in people of the team (`?open=<task>`, `?view=<view>&group=<group>`)
 - Notifications on phones and computers, also when TreeFlow is closed (⋯ › Notifications): the day's tasks and planned time every morning at 8, a task for today given to you (not for other days or undated ones; kept and sent later when there is no internet; while its recording or files are still uploading it waits for them, 10 minutes at most: `arrived` in worker/push.js), a comment on a task you made or were given or one that tags you (`@name` or `@all`), a new status on a task you made or were given (unless you unfollowed it), and team updates: a teammate finished their first task of the day, 50% or 100% of today's tasks (`MILESTONES` in worker/push.js; each at most once a day, with a button to mute them); quiet from 9 pm to 8 am
 - Swipe left to delete, right to copy (with undo); deleted tasks stay in Trash (⋯ menu) for 3 days
-- Short tips the first time someone meets a feature without words on it (⋯ › Tips turns them off, or shows them again)
+- Short tips the first time someone meets a feature without words on it (⋯ › Tips turns them off, or shows them again). Every new feature gets one: add a line to `TIPS` in `firstTips` (public/index.html)
 - Search and filters, tag groups
 - Export/import JSON backups, ClickUp CSV import; an automatic copy a day is kept on the device for 7 days
 - Mobile-first bottom-sheet editor, built-in inspector for change requests

@@ -10,34 +10,43 @@ let bad = 0; const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if
   const fits = (p) => p.evaluate(() => { const r = document.querySelector('.first-tip').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight && document.documentElement.scrollWidth <= innerWidth; });
   const kept = (p) => p.evaluate(() => JSON.parse(localStorage.getItem('treeflow_tips') || '{}')), shot = (p, n) => p.screenshot({ path: path.resolve(__dirname, '../screenshots/' + n + '.png') });
   const phone = { ...devices['iPhone 13'], deviceScaleFactor: 1 }, yesterday = { first: '2020-01-01' };
-  const one = async () => { // the first day
-    const p = await open(phone); ok(await tip(p) === 'Put a task in Priority' && await fits(p), 'Plan: the star first'); await shot(p, 't217-star');
-    ok(!/owner|team/i.test(await p.innerText('.first-tip')), 'no team words without a team');
-    await p.tap('.first-tip-ok'); ok(!(await p.isVisible('.first-tip')) && !!(await kept(p)).done.star, 'Got it closes it');
-    ok(await tip(p, 2200) === '', 'one for each visit to a screen');
-    await p.tap('#mode-execute'); ok(await tip(p) === 'Keep your filters as a view' && await fits(p), 'Execute: save a view'); await shot(p, 't217-view');
-    await p.tap('#btn-save-view'); ok(!(await p.isVisible('.first-tip')) && await p.isVisible('#saveview-form') && !!(await kept(p)).done.view, 'using the button works at once and counts as seen');
-    await p.keyboard.press('Escape'); await p.evaluate(() => { const c = document.getElementById('btn-close-saveview'); if (c.getClientRects().length) c.click(); });
-    await p.evaluate(() => { const k = JSON.parse(localStorage.getItem('treeflow_tips')); delete k.done.star; localStorage.setItem('treeflow_tips', JSON.stringify(k)); }); await p.reload(); await p.tap('#mode-plan');
-    ok(await tip(p) === 'Put a task in Priority', 'closed without an answer: it comes back'); await p.tap('.first-tip-ok'); await p.reload(); ok(await tip(p, 2500) === '', 'after Got it and a reload: nothing more');
-    await p.context().close();
+  const MAIN = { mic: 9, next: 9, prompt: 9, hide: 9, moveto: 9 };
+  const one = async () => { // the first day: what helps to do tasks comes first
+    const p = await open(phone); ok(await tip(p, 2500) === '', 'Plan: nothing, the more useful ones come first'); await p.tap('#mode-execute'); ok(await tip(p) === 'Done, or not now?' && await fits(p), 'Execute: the circle'); await shot(p, 't217-hide');
+    await p.tap('.first-tip-ok'); ok(!(await p.isVisible('.first-tip')) && !!(await kept(p)).done.hide, 'Got it closes it'); ok(await tip(p, 2200) === '', 'one for each visit to a screen');
+    await p.reload(); ok(await tip(p, 2500) === '', 'after Got it and a reload: nothing more'); await p.context().close();
+    // the main ones seen: now the others
+    const q = await open(phone, { ...yesterday, done: { ...MAIN, swipe: 9 } }); ok(await tip(q) === 'Put a task in Priority' && await fits(q), 'then the others: the star'); await shot(q, 't217-star'); ok(!/owner|team/i.test(await q.innerText('.first-tip')), 'no team words without a team');
+    await q.reload(); ok(await tip(q) === 'Put a task in Priority', 'closed without an answer: it comes back'); await q.context().close();
+    const v = await open(phone, { ...yesterday, done: { ...MAIN, total: 9 } }); await v.tap('#mode-execute'); ok(await tip(v) === 'Keep your filters as a view' && await fits(v), 'save a view'); await shot(v, 't217-view');
+    await v.tap('#btn-save-view'); ok(!(await v.isVisible('.first-tip')) && await v.isVisible('#saveview-form') && !!(await kept(v)).done.view, 'using the button works at once and counts as seen'); await v.context().close();
+    const day = (n) => { const x = new Date(); x.setDate(x.getDate() + n); return x.toLocaleDateString('en-CA'); }, w = await open(phone, { first: day(-1), done: { ...MAIN, mic: 0 } }); ok(await tip(w, 2500) === '', 'a main one still to come: the others wait'); await w.context().close();
   };
   const two = async () => { // the next day, off and on
-    const p = await open(phone, { ...yesterday, done: { star: 9 } }); ok(await tip(p) === 'Swipe a task' && await fits(p), 'the next day: swiping'); await shot(p, 't217-swipe');
+    const p = await open(phone, { ...yesterday, done: { ...MAIN, star: 9, total: 9 } }); ok(await tip(p) === 'Swipe a task' && await fits(p), 'the next day: swiping'); await shot(p, 't217-swipe');
     await p.tap('.first-tip-off'); ok(!(await p.isVisible('.first-tip')) && /Tips are off/.test(await p.innerText('#toast')), 'Turn off tips'); await p.tap('#mode-execute'); ok(await tip(p, 2200) === '', 'off is off');
-    await p.tap('#btn-more'); ok(/Tips: Off/.test(await p.innerText('#btn-tips')), 'the menu says Off'); await shot(p, 't217-menu'); await p.tap('#btn-tips'); ok((await kept(p)).off === false && await tip(p) === 'Keep your filters as a view', 'on again: they come back');
+    await p.tap('#btn-more'); ok(/Tips: Off/.test(await p.innerText('#btn-tips')), 'the menu says Off'); await shot(p, 't217-menu'); await p.tap('#btn-tips'); ok((await kept(p)).off === false && await tip(p) === 'Done, or not now?', 'on again: they come back');
     await p.context().close();
   };
   const three = async () => { // typing, a box on top, two a day
-    const p = await open(phone); await tip(p); await p.tap('#btn-more'); await p.tap('#btn-open-samples'); await p.waitForTimeout(700); ok(!(await p.isVisible('.first-tip')), 'a box on top: the tip goes away'); await p.tap('#btn-close-sample-modal');
+    const p = await open(phone, { ...yesterday, done: { ...MAIN, swipe: 9 } }); await tip(p); await p.tap('#btn-more'); await p.tap('#btn-open-samples'); await p.waitForTimeout(700); ok(!(await p.isVisible('.first-tip')), 'a box on top: the tip goes away'); await p.tap('#btn-close-sample-modal');
     ok(await tip(p) === 'Put a task in Priority', 'and it is back after it'); await p.tap('#btn-search-toggle'); await tip(p); await p.locator('#search-input').pressSequentially('a'); ok(!(await p.isVisible('.first-tip')) && !((await kept(p)).done || {}).star, 'typing: it steps aside, not counted as seen');
     const n = Date.now(), q = await open(phone, { ...yesterday, shown: { mic: n, lock: n }, done: { mic: n, lock: n } }); ok(await tip(q, 2500) === '', 'two were shown today: no more today');
     await p.context().close();
   };
   const four = async () => { // a computer and the smallest phone
-    const p = await open({ viewport: { width: 1280, height: 800 } }, { ...yesterday, done: { star: 9 } }); ok(await tip(p, 2500) === '', 'a computer: nothing about swiping'); await p.click('#mode-execute'); ok(await tip(p) === 'Keep your filters as a view' && await fits(p), 'the view tip on a computer'); await shot(p, 't217-wide');
-    const q = await open({ ...phone, viewport: { width: 360, height: 640 } }); ok(await tip(q) !== '' && await fits(q), 'the smallest phone'); await q.evaluate(() => document.getElementById('btn-theme-toggle').click()); await shot(q, 't217-small');
+    const p = await open({ viewport: { width: 1280, height: 800 } }, { ...yesterday, done: { ...MAIN, star: 9, total: 9 } }); ok(await tip(p, 2500) === '', 'a computer: nothing about swiping'); await p.click('#mode-execute'); ok(await tip(p) === 'Keep your filters as a view' && await fits(p), 'the view tip on a computer'); await shot(p, 't217-wide');
+    const q = await open({ ...phone, viewport: { width: 360, height: 640 } }); await q.tap('#mode-execute'); ok(await tip(q) !== '' && await fits(q), 'the smallest phone'); await q.evaluate(() => document.getElementById('btn-theme-toggle').click()); await shot(q, 't217-small');
   };
-  await Promise.all([one(), two(), three(), four()]);
+  const five = async () => { // the newest first, hiding and the total
+    const p = await open(phone, { first: '2026-12-30', done: { star: 9 } }); await p.tap('#mode-execute'); ok(await tip(p) === 'Done, or not now?', 'someone from before: the new main one');
+    await p.locator('#task-output .task-row .task-checkbox').first().tap(); ok(!((await kept(p)).done || {}).hide, 'tapping the circle alone is not using it'); await p.tap('#pick-snooze'); await p.waitForTimeout(200); await p.tap('#pick-backdrop .pick-item:has(.pick-name:text-is("2 hours"))'); await p.waitForTimeout(200); ok(!!(await kept(p)).done.hide, 'hiding one is');
+    await p.evaluate(() => { const k = JSON.parse(localStorage.getItem('treeflow_tips')); Object.assign(k.done, { swipe: 9, mic: 9, next: 9, prompt: 9, moveto: 9 }); localStorage.setItem('treeflow_tips', JSON.stringify(k)); }); await p.waitForTimeout(300); await p.reload();
+    await p.tap('#mode-plan'); await p.waitForTimeout(400); await p.tap('#mode-execute'); ok(await tip(p) === 'What is in this total?' && await fits(p), 'the total'); await shot(p, 't217-total'); await p.tap('#view-total'); ok(!(await p.isVisible('.first-tip')) && !!(await kept(p)).done.total, 'a tap on it opens it and counts');
+    const src = require('fs').readFileSync(path.resolve(__dirname, '../public/index.html'), 'utf8'), a = src.indexOf('        const TIPS = {'), rows = src.slice(a, src.indexOf('\n        };', a)).split('\n').slice(1), wrong = rows.filter(l => !/^ {10}\w+: \{ (main: true, )?on: "20\d\d-\d\d-\d\d", .*\bat: .*\bhead: ".{5,40}", text: /.test(l));
+    ok(rows.length >= 11 && !wrong.length, rows.length + ' tips, each with a day, a place, a title and a text ' + wrong.map(l => l.trim().slice(0, 40)));
+    await p.context().close();
+  };
+  await Promise.all([one(), two(), three(), four(), five()]);
   ok(!errs.length, 'no page errors ' + errs); console.log(bad ? bad + ' FAILED' : 'ALL PASSED'); await b.close(); process.exit(bad ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
