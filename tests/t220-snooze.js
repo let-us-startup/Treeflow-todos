@@ -19,7 +19,7 @@ const { chromium, devices } = require('playwright');
   ok(/2 hours\s*Back at 1:00/.test(await p.innerText('#pick-backdrop')), 'says when it is back'); await p.screenshot({ path: 'screenshots/t220-hours.png' }); await pick('2 hours');
   ok(!(await inGroups('a')) && !(await inGroups('kid')) && await inGroups('b') === 1, 'it and its subtask are out of the group'); ok(/Hidden until 1:00/.test(await p.innerText('#toast')), await p.innerText('#toast'));
   await p.click('#toast button'); await wait(); ok(await inGroups('a') === 1, 'Undo'); await hide('a');
-  const line = groups.locator('.snooze-line').first(); ok(/1 hidden for now · Show/.test(await line.innerText()), await line.innerText()); ok(/^3 tasks · 3h/.test(await p.textContent('#task-count-pill')), 'not in the total: ' + await p.textContent('#task-count-pill'));
+  const line = groups.locator('.snooze-line').first(); ok(/1 hidden for now · Show/.test(await line.innerText()), await line.innerText()); ok(/^4 tasks · 4h/.test(await p.textContent('#task-count-pill')), 'still in the total of a list by date, as in the Team tab: ' + await p.textContent('#task-count-pill'));
   await line.click(); await wait(); ok(await inGroups('a') === 1 && /until 1:00.*Unhide/.test(await any('a').innerText()), 'Show: there, with its time'); await p.screenshot({ path: 'screenshots/t220-shown.png' });
   await any('a').locator('[data-unsnooze]').click(); await wait(); ok(await inGroups('a') === 1 && !(await groups.locator('.snooze-line').count()), 'Unhide: back in its place');
   // Priority: the next one moves up

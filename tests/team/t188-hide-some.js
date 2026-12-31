@@ -32,7 +32,7 @@ const { ok, wait, until, local, shot, twoPeople, done } = require('./helpers');
   // Mine the same as the team's: the team's again
   await go(B); await open(B, 'Overdue'); await B.locator(box + '.hide-all').uncheck({ force: true }); await wait(100); await chip(B, 'Personal'); await chip(B, 'To be discussed'); await wait(100); await B.tap(box + '.hide-me'); await wait(300); ok(await B.evaluate(() => !window.TreeFlowApp.getState().myHides['view-timeline']), 'follows the team again');
   // Its hours and tasks aren't in the total; the owner's Save in Filters keeps it
-  await A.evaluate(() => { const s = window.TreeFlowApp.getState(); s.showCompleted = !s.showCompleted; window.TreeFlowApp.render(); }); await wait(150); ok(/^6 tasks · 6h/.test(await A.textContent('#task-count-pill')), 'the total leaves it out: ' + await A.textContent('#task-count-pill'));
+  await A.evaluate(() => { const s = window.TreeFlowApp.getState(); s.showCompleted = !s.showCompleted; window.TreeFlowApp.render(); }); await wait(150); ok(/^7 tasks · 7h/.test(await A.textContent('#task-count-pill')), 'the total still has it, as the Team tab does: ' + await A.textContent('#task-count-pill'));
   await A.tap('#btn-toggle-drawer'); await wait(200); await A.tap('#btn-drawer-update-view'); await wait(300); ok(await A.evaluate(() => window.TreeFlowApp.getState().views.find(v => v.id === 'view-timeline').groupHides.length === 1), 'kept by Save in Filters');
   done(A, B);
 })().catch(e => { console.log('Error: ' + e.stack); process.exit(1); });

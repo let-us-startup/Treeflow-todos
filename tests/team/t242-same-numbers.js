@@ -17,7 +17,7 @@ const { ok, wait, until, local, uidOf, shot, twoPeople, done } = require('./help
   const team = async (uid, r) => { await A.click('#mode-team'); await wait(150); await A.click(`#team-page [data-range="${r}"]`); await wait(200); return flat(await A.innerText(`#team-page .wl-card[data-person="${uid}"]`)); };
   const left = (t) => { const m = t.match(/(\d+) to go(?: · ((?:\d+h ?)?(?:\d+m)?))?/) || []; return { n: Number(m[1] || 0), h: (m[2] || '0m').trim(), late: Number((t.match(/(\d+) overdue/) || [])[1] || 0) }; };
   const T = {}; for (const u of [ub, ua]) T[u] = { today: left(await team(u, 'today')), tomorrow: left(await team(u, 'tomorrow')), week: left(await team(u, 'week')) };
-  ok(JSON.stringify(T[ub].today) === JSON.stringify({ n: 6, h: '3h 25m', late: 3 }), "Dev: overdue and today's only: " + JSON.stringify(T[ub].today));
+  ok(JSON.stringify(T[ub].today) === JSON.stringify({ n: 7, h: '3h 55m', late: 3 }), "Dev: overdue and today's only: " + JSON.stringify(T[ub].today));
   ok(JSON.stringify(T[ua].today) === JSON.stringify({ n: 1, h: '15m', late: 0 }), 'Olivia: ' + JSON.stringify(T[ua].today));
   // Both people lists
   const list = async (where) => { for (const u of [ub, ua]) {
@@ -34,7 +34,7 @@ const { ok, wait, until, local, uidOf, shot, twoPeople, done } = require('./help
   const mins = (h) => (Number((h.match(/(\d+)h/) || [])[1] || 0)) * 60 + Number((h.match(/(\d+)m/) || [])[1] || 0);
   for (const u of [ub, ua]) { const p = await A.evaluate(([u, d]) => window.TreeFlowApp.dayPlan(14)[u][d], [u, D.t]), t = T[u].today; ok(p.n === t.n && p.late === t.late && p.min === mins(t.h), 'morning: ' + JSON.stringify(p)); }
   const far = await A.evaluate(([u, d]) => window.TreeFlowApp.dayPlan(14)[u][d], [ub, D.n]); ok(far.n === 9 && far.late === 6, 'tomorrow morning, if nothing gets done: ' + JSON.stringify(far));
-  ok(await A.evaluate((u) => JSON.stringify(window.TreeFlowApp.daySoFar(u)), ub) === '{"done":2,"left":6}', 'milestones: an overdue one finished today counts, an undated one does not');
+  ok(await A.evaluate((u) => JSON.stringify(window.TreeFlowApp.daySoFar(u)), ub) === '{"done":2,"left":7}', 'milestones: an overdue one finished today counts, an undated one does not');
   // Reports
   await A.click('#btn-more'); await wait(150); await A.click('#team-menu-items [data-team="reports"]'); await wait(300);
   const rep = await A.$$eval('#reports-backdrop .wl-card', e => e.map(x => x.textContent.replace(/\s+/g, ' '))); ok(/3 overdue now/.test(rep.find(x => /Dev/.test(x))) && !/overdue/.test(rep.find(x => /Olivia/.test(x))), 'Reports: ' + rep.join(' | ').slice(0, 300));
