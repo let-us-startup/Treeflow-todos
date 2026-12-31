@@ -37,6 +37,7 @@ const PERMS = [
   { key: "devDeleteAny", label: "Members can delete anyone's tasks", def: false },
   { key: "devReorderPrio", label: "Members can change priorities", sub: "When off, everyone follows your order and only you can star, add and reorder", def: false },
   { key: "devDoNow", label: "Members can use Do it now", sub: "Needs “Members can change priorities” too. When off, only you see it", def: false },
+  { key: "devSeeAllDays", label: "Members can see the total of all days", sub: "Above the lists in Execute. When off, only you see it; everyone sees the total for today", def: false },
   { key: "devSeeOverall", label: "Members can see Overall hours", sub: "In Workload and when picking a person. When off, only you see it", def: false },
   { key: "devAssign", label: "Members can assign tasks to anyone", sub: "When off, members can only take unassigned tasks or hand back their own", def: false },
   { key: "devFilters", label: "Members can filter and save their own views", sub: "When off, only you see the filter button and the + after the views", def: false },
@@ -2424,7 +2425,7 @@ class Team {
           ${sw("prefs." + p.key, s.prefs && p.key in s.prefs ? s.prefs[p.key] : p.def)}</div>`).join("")
       + `<div class="tset-section">Permissions</div>`
       + PERMS.map(p => `<div class="tset-row"><div class="tset-label">${esc(p.label)}${p.sub ? `<small>${esc(p.sub)}</small>` : ""}</div>${sw("perms." + p.key, s.perms && p.key in s.perms ? s.perms[p.key] : p.def)}</div>`).join("")
-      + `<p class="data-note" style="margin-top:12px">Changes apply to everyone within a second or two. Firebase also enforces them, except Do it now, Overall hours, the Team tab and Goals, which are only hidden from view.</p>`;
+      + `<p class="data-note" style="margin-top:12px">Changes apply to everyone within a second or two. Firebase also enforces them, except Do it now, Overall hours, the total of all days, the Team tab and Goals, which are only hidden from view.</p>`;
     body.querySelector(".cost-line").addEventListener("click", () => this.openCost());
     this.drawCost();
     const { updateDoc } = this.fb;
