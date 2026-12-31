@@ -156,6 +156,11 @@ async function start() {
   new Team(fb).init();
 }
 
+// Voice messages: see heard()
+const VOICE_TEXT = /^🎤 Voice message (\d+):(\d\d) \[voice:([a-f0-9]{32})\]$/, soundClock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s) % 60).padStart(2, "0")}`;
+const VM_PLAY = `<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4.5 2.3v11.4a.6.6 0 0 0 .9.5l9-5.7a.6.6 0 0 0 0-1l-9-5.7a.6.6 0 0 0-.9.5z"></path></svg>`;
+const VM_PAUSE = `<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="3" y="2" width="3.5" height="12" rx="1"></rect><rect x="9.5" y="2" width="3.5" height="12" rx="1"></rect></svg>`;
+const VM_SILENT = "data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA==";
 // The box to write a comment in: 🔒 makes it private
 const COMMENT_BOX = `<div class="pv-note" role="status" hidden>🔒 Only you will see this</div><div class="pv-box"><textarea class="input" rows="1" maxlength="2000" placeholder="Comment, @ to tag" aria-label="Write a comment"></textarea><button type="button" class="pv-lock" aria-pressed="false" aria-label="Private comment" title="Private: only you will see it"><span>🔒</span></button></div><button type="button" class="btn btn-primary">Send</button>`;
 class Team {
@@ -213,6 +218,7 @@ class Team {
         this.fb.GoogleAuthProvider.credential(JSON.stringify({ sub: "uid-" + lower(email).replace(/[^a-z0-9]/g, ""), email, email_verified: true, name: name || email.split("@")[0] })));
     }
     this.teamRef = this.fb.doc(this.db, "teams", TEAM_ID);
+    this.wireSounds();
     // The app hooks
     APP.team = {
       onLocalSave: () => this.onLocalSave(),
@@ -225,6 +231,8 @@ class Team {
       file: (method, path) => this.videoCall(method, path, null, "/api/file"),
       sendFile: (job, onSent, onStart) => this.sendUp("/api/file/" + job.id, job.blob, { "Content-Type": job.type || "application/octet-stream", "X-File-Name": encodeURIComponent(job.name) }, onSent, onStart),
       token: () => this.user.getIdToken(),
+      sendSound: (taskId, id, sec, lock) => this.sendSound(taskId, id, sec, lock),
+      stopSound: () => this.stopSound(),
       voice: (sound, day, comment) => this.voice(sound, day, comment),
       subtasks: (task) => this.subtasksOf(task),
       refine: (task) => this.refineTask(task),
@@ -488,7 +496,7 @@ class Team {
     }, (err) => this.listenError(err, "extra")));
     // Their private comments (🔒), kept in their own space: the rules let nobody else read it
     this.unsubs.push(onSnapshot(collection(this.db, "users", this.user.uid, "private"), (snap) => {
-      const by = this.user.uid, all = snap.docs.map(d => ({ ...d.data(), id: d.id, by, private: true })).sort((x, y) => x.at - y.at);
+      const by = this.user.uid, all = snap.docs.map(d => this.heard({ ...d.data(), id: d.id, by, private: true })).sort((x, y) => x.at - y.at);
       this.privates = new Map();
       all.forEach(c => { if (!this.privates.has(c.taskId)) this.privates.set(c.taskId, []); this.privates.get(c.taskId).push(c); });
       this.feeds.forEach(f => { if (f.loaded) f.mix(); });
@@ -565,6 +573,9 @@ class Team {
     this.stopActivity();
     this.closeCommentsPage();
     this.commentDrafts.clear();
+    this.stopSound();
+    (this.soundUrls || new Map()).forEach(u => URL.revokeObjectURL(u));
+    this.soundUrls = null;
     this.privates.clear();
     this.reminders.clear();
     this.given.clear();
@@ -934,13 +945,14 @@ class Team {
     this.wireComposer(box, () => this.sheetTaskId);
     const { onSnapshot, collection, query, orderBy } = this.fb;
     this.commentUnsub = onSnapshot(query(collection(this.teamRef, "tasks", taskId, "comments"), orderBy("at", "asc")), (snap) => {
-      this.comments = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      this.comments = snap.docs.map(d => this.heard({ id: d.id, ...d.data() }));
       this.commentsLoaded = true;
       this.renderSheetTeam();
     }, (err) => { console.warn("Comments:", err.code || err); this.commentsLoaded = true; this.renderSheetTeam(); });
     this.renderSheetTeam();
   }
   stopComments() {
+    if (this.sheetTaskId) this.stopSound();
     if (this.commentUnsub) { try { this.commentUnsub(); } catch (_) {} }
     this.commentUnsub = null;
     this.sheetTaskId = null;
@@ -981,8 +993,101 @@ class Team {
     const m = this.teamData.members[c.by] || { name: c.byName };
     return `<span class="team-avatar">${m.photo ? `<img src="${esc(m.photo)}" alt="" referrerpolicy="no-referrer" />` : esc(initials(m.name || c.byName, m.email))}</span>`;
   }
+  // ---------- voice messages ----------
+  // The comment of a voice message is a text that names its sound file, so that it is kept like any other comment.
+  // Everywhere else it reads "🎤 Voice message · 0:12"
+  heard(c) {
+    const m = VOICE_TEXT.exec(c.text || "");
+    return m ? { ...c, text: `🎤 Voice message · ${m[1]}:${m[2]}`, sound: { id: m[3], sec: Number(m[1]) * 60 + Number(m[2]) } } : c;
+  }
+  // The file is uploaded already. true: it is in the comments
+  async sendSound(taskId, id, sec, lock) {
+    const s = Math.max(1, Math.round(sec)), box = { value: `🎤 Voice message ${soundClock(s)} [voice:${id}]`, style: {} };
+    if (lock) await this.addPrivate(box, taskId); else await this.addComment(box, taskId);
+    return !box.value;
+  }
+  soundHtml(s) {
+    return `<div class="vm-line" data-sound="${s.id}" data-sec="${s.sec}"><button type="button" class="vm-play" aria-label="Play voice message">${VM_PLAY}</button><input type="range" class="vm-seek" min="0" max="${s.sec}" step="0.1" value="0" aria-label="Where in the voice message"><span class="vm-time">${soundClock(s.sec)}</span></div>`;
+  }
+  // One plays at a time. this.playing = { id, state: "load" | "on" | "off", at }: kept when the list is drawn again
+  paintSounds() {
+    const p = this.playing;
+    document.querySelectorAll(".vm-line").forEach(el => {
+      const mine = p && p.id === el.dataset.sound, on = mine && p.state !== "off", b = el.querySelector(".vm-play"), look = on ? "on" : "off", sec = Number(el.dataset.sec), at = mine ? Math.min(sec, p.at) : 0;
+      el.classList.toggle("loading", Boolean(mine && p.state === "load"));
+      if ((b.dataset.look || "off") !== look) { b.dataset.look = look; b.innerHTML = on ? VM_PAUSE : VM_PLAY; b.setAttribute("aria-label", on ? "Pause voice message" : "Play voice message"); }
+      const seek = el.querySelector(".vm-seek");
+      seek.value = at;
+      seek.style.setProperty("--heard", `${at / sec * 100}%`);
+      el.querySelector(".vm-time").textContent = soundClock(mine && (on || at) ? at : sec);
+    });
+  }
+  stopSound() {
+    if (!this.playing) return;
+    this.playing = null;
+    this.player.pause();
+    this.paintSounds();
+  }
+  async playSound(id, from) {
+    if (!this.player) {
+      const a = this.player = new Audio(), tick = () => { if (this.playing && this.playing.state === "on") { this.playing.at = a.currentTime; this.paintSounds(); } };
+      a.addEventListener("timeupdate", tick);
+      a.addEventListener("ended", () => { if (this.playing && this.playing.state === "on") { this.playing.state = "off"; this.playing.at = 0; this.paintSounds(); } });
+      a.addEventListener("pause", () => { if (this.playing && this.playing.state === "on" && !a.ended) { this.playing.state = "off"; this.paintSounds(); } }); // (a call came in)
+    }
+    const a = this.player, was = this.playing, p = this.playing = { id, state: "load", at: from !== undefined ? from : was && was.id === id ? was.at : 0 };
+    this.soundUrls = this.soundUrls || new Map();
+    a.pause();
+    this.paintSounds();
+    let url = this.soundUrls.get(id), why = "";
+    try {
+      if (!url) {
+        a.src = VM_SILENT; a.play().catch(() => {}); // (iPhones let it play later only when it started with the tap)
+        const d = await this.videoCall("GET", `/${id}/link`, null, "/api/file");
+        if (!d.url) { why = d.why; throw new Error("no link"); }
+        const res = await fetch(d.url);
+        if (!res.ok) throw new Error("sound " + res.status);
+        this.soundUrls.set(id, url = URL.createObjectURL(await res.blob()));
+      }
+      if (this.playing !== p) return; // stopped, or another one meanwhile
+      if (a.src !== url) {
+        a.src = url;
+        await new Promise((ok, no) => { a.onloadedmetadata = ok; a.onerror = () => { why = "format"; no(new Error("format")); }; });
+        // A recording doesn't know its own length until it was read to the end: without it, it can't jump
+        if (!Number.isFinite(a.duration)) await new Promise(ok => { const t = setTimeout(ok, 1500); a.ondurationchange = () => { if (Number.isFinite(a.duration)) { clearTimeout(t); ok(); } }; a.currentTime = 1e7; });
+      }
+      if (this.playing !== p) return;
+      a.currentTime = p.at;
+      await a.play();
+      if (this.playing !== p) return;
+      p.state = "on";
+    } catch (err) {
+      if (this.playing !== p) return;
+      this.playing = null;
+      APP.toast(why === "gone" ? "This voice message is no longer there" : why === "format" ? "This phone or browser can't play this recording" : "Couldn't play it. Check your internet and tap again.");
+    }
+    this.paintSounds();
+  }
+  wireSounds() {
+    document.addEventListener("click", (e) => {
+      const b = e.target.closest && e.target.closest(".vm-play"), id = b && b.closest(".vm-line").dataset.sound, p = this.playing;
+      if (!id) return;
+      if (p && p.id === id && p.state === "load") this.stopSound();
+      else if (p && p.id === id && p.state === "on") { p.state = "off"; this.player.pause(); this.paintSounds(); }
+      else if (APP.recordingNow()) APP.toast("Finish your recording first");
+      else this.playSound(id);
+    });
+    document.addEventListener("input", (e) => {
+      const r = e.target.closest && e.target.closest(".vm-seek"), p = this.playing;
+      if (!r) return;
+      const id = r.closest(".vm-line").dataset.sound, at = Number(r.value);
+      if (p && p.id === id && p.state === "on") { p.at = at; this.player.currentTime = at; }
+      else if (!p || p.state !== "load") { if (p && p.id !== id) this.player.pause(); this.playing = { id, state: "off", at }; }
+      this.paintSounds();
+    });
+  }
   // The words of a comment; a private one says so, and its "@" tags nobody
-  commentHtml(c) { return `<div class="st-text">${c.private ? esc(c.text) : this.tagHtml(c.text)}</div>${c.private ? `<div class="pv-mark">🔒 Only you</div>` : ""}`; }
+  commentHtml(c) { return `${c.sound ? this.soundHtml(c.sound) : `<div class="st-text">${c.private ? esc(c.text) : this.tagHtml(c.text)}</div>`}${c.private ? `<div class="pv-mark">🔒 Only you</div>` : ""}`; }
   withPrivate(comments, taskId) {
     const own = this.privates.get(taskId);
     return own ? comments.concat(own).sort((x, y) => x.at - y.at) : comments;
@@ -992,6 +1097,7 @@ class Team {
     list.innerHTML = comments.length ? comments.map(c => {
       return `<div class="st-comment" data-id="${esc(c.id)}">${this.avatarOf(c)}<div class="st-body"><div class="st-who"><b>${esc(this.nameOf(c.by, c.byName))}</b> · ${esc(this.ago(c.at))}${(c.by === me || owner) ? ` <button type="button" class="st-del" aria-label="Delete comment">Delete</button>` : ""}</div>${this.commentHtml(c)}</div></div>`;
     }).join("") : `<div class="st-empty">No comments yet.</div>`;
+    this.paintSounds();
     list.querySelectorAll(".st-del").forEach(b => b.addEventListener("click", () => this.deleteComment(b.closest(".st-comment").dataset.id, taskId)));
   }
   // The comment box in the task sheet and on the comments page
@@ -1179,7 +1285,7 @@ class Team {
     feed.mix = () => { const all = this.withPrivate(feed.team, taskId); feed.comments = last ? all.slice(-last) : all; onChange(); };
     this.feeds.add(feed);
     const stop = onSnapshot(query(collection(this.teamRef, "tasks", taskId, "comments"), orderBy("at", "asc"), ...(last ? [limitToLast(last)] : [])), (snap) => {
-      feed.team = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      feed.team = snap.docs.map(d => this.heard({ id: d.id, ...d.data() }));
       feed.loaded = true;
       feed.mix();
     }, (err) => { console.warn("Comments:", err.code || err); feed.loaded = true; feed.mix(); });
@@ -1201,7 +1307,7 @@ class Team {
     const { getDocs, collection, query, orderBy, limitToLast } = this.fb;
     const redraw = () => { clearTimeout(this.wordsTimer); this.wordsTimer = setTimeout(() => { if (APP.activityShown()) APP.render(); }, 30); };
     getDocs(query(collection(this.teamRef, "tasks", t.id, "comments"), orderBy("at", "asc"), limitToLast(1))).then(s => {
-      if (s.docs.length) { all.set(key, s.docs[0].data()); redraw(); }
+      if (s.docs.length) { all.set(key, this.heard(s.docs[0].data())); redraw(); }
     }).catch(err => { console.warn("Comments:", err.code || err); setTimeout(() => { all.delete(key); redraw(); }, 15000); });
     return null;
   }
@@ -1330,6 +1436,7 @@ class Team {
       const mine = c.by === me;
       return head + `<div class="st-comment${mine ? " mine" : ""}" data-id="${esc(c.id)}">${this.avatarOf(c)}<div class="st-body"><div class="st-who">${mine ? "" : `<b>${esc(this.nameOf(c.by, c.byName))}</b> · `}${esc(time(at))}${mine || owner ? ` <button type="button" class="st-del" aria-label="Delete comment" title="Delete">✕</button>` : ""}</div>${this.commentHtml(c)}</div></div>`;
     }).join("") + (f.comments.length ? "" : `<div class="st-empty">No comments yet.</div>`);
+    this.paintSounds();
     list.querySelectorAll(".st-del").forEach(b => b.addEventListener("click", () => this.deleteComment(b.closest(".st-comment").dataset.id, f.taskId)));
   }
   closeCommentsPage() {
@@ -1339,6 +1446,7 @@ class Team {
     this.page.unsub();
     this.page = null;
     pg.classList.remove("open");
+    this.stopSound();
     APP.drawVoice(); // (a comment being spoken waits)
     const el = $("focused-root-comments");
     if (el) el.focus({ preventScroll: true });
@@ -1356,10 +1464,10 @@ class Team {
     b.update(doc(this.teamRef, "tasks", taskId), { commentCount: increment(1), lastComment: { id: ref.id, at, by: this.user.uid, ...(Object.keys(tags).length ? { tags } : {}) } });
     ta.value = ""; ta.style.height = "auto";
     const quiet = APP.uploadingRoot(this.remoteTasks.get(taskId)); // (the others don't know this task yet)
-    if (!quiet) this.writeActivity([{ id: ref.id, type: "comment", taskId, title: String(this.remoteTasks.get(taskId).title || "").slice(0, 500), text: text.slice(0, 500) }]);
+    if (!quiet) this.writeActivity([{ id: ref.id, type: "comment", taskId, title: String(this.remoteTasks.get(taskId).title || "").slice(0, 500), text: this.heard({ text }).text.slice(0, 500) }]);
     try { await b.commit(); } catch (err) { ta.value = text; this.writeError(err); return; }
     const t = this.remoteTasks.get(taskId); // everyone assigned to it, who made it, and who is tagged; the others see the dot in TreeFlow
-    if (t && !quiet) this.tell([...new Set([...APP.effectivePeople(t), t.createdBy, ...tagged])].filter(u => u !== this.user.uid).map(u => ({ u, may: u === t.createdBy && !tagged.includes(u), kind: "comment", task: taskId, title: t.title, text })));
+    if (t && !quiet) this.tell([...new Set([...APP.effectivePeople(t), t.createdBy, ...tagged])].filter(u => u !== this.user.uid).map(u => ({ u, may: u === t.createdBy && !tagged.includes(u), kind: "comment", task: taskId, title: t.title, text: this.heard({ text }).text })));
   }
   // A private comment: only in this person's own space, so no count on the task, nothing in the activity, nobody told
   async addPrivate(ta, taskId) {
@@ -1372,8 +1480,11 @@ class Team {
   }
   async deleteComment(id, taskId, sure) {
     if (!taskId || (!sure && !confirm("Delete this comment?"))) return;
-    if ((this.privates.get(taskId) || []).some(c => c.id === id)) {
-      try { await this.fb.deleteDoc(this.fb.doc(this.db, "users", this.user.uid, "private", id)); } catch (err) { this.writeError(err); }
+    // Its sound goes with it
+    const own = this.privates.get(taskId) || [], c = [...own, ...this.comments, ...(this.page ? this.page.team : [])].find(c => c.id === id), sound = c && c.sound && c.sound.id;
+    const quietly = () => { if (!sound) return; if (this.playing && this.playing.id === sound) this.stopSound(); this.videoCall("DELETE", "/" + sound, null, "/api/file").catch(() => {}); };
+    if (own.some(c => c.id === id)) {
+      try { await this.fb.deleteDoc(this.fb.doc(this.db, "users", this.user.uid, "private", id)); quietly(); } catch (err) { this.writeError(err); }
       return;
     }
     const { writeBatch, doc, increment } = this.fb;
@@ -1382,7 +1493,7 @@ class Team {
     const t = this.remoteTasks.get(taskId);
     if (t) b.update(doc(this.teamRef, "tasks", taskId), { commentCount: increment(-1), ...(t.lastComment && t.lastComment.id === id ? { lastComment: null } : {}) });
     this.fb.deleteDoc(doc(this.teamRef, "activity", id)).catch(() => {});
-    try { await b.commit(); } catch (err) { this.writeError(err); }
+    try { await b.commit(); quietly(); } catch (err) { this.writeError(err); }
   }
 
   // ---------- backup (owner) ----------
