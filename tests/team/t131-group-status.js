@@ -1,9 +1,9 @@
 // Group by Status on the team site: a card sits in the group its status chip shows, whoever's tasks they are.
 const { chromium } = require('playwright');
-const { ok, wait, until, local, uidOf, shot, twoPeople, done } = require('./helpers');
+const { ok, wait, until, local, uidOf, shot, twoPeople, lettingFilter, done } = require('./helpers');
 (async () => {
   const browser = await chromium.launch();
-  const { A, B } = await twoPeople(browser);
+  const { A, B } = await twoPeople(browser); await lettingFilter(A, B);
   const ua = await uidOf(A), ub = await uidOf(B);
   await local(A, `const n = Date.now(), T = (id, title, x) => Object.assign({ id, title, parentId: null, completed: false, tagIds: [], createdAt: n, assigneeUid: null }, x);
     st.statusList = [{ id: 'open', name: 'Open', color: '#94a3b8' }, { id: 'planning', name: 'Planning', color: '#3b82f6' }, { id: 'st_d', name: 'Doing', color: '#ef4444' }, { id: 'review', name: 'In review', color: '#8b5cf6' }, { id: 'closed', name: 'Closed', color: '#10b981' }];

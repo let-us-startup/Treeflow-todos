@@ -48,6 +48,11 @@ async function twoPeople(browser) {
   await until(() => A.evaluate(() => Object.keys(window.__tfTeam.teamData.members).length === 2));
   return { A, B };
 }
+// Lets members filter and save views (off unless the owner allows it: t248)
+async function lettingFilter(A, B) {
+  await A.evaluate(() => window.__tfTeam.fb.updateDoc(window.__tfTeam.teamRef, { 'settings.perms.devFilters': true }));
+  await until(() => B.evaluate(() => !document.getElementById('btn-toggle-drawer').hidden));
+}
 function done(A, B) {
   ok(!A.errs.length && !B.errs.length, 'no page errors ' + JSON.stringify([A.errs, B.errs]));
   console.log(fails ? `${fails} FAILED` : 'ALL PASSED');
@@ -56,4 +61,4 @@ function done(A, B) {
 // A recording of its own for each task (the same file twice would show the "already in" note, and its AI waits): a few bytes in an empty box at the end
 let clips = 0;
 const own = (f) => { const b = Buffer.alloc(16); b.writeUInt32BE(16, 0); b.write('free', 4); b.writeUInt32BE(++clips, 8); b.writeUInt32BE(process.pid, 12); return { name: require('path').basename(f), mimeType: 'video/mp4', buffer: Buffer.concat([require('fs').readFileSync(f), b]) }; };
-module.exports = { own, ok, wait, until, person, gateText, titles, local, direct, uidOf, shot, twoPeople, done, URL, OWNER, DEV };
+module.exports = { own, ok, wait, until, person, gateText, titles, local, direct, uidOf, shot, twoPeople, lettingFilter, done, URL, OWNER, DEV };

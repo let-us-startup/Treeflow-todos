@@ -1,10 +1,10 @@
 // Team views: the owner hides groups and saves a "Today" team view; "Update for team" reaches everyone.
 // Team views have no icon (only private ones show 🔒). Members can hide groups on their own screen, but can't update the team view.
 const { chromium } = require('playwright');
-const { ok, wait, until, local, shot, twoPeople, done } = require('./helpers');
+const { ok, wait, until, local, shot, twoPeople, lettingFilter, done } = require('./helpers');
 (async () => {
   const browser = await chromium.launch();
-  const { A, B } = await twoPeople(browser);
+  const { A, B } = await twoPeople(browser); await lettingFilter(A, B);
   await local(A, `const iso = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
     const n = Date.now();
     st.tasks.push(
