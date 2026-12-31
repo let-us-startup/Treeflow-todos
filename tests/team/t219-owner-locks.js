@@ -1,9 +1,9 @@
 // 🔒 on everything only the owner has: the Claude label, the ⋯ menu, groups, a team view's name, priorities, statuses. A teammate sees none of it.
 const { chromium } = require('playwright');
-const { ok, wait, until, local, shot, twoPeople, done } = require('./helpers');
+const { ok, wait, until, local, shot, twoPeople, lettingFilter, done } = require('./helpers');
 const box = '#only-me-backdrop';
 (async () => {
-  const browser = await chromium.launch(), { A, B } = await twoPeople(browser);
+  const browser = await chromium.launch(), { A, B } = await twoPeople(browser); await lettingFilter(A, B);
   await A.route('**/api/claude', r => r.fulfill({ json: { ok: true } })); // (its server part: t218)
   await local(A, `[['a', 'Bank'], ['b', 'Milk']].forEach(([id, title], i) => st.tasks.push({ id, title, parentId: null, completed: false, tagIds: [], createdAt: Date.now() + i }));`);
   await until(() => B.evaluate(() => window.TreeFlowApp.getState().tasks.length === 2));

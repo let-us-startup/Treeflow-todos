@@ -38,7 +38,7 @@ const PERMS = [
   { key: "devDoNow", label: "Members can use Do it now", sub: "Needs “Members can change priorities” too. When off, only you see it", def: false },
   { key: "devSeeOverall", label: "Members can see Overall hours", sub: "In Workload and when picking a person. When off, only you see it", def: false },
   { key: "devAssign", label: "Members can assign tasks to anyone", sub: "When off, members can only take unassigned tasks or hand back their own", def: false },
-  { key: "devSaveViews", label: "Members can save their own views", def: true },
+  { key: "devFilters", label: "Members can filter and save their own views", sub: "When off, only you see the filter button and the + after the views", def: false },
   { key: "devEditTags", label: "Members can edit tags", def: false }
 ];
 const DEFAULT_SETTINGS = {
@@ -248,7 +248,6 @@ class Team {
       perm: (key) => (key === "devSeeTeam" ? (this.settings().perms || {}).devSeeTeam !== false : this.perm(key)),
       startSort: () => (this.settings().start || {}).prioSort || "manual",
       allowMembers: (key) => this.fb.updateDoc(this.teamRef, { ["settings.perms." + key]: true }).then(() => true, e => { this.writeError(e); return false; }),
-      canSaveViews: () => this.isOwner() || this.perm("devSaveViews"),
       canEditTags: () => this.isOwner() || this.perm("devEditTags"),
       canSeeTeamPage: () => this.canSeeTeamPage(),
       canAssignAny: () => this.perm("devAssign"),
@@ -1486,7 +1485,6 @@ class Team {
       if (this.syncedViews.get(v.id) === c) return;
       if (!v.scope) v.scope = "personal";
       if (v.scope === "team" && !owner) v.scope = "personal";
-      if (v.scope === "personal" && !owner && !this.perm("devSaveViews")) return;
       const data = plain(v); delete data.id; delete data.scope;
       const ref = v.scope === "team" ? doc(collection(this.teamRef, "views"), v.id) : doc(this.db, "users", uid, "views", v.id);
       this.syncedViews.set(v.id, canon(v));

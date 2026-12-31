@@ -147,6 +147,8 @@ const direct = (p, src) => p.evaluate(async (src) => { const T = window.__tfTeam
     if (scope) await p.check(`#saveview-scope input[value="${scope}"]`);
     await p.click('#btn-saveview-confirm'); await wait(250);
   };
+  await A.evaluate(() => window.__tfTeam.fb.updateDoc(window.__tfTeam.teamRef, { 'settings.perms.devFilters': true })); // off unless the owner allows it (t248)
+  await until(() => B.evaluate(() => !document.getElementById('btn-toggle-drawer').hidden));
   await openSave(A);
   ok(await A.evaluate(() => !document.getElementById('saveview-scope').hidden), 'owner gets the Team / Only me choice');
   await A.locator('#saveview-backdrop .modal').screenshot({ path: path.resolve(__dirname, '../../screenshots/team-saveview.png') });

@@ -25,7 +25,7 @@ const MP4 = path.resolve(__dirname, '../fixtures/clip.mp4');
   const D = '#task-desc-input', val = () => A.inputValue(D), high = () => A.$eval(D, e => e.clientHeight);
   ok((await val()).startsWith('My own note\n\nBackground\nPeople forget') && (await val()).endsWith(NOTE), 'in the box before Create, below my own words'); ok(await high() < 90, 'a few lines: ' + await high()); await shot(A, 't186-box'); await A.tap(D); await wait(150); ok(await high() > 120, 'a tap shows more'); await A.evaluate(() => document.activeElement.blur());
   await A.tap('#sheet-files .video-x'); await wait(250); ok(await val() === 'My own note' && await A.getAttribute(D, 'placeholder') === 'Add description', 'without the recording: only my own words'); await attach(); await until(async () => /What to do/.test(await val()), 9000);
-  await A.evaluate(() => document.getElementById('task-sheet-backdrop').click()); await wait(350); await open(); ok((await val()).split('What to do').length === 2, 'closed and opened: there once');
+  await A.evaluate(() => document.getElementById('task-sheet-backdrop').click()); await wait(350); await A.tap('#video-dock'); await wait(400); ok((await val()).split('What to do').length === 2, 'closed and opened: there once');
   await A.tap('#btn-save-task'); await wait(500);
   let d = await desc(A, 'Timer'); ok(d.startsWith('My own note\n\nBackground\nPeople forget') && d.endsWith(NOTE), 'below my own note: ' + d.slice(0, 40)); ok(await until(async () => await desc(B, 'Timer') === d), 'the team has it');
   await go(A, 'Timer'); const box = '.focused-root-card .brief-box ', h = () => A.$eval(box + '.focused-root-desc', e => e.clientHeight);
