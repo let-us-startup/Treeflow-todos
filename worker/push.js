@@ -28,7 +28,7 @@ const wants = (dev, kind) => (kind === "like" ? Boolean(dev.prefs.comment) : kin
 // The browsers' own push services: nothing else is ever called
 const HOSTS = /^(fcm\.googleapis\.com|([\w-]+\.)*push\.services\.mozilla\.com|([\w-]+\.)*push\.apple\.com|([\w-]+\.)*notify\.windows\.com)$/;
 const enc = new TextEncoder();
-const cut = (t, n) => { const c = [...String(t || "").replace(/\s+/g, " ").trim()]; return c.length > n ? c.slice(0, n - 1).join("") + "…" : c.join(""); };
+export const cut = (t, n) => { const c = [...String(t || "").replace(/\s+/g, " ").trim()]; return c.length > n ? c.slice(0, n - 1).join("") + "…" : c.join(""); };
 const b64 = (b) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const bytes = (t) => Uint8Array.from(atob(String(t).replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
 const join = (...parts) => { const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0)); let at = 0; parts.forEach((p) => { out.set(p, at); at += p.length; }); return out; };
@@ -267,7 +267,7 @@ async function aiState(env, uid, id) {
 
 // To each device of this person that wants this kind; at night it waits. → how many were sent or kept
 // heard: they follow the task, so a device that wants status changes has the milestone in that one already
-async function tell(env, uid, kind, { late, cheer, eve, ...note }, site, heard) {
+export async function tell(env, uid, kind, { late, cheer, eve, ...note }, site, heard) {
   let n = 0; // (late and cheer: only true right now, not in the morning. eve: the title in the morning; empty: not then)
   for (const { key } of await listAll(env, `push/${uid}/`)) {
     const o = await env.VIDEOS.get(key), dev = o && await o.json();
@@ -379,7 +379,7 @@ function allowed(endpoint, env) {
   try { const u = new URL(endpoint); return u.protocol === "https:" && !u.port && HOSTS.test(u.hostname) && String(endpoint).length < 1000; } catch (_) { return false; }
 }
 async function deviceKey(uid, endpoint) { return `push/${uid}/${b64(await crypto.subtle.digest("SHA-256", enc.encode(String(endpoint)))).slice(0, 32)}`; }
-async function listAll(env, prefix) {
+export async function listAll(env, prefix) {
   const out = [];
   let cursor;
   do { const l = await env.VIDEOS.list({ prefix, cursor }); out.push(...l.objects); cursor = l.truncated ? l.cursor : null; } while (cursor);

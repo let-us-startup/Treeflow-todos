@@ -20,7 +20,7 @@ async function person(browser, name) {
   const p = await ctx.newPage();
   p.errs = [];
   p.on('pageerror', e => p.errs.push(e.message));
-  p.on('console', m => { if (m.type() === 'error' && !/\/api\/(video|push|push\/plan)$/.test(m.location().url) && !/permission|PERMISSION|Write failed|net::ERR/.test(m.text())) p.errs.push(m.text()); });
+  p.on('console', m => { if (m.type() === 'error' && !/\/api\/(video|ask(\?.*)?|push|push\/plan)$/.test(m.location().url) && !/permission|PERMISSION|Write failed|net::ERR/.test(m.text())) p.errs.push(m.text()); });
   p.label = name; p.logs = [];
   p.on('console', m => p.logs.push(m.type() + ': ' + m.text().slice(0, 300)));
   return p;

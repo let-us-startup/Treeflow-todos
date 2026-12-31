@@ -37,7 +37,7 @@ const { ok, wait, until, local, shot, twoPeople, lettingFilter, done } = require
   ok(/Tap again/.test(await A.textContent('#btn-drawer-delete-view')), 'first tap asks to confirm');
   await A.click('#btn-drawer-delete-view'); await wait(300);
   ok(!(await A.evaluate(() => window.TreeFlowApp.getState().views.some(v => v.id === 'v-today'))), 'owner: deleted');
-  ok(await A.isHidden('#btn-drawer-delete-view'), 'back on a built-in view: no Delete');
+  ok(/^Delete view/.test(await A.textContent('#btn-drawer-delete-view')), 'back on a built-in view: Delete asks again from the start');
   ok(await until(async () => !(await B.evaluate(() => window.TreeFlowApp.getState().views.some(v => v.id === 'v-today')))), 'deleted for the member too');
   await browser.close();
   done(A, B);

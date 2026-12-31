@@ -6,12 +6,13 @@ import { files } from "./files.js"; //               /api/file…     attachment
 import { voice, subtasks, refine, writing, writeTask } from "./voice.js"; // /api/voice  a task from what you say; /api/subtasks  from its description; /api/refine  the typed text, written clearly; /api/writing  the same for a task that exists already, in the background
 import { push, morning, remind, arrived, aiDone } from "./push.js"; // /api/push…     notifications
 import { claude } from "./claude.js"; //             /api/claude…   the tasks the owner gives to Claude
+import { ask } from "./ask.js"; //                   /api/ask…      questions to people, without a task
 import { cost } from "./cost.js"; //                 /api/cost      what it costs (owner)
 
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    const part = /^\/api\/video(-file)?(\/|$)/.test(url.pathname) ? video : /^\/api\/file(-data)?\//.test(url.pathname) ? files : url.pathname === "/api/cost" ? cost : url.pathname === "/api/voice" ? voice : url.pathname === "/api/subtasks" ? subtasks : url.pathname === "/api/refine" ? refine : url.pathname.startsWith("/api/writing/") ? writing : /^\/api\/push(\/|$)/.test(url.pathname) ? push : /^\/api\/claude(\/|$)/.test(url.pathname) ? claude : null;
+    const part = /^\/api\/video(-file)?(\/|$)/.test(url.pathname) ? video : /^\/api\/file(-data)?\//.test(url.pathname) ? files : url.pathname === "/api/cost" ? cost : /^\/api\/ask(\/|$)/.test(url.pathname) ? ask : url.pathname === "/api/voice" ? voice : url.pathname === "/api/subtasks" ? subtasks : url.pathname === "/api/refine" ? refine : url.pathname.startsWith("/api/writing/") ? writing : /^\/api\/push(\/|$)/.test(url.pathname) ? push : /^\/api\/claude(\/|$)/.test(url.pathname) ? claude : null;
     if (url.pathname === "/share-recording") return Response.redirect(url.origin + "/?shared=1", 303); // normally sw.js answers this itself (a recording from the phone's Share menu)
     if (!part) return preview.fetch(request, env, ctx);
     try { return await part(request, env, url); } catch (err) {
