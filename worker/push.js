@@ -6,8 +6,9 @@
 //   POST   /api/push/test     { endpoint } one to this device
 //   POST   /api/push/plan     { people: { uid: { "2026-01-31": { n, min, late, list: [titles] } } } } the coming days, for the one at 8 in the morning
 //                              + tasks: { id: "start|due|repeat days|who did their part|day:who is done for that day" } (the open ones) and mine: { zone, list: { id: { time, on, days, set, title } }, off: [tasks they unfollowed], wake: { id: { at, title } } (hidden until then) }
-//   POST   /api/push          { items: [{ to: [uid], may: [those of them who can have unfollowed it], kind: task | comment | status, task, title, text, n, list: [titles], wait: ["video:<id>" | "file:<id>"] }] }
+//   POST   /api/push          { items: [{ to: [uid], may: [those of them who can have unfollowed it], kind: task | comment | like | status, task, title, text, n, list: [titles], wait: ["video:<id>" | "file:<id>"] }] }
 //                              status: + { status: its new name, over: finished, part: only their part of it, note, by: [whose work it finished] }
+//                              like: a 👍 on a comment (about: its id, text: its words), for whoever wrote it; the switch for comments is also for these
 //                              or { kind: cheer, who: uid, day, done, left, task, title }: this person finished something. When that reaches a milestone of their day, the whole team hears it
 //                              (wait: still being uploaded. The notification goes out when they are there, or after WAIT_MIN minutes without them.
 //                              held: <task id>: nobody else can see that task until everything is uploaded, so it waits for as long as that takes)
@@ -19,11 +20,11 @@
 // Storage: push/<uid>/<device>, push-held/<uid>/<device>/<time>-<random>, push-plan, push-remind/<uid> (their reminders), push-reminded/<uid> (what rang), push-unfollow/<uid>, push-cheer/<uid> (the last milestone the team heard of), push-wait/<time>-<random> (waiting for an upload), push-hidden/<uid>/<task> (not shared yet), push-away/<uid>/<device> (minimized while AI works), and the keys, made once, in keys/push.
 import { json, member, TEAM } from "./video.js";
 import { writingKey } from "./voice.js";
-const KINDS = ["task", "comment", "status"], NIGHT = [21, 8], MAX_ITEMS = 20, MAX_DEVICES = 8, WAIT_MIN = 10, HELD_DAYS = 8;
+const KINDS = ["task", "comment", "like", "status"], NIGHT = [21, 8], MAX_ITEMS = 20, MAX_DEVICES = 8, WAIT_MIN = 10, HELD_DAYS = 8;
 // What the whole team hears about a person's day, each at most once a day: 0 = their first finished task, then how much of today's tasks is done, in %.
 // (To change them, change this list. The words are in cheerWords.)
 const MILESTONES = [0, 50, 100];
-const wants = (dev, kind) => (kind === "status" || kind === "team" ? dev.prefs[kind] !== false : Boolean(dev.prefs[kind])); // (these two are on until someone turns them off)
+const wants = (dev, kind) => (kind === "like" ? Boolean(dev.prefs.comment) : kind === "status" || kind === "team" ? dev.prefs[kind] !== false : Boolean(dev.prefs[kind])); // (these two are on until someone turns them off)
 // The browsers' own push services: nothing else is ever called
 const HOSTS = /^(fcm\.googleapis\.com|([\w-]+\.)*push\.services\.mozilla\.com|([\w-]+\.)*push\.apple\.com|([\w-]+\.)*notify\.windows\.com)$/;
 const enc = new TextEncoder();
@@ -144,6 +145,7 @@ export async function push(request, env, url) {
 function noteOf(it, from) {
   const title = cut(it.title, 120), text = cut(it.text, 180), n = Math.max(1, Math.min(999, Number(it.n) || 1)), task = String(it.task || "").slice(0, 200);
   if (it.kind === "comment") return { title: `${from} on “${cut(title, 60)}”`, body: text, task, comments: true, tag: "comment-" + task };
+  if (it.kind === "like") return { title: `${from} reacted 👍 to your comment`, body: [text, title].filter(Boolean).join("\n"), task, comments: true, tag: `like-${task}-${cut(it.about, 60)}` };
   // Several: every one by name, each on its own line
   const list = (Array.isArray(it.list) ? it.list : []).slice(0, 40).map((x) => cut(x, 60)).filter(Boolean);
   if (it.kind === "status") {

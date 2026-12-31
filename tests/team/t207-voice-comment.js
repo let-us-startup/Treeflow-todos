@@ -13,7 +13,7 @@ const { ok, wait, until, local, shot, twoPeople, done } = require('./helpers');
   // ---- the whole way
   ai.comment = 'Can @Dev test the refund page by Friday? I fixed the  Pay button.';
   await open('Pay'); ok(await until(() => A.isVisible(P + '.talk-mic')) && await fits(), 'the microphone is in the comment box'); await shot(A, 't207-box');
-  await speak(); ok(/^0:0\d ✕ Done$/.test(await bar()) && !(await A.isVisible(P + 'textarea')) && !(await A.isVisible(P + '.st-new > .btn')) && await fits(), 'speaking: the bar takes the place of the box: ' + await bar());
+  await speak(); ok(/^0:0\d ✕ ✨ Write as text Send voice$/.test(await bar()) && !(await A.isVisible(P + 'textarea')) && !(await A.isVisible(P + '.st-new > .btn')) && await fits(), 'speaking: the bar takes the place of the box: ' + await bar());
   ok(await until(() => A.$$eval(P + '.v-level i', l => l.some(x => parseFloat(x.style.transform.slice(7)) > 0.1)), 5000), 'the bars move with the voice'); await shot(A, 't207-rec');
   let go; ai.hold = new Promise(r => { go = r; }); await A.locator(P + '.v-done').tap(); ok(await until(async () => /Writing the comment/.test(await bar())), 'writing'); await shot(A, 't207-busy'); go(); ai.hold = null;
   const said = 'Can Dev test the refund page by Friday? I fixed the Pay button.'; ok(await until(async () => await val() === said) && await A.isVisible(P + 'textarea') && !(await A.isVisible(P + '.voice-bar')), 'in the box, nobody tagged by accident: ' + await val()); await shot(A, 't207-text');

@@ -9,7 +9,7 @@ const { ok, wait, until, local, shot, twoPeople, done } = require('./helpers');
   // how long the sound sent to the AI really is
   const length = async () => { const d = ai.calls.filter(c => c.parts && c.parts[0].inlineData).pop().parts[0].inlineData; return A.evaluate(async ({ data, mimeType }) => { const c = new AudioContext(), b = await c.decodeAudioData(await (await fetch(`data:${mimeType};base64,${data}`)).arrayBuffer()); c.close(); return b.duration; }, d); };
   const secs = async (at) => { const [m, s] = (await A.innerText(at + ' .v-time')).split(':').map(Number); return m * 60 + s; };
-  const fits = (at) => A.evaluate((at) => { const bar = document.querySelector(at), r = bar.getBoundingClientRect(), k = [...bar.children].map(e => e.getBoundingClientRect()).filter(x => x.width); return r.height <= 62 && k.every((x, i) => x.right <= r.right + 1 && x.left >= r.left && (!i || x.left >= k[i - 1].right - 1)); }, at);
+  const fits = (at) => A.evaluate((at) => { const bar = document.querySelector(at), r = bar.getBoundingClientRect(), two = bar.querySelector('.v-ways'), k = [...bar.children].filter(x => x !== two).map(e => e.getBoundingClientRect()).filter(x => x.width); return r.height <= (two ? 112 : 62) && k.every((x, i) => x.right <= r.right + 1 && x.left >= r.left && (!i || x.left >= k[i - 1].right - 1)); }, at);
   const P = '#comments-page .voice-bar';
   const whole = async (bar, mic, name, filled) => {
     await until(() => A.isVisible(mic)); await A.locator(mic).tap(); await A.waitForSelector(bar + ' .v-pause'); await wait(1300); ok(await fits(bar), name + ': the pause button fits'); await shot(A, `t210-${name}-rec`);

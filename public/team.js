@@ -32,6 +32,7 @@ const PREFS = [
 ];
 const PERMS = [
   { key: "devSeeTeam", label: "Members can see the Team tab", sub: "When off, only you see Team and Workload", def: true },
+  { key: "devSeeGoals", label: "Members can see the Goals box", sub: "When off, only you see Goals above the lists in Execute", def: true },
   { key: "devDeleteOwn", label: "Members can delete tasks they created", def: true },
   { key: "devDeleteAny", label: "Members can delete anyone's tasks", def: false },
   { key: "devReorderPrio", label: "Members can change priorities", sub: "When off, everyone follows your order and only you can star, add and reorder", def: false },
@@ -156,6 +157,11 @@ async function start() {
   new Team(fb).init();
 }
 
+// Voice messages: see heard()
+const VOICE_TEXT = /^🎤 Voice message (\d+):(\d\d) \[voice:([a-f0-9]{32})\]$/, soundClock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s) % 60).padStart(2, "0")}`;
+const VM_PLAY = `<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M4.5 2.3v11.4a.6.6 0 0 0 .9.5l9-5.7a.6.6 0 0 0 0-1l-9-5.7a.6.6 0 0 0-.9.5z"></path></svg>`;
+const VM_PAUSE = `<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="3" y="2" width="3.5" height="12" rx="1"></rect><rect x="9.5" y="2" width="3.5" height="12" rx="1"></rect></svg>`;
+const VM_SILENT = "data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQIAAAAAAA==";
 // The box to write a comment in: 🔒 makes it private
 const COMMENT_BOX = `<div class="pv-note" role="status" hidden>🔒 Only you will see this</div><div class="pv-box"><textarea class="input" rows="1" maxlength="2000" placeholder="Comment, @ to tag" aria-label="Write a comment"></textarea><button type="button" class="pv-lock" aria-pressed="false" aria-label="Private comment" title="Private: only you will see it"><span>🔒</span></button></div><button type="button" class="btn btn-primary">Send</button>`;
 class Team {
@@ -213,6 +219,7 @@ class Team {
         this.fb.GoogleAuthProvider.credential(JSON.stringify({ sub: "uid-" + lower(email).replace(/[^a-z0-9]/g, ""), email, email_verified: true, name: name || email.split("@")[0] })));
     }
     this.teamRef = this.fb.doc(this.db, "teams", TEAM_ID);
+    this.wireSounds();
     // The app hooks
     APP.team = {
       onLocalSave: () => this.onLocalSave(),
@@ -225,6 +232,8 @@ class Team {
       file: (method, path) => this.videoCall(method, path, null, "/api/file"),
       sendFile: (job, onSent, onStart) => this.sendUp("/api/file/" + job.id, job.blob, { "Content-Type": job.type || "application/octet-stream", "X-File-Name": encodeURIComponent(job.name) }, onSent, onStart),
       token: () => this.user.getIdToken(),
+      sendSound: (taskId, id, sec, lock) => this.sendSound(taskId, id, sec, lock),
+      stopSound: () => this.stopSound(),
       voice: (sound, day, comment) => this.voice(sound, day, comment),
       subtasks: (task) => this.subtasksOf(task),
       refine: (task) => this.refineTask(task),
@@ -247,10 +256,10 @@ class Team {
         this.personalViews = [...this.personalViews.filter(x => x.id !== v.id), { ...plain(v), scope: "personal", builtin: false }];
         this.movedViews.add(v.id);
       },
-      // (the Team tab is on until it's switched off, also in teams from before the switch)
-      perm: (key) => (key === "devSeeTeam" ? (this.settings().perms || {}).devSeeTeam !== false : this.perm(key)),
+      // (the Team tab and Goals are on until they're switched off, also in teams from before the switch)
+      perm: (key) => (key === "devSeeTeam" || key === "devSeeGoals" ? (this.settings().perms || {})[key] !== false : this.perm(key)),
       startSort: () => (this.settings().start || {}).prioSort || "manual",
-      allowMembers: (key) => this.fb.updateDoc(this.teamRef, { ["settings.perms." + key]: true }).then(() => true, e => { this.writeError(e); return false; }),
+      allowMembers: (key, on = true) => this.fb.updateDoc(this.teamRef, { ["settings.perms." + key]: on }).then(() => true, e => { this.writeError(e); return false; }),
       canEditTags: () => this.isOwner() || this.perm("devEditTags"),
       canSeeTeamPage: () => this.canSeeTeamPage(),
       canAssignAny: () => this.perm("devAssign"),
@@ -488,7 +497,7 @@ class Team {
     }, (err) => this.listenError(err, "extra")));
     // Their private comments (🔒), kept in their own space: the rules let nobody else read it
     this.unsubs.push(onSnapshot(collection(this.db, "users", this.user.uid, "private"), (snap) => {
-      const by = this.user.uid, all = snap.docs.map(d => ({ ...d.data(), id: d.id, by, private: true })).sort((x, y) => x.at - y.at);
+      const by = this.user.uid, all = snap.docs.map(d => this.heard({ ...d.data(), id: d.id, by, private: true })).sort((x, y) => x.at - y.at);
       this.privates = new Map();
       all.forEach(c => { if (!this.privates.has(c.taskId)) this.privates.set(c.taskId, []); this.privates.get(c.taskId).push(c); });
       this.feeds.forEach(f => { if (f.loaded) f.mix(); });
@@ -565,6 +574,9 @@ class Team {
     this.stopActivity();
     this.closeCommentsPage();
     this.commentDrafts.clear();
+    this.stopSound();
+    (this.soundUrls || new Map()).forEach(u => URL.revokeObjectURL(u));
+    this.soundUrls = null;
     this.privates.clear();
     this.reminders.clear();
     this.given.clear();
@@ -670,6 +682,7 @@ class Team {
     this.veil();
     const { tasks, trash } = this.sorted();
     if (this.sheetTaskId) setTimeout(() => this.renderSheetTeam(), 0);
+    if (this.page) this.drawLikes($("comments-page"));
     this.claudeMark = null;
     if (this.given.size) this.claudeSoon();
     APP.applyRemote(st => {
@@ -934,13 +947,14 @@ class Team {
     this.wireComposer(box, () => this.sheetTaskId);
     const { onSnapshot, collection, query, orderBy } = this.fb;
     this.commentUnsub = onSnapshot(query(collection(this.teamRef, "tasks", taskId, "comments"), orderBy("at", "asc")), (snap) => {
-      this.comments = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      this.comments = snap.docs.map(d => this.heard({ id: d.id, ...d.data() }));
       this.commentsLoaded = true;
       this.renderSheetTeam();
     }, (err) => { console.warn("Comments:", err.code || err); this.commentsLoaded = true; this.renderSheetTeam(); });
     this.renderSheetTeam();
   }
   stopComments() {
+    if (this.sheetTaskId) this.stopSound();
     if (this.commentUnsub) { try { this.commentUnsub(); } catch (_) {} }
     this.commentUnsub = null;
     this.sheetTaskId = null;
@@ -981,8 +995,136 @@ class Team {
     const m = this.teamData.members[c.by] || { name: c.byName };
     return `<span class="team-avatar">${m.photo ? `<img src="${esc(m.photo)}" alt="" referrerpolicy="no-referrer" />` : esc(initials(m.name || c.byName, m.email))}</span>`;
   }
+  // ---------- voice messages ----------
+  // The comment of a voice message is a text that names its sound file, so that it is kept like any other comment.
+  // Everywhere else it reads "🎤 Voice message · 0:12"
+  heard(c) {
+    const m = VOICE_TEXT.exec(c.text || "");
+    return m ? { ...c, text: `🎤 Voice message · ${m[1]}:${m[2]}`, sound: { id: m[3], sec: Number(m[1]) * 60 + Number(m[2]) } } : c;
+  }
+  // The file is uploaded already. true: it is in the comments
+  async sendSound(taskId, id, sec, lock) {
+    const s = Math.max(1, Math.round(sec)), box = { value: `🎤 Voice message ${soundClock(s)} [voice:${id}]`, style: {} };
+    if (lock) await this.addPrivate(box, taskId); else await this.addComment(box, taskId);
+    return !box.value;
+  }
+  soundHtml(s) {
+    return `<div class="vm-line" data-sound="${s.id}" data-sec="${s.sec}"><button type="button" class="vm-play" aria-label="Play voice message">${VM_PLAY}</button><input type="range" class="vm-seek" min="0" max="${s.sec}" step="0.1" value="0" aria-label="Where in the voice message"><span class="vm-time">${soundClock(s.sec)}</span></div>`;
+  }
+  // One plays at a time. this.playing = { id, state: "load" | "on" | "off", at }: kept when the list is drawn again
+  paintSounds() {
+    const p = this.playing;
+    document.querySelectorAll(".vm-line").forEach(el => {
+      const mine = p && p.id === el.dataset.sound, on = mine && p.state !== "off", b = el.querySelector(".vm-play"), look = on ? "on" : "off", sec = Number(el.dataset.sec), at = mine ? Math.min(sec, p.at) : 0;
+      el.classList.toggle("loading", Boolean(mine && p.state === "load"));
+      if ((b.dataset.look || "off") !== look) { b.dataset.look = look; b.innerHTML = on ? VM_PAUSE : VM_PLAY; b.setAttribute("aria-label", on ? "Pause voice message" : "Play voice message"); }
+      const seek = el.querySelector(".vm-seek");
+      seek.value = at;
+      seek.style.setProperty("--heard", `${at / sec * 100}%`);
+      el.querySelector(".vm-time").textContent = soundClock(mine && (on || at) ? at : sec);
+    });
+  }
+  stopSound() {
+    if (!this.playing) return;
+    this.playing = null;
+    this.player.pause();
+    this.paintSounds();
+  }
+  async playSound(id, from) {
+    if (!this.player) {
+      const a = this.player = new Audio(), tick = () => { if (this.playing && this.playing.state === "on") { this.playing.at = a.currentTime; this.paintSounds(); } };
+      a.addEventListener("timeupdate", tick);
+      a.addEventListener("ended", () => { if (this.playing && this.playing.state === "on") { this.playing.state = "off"; this.playing.at = 0; this.paintSounds(); } });
+      a.addEventListener("pause", () => { if (this.playing && this.playing.state === "on" && !a.ended) { this.playing.state = "off"; this.paintSounds(); } }); // (a call came in)
+    }
+    const a = this.player, was = this.playing, p = this.playing = { id, state: "load", at: from !== undefined ? from : was && was.id === id ? was.at : 0 };
+    this.soundUrls = this.soundUrls || new Map();
+    a.pause();
+    this.paintSounds();
+    let url = this.soundUrls.get(id), why = "";
+    try {
+      if (!url) {
+        a.src = VM_SILENT; a.play().catch(() => {}); // (iPhones let it play later only when it started with the tap)
+        const d = await this.videoCall("GET", `/${id}/link`, null, "/api/file");
+        if (!d.url) { why = d.why; throw new Error("no link"); }
+        const res = await fetch(d.url);
+        if (!res.ok) throw new Error("sound " + res.status);
+        this.soundUrls.set(id, url = URL.createObjectURL(await res.blob()));
+      }
+      if (this.playing !== p) return; // stopped, or another one meanwhile
+      if (a.src !== url) {
+        a.src = url;
+        await new Promise((ok, no) => { a.onloadedmetadata = ok; a.onerror = () => { why = "format"; no(new Error("format")); }; });
+        // A recording doesn't know its own length until it was read to the end: without it, it can't jump
+        if (!Number.isFinite(a.duration)) await new Promise(ok => { const t = setTimeout(ok, 1500); a.ondurationchange = () => { if (Number.isFinite(a.duration)) { clearTimeout(t); ok(); } }; a.currentTime = 1e7; });
+      }
+      if (this.playing !== p) return;
+      a.currentTime = p.at;
+      await a.play();
+      if (this.playing !== p) return;
+      p.state = "on";
+    } catch (err) {
+      if (this.playing !== p) return;
+      this.playing = null;
+      APP.toast(why === "gone" ? "This voice message is no longer there" : why === "format" ? "This phone or browser can't play this recording" : "Couldn't play it. Check your internet and tap again.");
+    }
+    this.paintSounds();
+  }
+  wireSounds() {
+    document.addEventListener("click", (e) => {
+      const b = e.target.closest && e.target.closest(".vm-play"), id = b && b.closest(".vm-line").dataset.sound, p = this.playing;
+      if (!id) return;
+      if (p && p.id === id && p.state === "load") this.stopSound();
+      else if (p && p.id === id && p.state === "on") { p.state = "off"; this.player.pause(); this.paintSounds(); }
+      else if (APP.recordingNow()) APP.toast("Finish your recording first");
+      else this.playSound(id);
+    });
+    document.addEventListener("input", (e) => {
+      const r = e.target.closest && e.target.closest(".vm-seek"), p = this.playing;
+      if (!r) return;
+      const id = r.closest(".vm-line").dataset.sound, at = Number(r.value);
+      if (p && p.id === id && p.state === "on") { p.at = at; this.player.currentTime = at; }
+      else if (!p || p.state !== "load") { if (p && p.id !== id) this.player.pause(); this.playing = { id, state: "off", at }; }
+      this.paintSounds();
+    });
+  }
   // The words of a comment; a private one says so, and its "@" tags nobody
-  commentHtml(c) { return `<div class="st-text">${c.private ? esc(c.text) : this.tagHtml(c.text)}</div>${c.private ? `<div class="pv-mark">🔒 Only you</div>` : ""}`; }
+  commentHtml(c) { return `${c.sound ? this.soundHtml(c.sound) : `<div class="st-text">${c.private ? esc(c.text) : this.tagHtml(c.text)}</div>`}${c.private ? `<div class="pv-mark">🔒 Only you</div>` : ""}`; }
+  // 👍 below a comment, with who tapped it. Kept on the task as likes: { comment: { person: when } }, because the rules let nobody change a comment
+  likeHtml(c, taskId) { return c.private ? "" : `<button type="button" class="lk-btn" data-like="${esc(c.id)}" data-task="${esc(taskId)}" data-by="${esc(c.by)}">${this.likeWords(c.id, taskId)}</button>`; }
+  likersOf(id, taskId) {
+    const me = this.user.uid, by = (((this.remoteTasks.get(taskId) || {}).likes || {})[id]) || {};
+    return Object.keys(by).sort((x, y) => (y === me) - (x === me) || by[x] - by[y]);
+  }
+  likeWords(id, taskId) { return `<i aria-hidden="true">👍</i>${this.likersOf(id, taskId).map((u, i, all) => `<span>${esc(this.nameOf(u).split(" ")[0])}${i < all.length - 1 ? "," : ""}</span>`).join("")}`; }
+  wireLikes(list) {
+    list.querySelectorAll(".lk-btn").forEach(b => b.addEventListener("click", () => this.likeComment(b.dataset.like, b.dataset.task, b.dataset.by)));
+    this.drawLikes(list);
+  }
+  // Only the buttons, so that the comments themselves stay as they are
+  drawLikes(box) {
+    if (!this.user) return;
+    box.querySelectorAll(".lk-btn").forEach(b => {
+      const who = this.likersOf(b.dataset.like, b.dataset.task), mine = who.includes(this.user.uid), words = this.likeWords(b.dataset.like, b.dataset.task);
+      if (b.lkWords !== words) { b.innerHTML = words; b.lkWords = words; }
+      b.classList.toggle("on", mine);
+      b.setAttribute("aria-pressed", String(mine));
+      b.setAttribute("aria-label", "React with 👍" + (who.length ? ". From: " + who.map(u => this.nameOf(u)).join(", ") : ""));
+      b.title = mine ? "Take back your 👍" : "React with 👍";
+    });
+  }
+  async likeComment(id, taskId, by) {
+    const t = this.remoteTasks.get(taskId), me = this.user.uid, on = !this.likersOf(id, taskId).includes(me);
+    if (!t) return;
+    const { updateDoc, doc, deleteField } = this.fb;
+    this.sent.delete(taskId); // (a change made just before doesn't hold this one back)
+    const saved = updateDoc(doc(this.teamRef, "tasks", taskId), { [`likes.${id}.${me}`]: on ? Date.now() : deleteField() });
+    try { await saved; } catch (err) { this.writeError(err); return; }
+    this.liked = this.liked || new Set(); // tapped again and again: its writer hears it once
+    if (!on || by === me || this.liked.has(id) || !this.likersOf(id, taskId).includes(me)) return;
+    const c = [...(this.page ? this.page.team : []), ...this.comments].find(x => x.id === id);
+    this.tell([{ u: by, may: by === t.createdBy, kind: "like", about: id, task: taskId, title: t.title, text: c ? c.text : "" }]);
+  }
   withPrivate(comments, taskId) {
     const own = this.privates.get(taskId);
     return own ? comments.concat(own).sort((x, y) => x.at - y.at) : comments;
@@ -990,9 +1132,11 @@ class Team {
   renderCommentList(list, comments, taskId) {
     const owner = this.isOwner(), me = this.user.uid;
     list.innerHTML = comments.length ? comments.map(c => {
-      return `<div class="st-comment" data-id="${esc(c.id)}">${this.avatarOf(c)}<div class="st-body"><div class="st-who"><b>${esc(this.nameOf(c.by, c.byName))}</b> · ${esc(this.ago(c.at))}${(c.by === me || owner) ? ` <button type="button" class="st-del" aria-label="Delete comment">Delete</button>` : ""}</div>${this.commentHtml(c)}</div></div>`;
+      return `<div class="st-comment" data-id="${esc(c.id)}">${this.avatarOf(c)}<div class="st-body"><div class="st-who"><b>${esc(this.nameOf(c.by, c.byName))}</b> · ${esc(this.ago(c.at))}${(c.by === me || owner) ? ` <button type="button" class="st-del" aria-label="Delete comment">Delete</button>` : ""}</div>${this.commentHtml(c)}</div>${this.likeHtml(c, taskId)}</div>`;
     }).join("") : `<div class="st-empty">No comments yet.</div>`;
+    this.paintSounds();
     list.querySelectorAll(".st-del").forEach(b => b.addEventListener("click", () => this.deleteComment(b.closest(".st-comment").dataset.id, taskId)));
+    this.wireLikes(list);
   }
   // The comment box in the task sheet and on the comments page
   wireComposer(box, taskIdOf) {
@@ -1179,7 +1323,7 @@ class Team {
     feed.mix = () => { const all = this.withPrivate(feed.team, taskId); feed.comments = last ? all.slice(-last) : all; onChange(); };
     this.feeds.add(feed);
     const stop = onSnapshot(query(collection(this.teamRef, "tasks", taskId, "comments"), orderBy("at", "asc"), ...(last ? [limitToLast(last)] : [])), (snap) => {
-      feed.team = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+      feed.team = snap.docs.map(d => this.heard({ id: d.id, ...d.data() }));
       feed.loaded = true;
       feed.mix();
     }, (err) => { console.warn("Comments:", err.code || err); feed.loaded = true; feed.mix(); });
@@ -1201,7 +1345,7 @@ class Team {
     const { getDocs, collection, query, orderBy, limitToLast } = this.fb;
     const redraw = () => { clearTimeout(this.wordsTimer); this.wordsTimer = setTimeout(() => { if (APP.activityShown()) APP.render(); }, 30); };
     getDocs(query(collection(this.teamRef, "tasks", t.id, "comments"), orderBy("at", "asc"), limitToLast(1))).then(s => {
-      if (s.docs.length) { all.set(key, s.docs[0].data()); redraw(); }
+      if (s.docs.length) { all.set(key, this.heard(s.docs[0].data())); redraw(); }
     }).catch(err => { console.warn("Comments:", err.code || err); setTimeout(() => { all.delete(key); redraw(); }, 15000); });
     return null;
   }
@@ -1328,9 +1472,11 @@ class Team {
       day = d;
       if (e) return head + `<div class="ch-event">${esc(this.nameOf(e.by, e.byName).split(" ")[0])} ${esc(words(e))} · ${esc(time(at))}</div>`;
       const mine = c.by === me;
-      return head + `<div class="st-comment${mine ? " mine" : ""}" data-id="${esc(c.id)}">${this.avatarOf(c)}<div class="st-body"><div class="st-who">${mine ? "" : `<b>${esc(this.nameOf(c.by, c.byName))}</b> · `}${esc(time(at))}${mine || owner ? ` <button type="button" class="st-del" aria-label="Delete comment" title="Delete">✕</button>` : ""}</div>${this.commentHtml(c)}</div></div>`;
+      return head + `<div class="st-comment${mine ? " mine" : ""}" data-id="${esc(c.id)}">${this.avatarOf(c)}<div class="st-body"><div class="st-who">${mine ? "" : `<b>${esc(this.nameOf(c.by, c.byName))}</b> · `}${esc(time(at))}${mine || owner ? ` <button type="button" class="st-del" aria-label="Delete comment" title="Delete">✕</button>` : ""}</div>${this.commentHtml(c)}</div>${this.likeHtml(c, f.taskId)}</div>`;
     }).join("") + (f.comments.length ? "" : `<div class="st-empty">No comments yet.</div>`);
+    this.paintSounds();
     list.querySelectorAll(".st-del").forEach(b => b.addEventListener("click", () => this.deleteComment(b.closest(".st-comment").dataset.id, f.taskId)));
+    this.wireLikes(list);
   }
   closeCommentsPage() {
     if (!this.page) return;
@@ -1339,6 +1485,7 @@ class Team {
     this.page.unsub();
     this.page = null;
     pg.classList.remove("open");
+    this.stopSound();
     APP.drawVoice(); // (a comment being spoken waits)
     const el = $("focused-root-comments");
     if (el) el.focus({ preventScroll: true });
@@ -1356,10 +1503,10 @@ class Team {
     b.update(doc(this.teamRef, "tasks", taskId), { commentCount: increment(1), lastComment: { id: ref.id, at, by: this.user.uid, ...(Object.keys(tags).length ? { tags } : {}) } });
     ta.value = ""; ta.style.height = "auto";
     const quiet = APP.uploadingRoot(this.remoteTasks.get(taskId)); // (the others don't know this task yet)
-    if (!quiet) this.writeActivity([{ id: ref.id, type: "comment", taskId, title: String(this.remoteTasks.get(taskId).title || "").slice(0, 500), text: text.slice(0, 500) }]);
+    if (!quiet) this.writeActivity([{ id: ref.id, type: "comment", taskId, title: String(this.remoteTasks.get(taskId).title || "").slice(0, 500), text: this.heard({ text }).text.slice(0, 500) }]);
     try { await b.commit(); } catch (err) { ta.value = text; this.writeError(err); return; }
     const t = this.remoteTasks.get(taskId); // everyone assigned to it, who made it, and who is tagged; the others see the dot in TreeFlow
-    if (t && !quiet) this.tell([...new Set([...APP.effectivePeople(t), t.createdBy, ...tagged])].filter(u => u !== this.user.uid).map(u => ({ u, may: u === t.createdBy && !tagged.includes(u), kind: "comment", task: taskId, title: t.title, text })));
+    if (t && !quiet) this.tell([...new Set([...APP.effectivePeople(t), t.createdBy, ...tagged])].filter(u => u !== this.user.uid).map(u => ({ u, may: u === t.createdBy && !tagged.includes(u), kind: "comment", task: taskId, title: t.title, text: this.heard({ text }).text })));
   }
   // A private comment: only in this person's own space, so no count on the task, nothing in the activity, nobody told
   async addPrivate(ta, taskId) {
@@ -1372,17 +1519,20 @@ class Team {
   }
   async deleteComment(id, taskId, sure) {
     if (!taskId || (!sure && !confirm("Delete this comment?"))) return;
-    if ((this.privates.get(taskId) || []).some(c => c.id === id)) {
-      try { await this.fb.deleteDoc(this.fb.doc(this.db, "users", this.user.uid, "private", id)); } catch (err) { this.writeError(err); }
+    // Its sound goes with it
+    const own = this.privates.get(taskId) || [], c = [...own, ...this.comments, ...(this.page ? this.page.team : [])].find(c => c.id === id), sound = c && c.sound && c.sound.id;
+    const quietly = () => { if (!sound) return; if (this.playing && this.playing.id === sound) this.stopSound(); this.videoCall("DELETE", "/" + sound, null, "/api/file").catch(() => {}); };
+    if (own.some(c => c.id === id)) {
+      try { await this.fb.deleteDoc(this.fb.doc(this.db, "users", this.user.uid, "private", id)); quietly(); } catch (err) { this.writeError(err); }
       return;
     }
-    const { writeBatch, doc, increment } = this.fb;
+    const { writeBatch, doc, increment, deleteField } = this.fb;
     const b = writeBatch(this.db);
     b.delete(doc(this.teamRef, "tasks", taskId, "comments", id));
     const t = this.remoteTasks.get(taskId);
-    if (t) b.update(doc(this.teamRef, "tasks", taskId), { commentCount: increment(-1), ...(t.lastComment && t.lastComment.id === id ? { lastComment: null } : {}) });
+    if (t) b.update(doc(this.teamRef, "tasks", taskId), { commentCount: increment(-1), ...(t.lastComment && t.lastComment.id === id ? { lastComment: null } : {}), ...(t.likes && t.likes[id] ? { [`likes.${id}`]: deleteField() } : {}) });
     this.fb.deleteDoc(doc(this.teamRef, "activity", id)).catch(() => {});
-    try { await b.commit(); } catch (err) { this.writeError(err); }
+    try { await b.commit(); quietly(); } catch (err) { this.writeError(err); }
   }
 
   // ---------- backup (owner) ----------
@@ -1631,7 +1781,7 @@ class Team {
   }
   // What still has to be told is kept on this device, so that no internet or a closed app loses nothing
   waitNews(list, gone) {
-    const key = (n) => [n.kind, n.u || n.who, n.task, n.text || ""].join(" "), was = this.waiting(), old = was.filter(n => !list.some(x => key(x) === key(n)));
+    const key = (n) => [n.kind, n.u || n.who, n.task, n.about || n.text || ""].join(" "), was = this.waiting(), old = was.filter(n => !list.some(x => key(x) === key(n)));
     if (!gone) list.forEach(n => { const x = n.from && was.find(x => key(x) === key(n)); if (x && x.from) n.from = x.from; }); // (changed twice: what it was before the first time)
     try { localStorage.setItem(PUSH_WAIT, JSON.stringify({ uid: this.user.uid, list: gone ? old : [...old, ...list.map(n => ({ ...n, at: Date.now() }))].slice(-200) })); } catch (_) {}
   }
@@ -1654,6 +1804,7 @@ class Team {
     all.forEach((n, i) => {
       const t = tasks.get(n.task), last = n.kind === "status" || n.kind === "cheer";
       if (!t || (n.kind === "task" && (APP.finished(t) || !APP.dueToday(t) || !APP.effectivePeople(t).includes(n.u))) || (last && n.from === APP.statusMarks(t))) return; // undone since
+      if (n.kind === "like") { if (!this.likersOf(n.about, n.task).includes(this.user.uid)) return; this.liked = (this.liked || new Set()).add(n.about); } // (taken back)
       if (last && all.some((x, j) => j > i && x.kind === n.kind && x.u === n.u && x.who === n.who && x.task === n.task)) return; // changed again since: only the last one
       if (last && n.over !== false && t.parentId && all.some(x => x.kind === n.kind && x.over !== false && x.u === n.u && x.who === n.who && x.task === t.parentId)) return; // finished along with its parent
       // Its recording or files are still being uploaded: the server keeps it until they are there. (Not known there yet: in a moment)
@@ -1663,14 +1814,14 @@ class Team {
         if (!up.left.length || up.soon) { notYet.push(n); return; }
       }
       if (up.soon && !document.hidden && (n.tries || 0) < 12) { notYet.push({ ...n, tries: (n.tries || 0) + 1 }); return; }
-      const key = n.kind === "comment" ? `c ${n.task} ${n.text}` : n.kind === "cheer" ? `cheer ${n.who}` : n.kind === "status" ? `s ${n.u} ${Boolean(n.over)} ${n.part} ${n.over ? "" : n.name} ${n.note} ${Boolean(n.may)}` : `${n.kind} ${n.u} ${up.left.join()}`, g = groups.get(key) || { kind: n.kind, to: new Set(), may: new Set(), tasks: new Map(), text: n.text || "", wait: up.left, held: up.root ? up.root.id : "", n, by: new Set() };
+      const key = n.kind === "comment" ? `c ${n.task} ${n.text}` : n.kind === "like" ? `l ${n.about}` : n.kind === "cheer" ? `cheer ${n.who}` : n.kind === "status" ? `s ${n.u} ${Boolean(n.over)} ${n.part} ${n.over ? "" : n.name} ${n.note} ${Boolean(n.may)}` : `${n.kind} ${n.u} ${up.left.join()}`, g = groups.get(key) || { kind: n.kind, to: new Set(), may: new Set(), tasks: new Map(), text: n.text || "", wait: up.left, held: up.root ? up.root.id : "", n, by: new Set() };
       if (n.kind === "status") { g.n = n; (n.by || []).forEach(u => g.by.add(u)); }
       g.to.add(n.u); if (n.may) g.may.add(n.u); g.tasks.set(n.task, t); groups.set(key, g);
     });
     const items = [...groups.values()].map(g => {
       const list = [...g.tasks.values()];
       if (g.kind === "cheer") return { kind: "cheer", who: g.n.who, day: new Date().toLocaleDateString("en-CA"), ...APP.daySoFar(g.n.who), task: list.at(-1).id, title: list.at(-1).title };
-      return { kind: g.kind, to: [...g.to], ...(g.may.size ? { may: [...g.may] } : {}), ...(g.wait.length ? { wait: g.wait } : {}), ...(g.held ? { held: g.held } : {}), n: list.length, task: list[0].id, title: list.slice(0, 3).map(t => t.title).join(", ") + (list.length > 3 ? "…" : ""), list: list.slice(0, 40).map(t => String(t.title).slice(0, 80)), text: g.kind === "comment" ? g.text : "",
+      return { kind: g.kind, to: [...g.to], ...(g.may.size ? { may: [...g.may] } : {}), ...(g.wait.length ? { wait: g.wait } : {}), ...(g.held ? { held: g.held } : {}), n: list.length, task: list[0].id, title: list.slice(0, 3).map(t => t.title).join(", ") + (list.length > 3 ? "…" : ""), list: list.slice(0, 40).map(t => String(t.title).slice(0, 80)), text: g.kind === "comment" || g.kind === "like" ? g.text : "", ...(g.kind === "like" ? { about: g.n.about } : {}),
         ...(g.kind === "status" ? { status: g.n.over && (list.length > 1 || g.n.name === APP.statuses().find(s => s.id === "closed").name) ? "" : g.n.name, over: g.n.over, part: g.n.part, note: g.n.note, by: [...g.by] } : {}) };
     }).sort((a, b) => (b.kind === "cheer") - (a.kind === "cheer")); // (the milestones go in the same call as what they came with)
     const over = all.filter(n => !notYet.some(x => x.kind === n.kind && x.u === n.u && x.task === n.task));
@@ -2032,7 +2183,7 @@ class Team {
     const f = this.pushFrom, there = f && APP.getState().tasks.some(t => t.id === f.about);
     const top = f && c.on ? `<div class="push-from"><b>${c.team ? "You came here from a team update" : `Team updates are off on this ${DEVICE}`}</b><p>They tell you when a teammate finishes their first task of the day, half of them, or all of them.</p><div class="push-acts">${there ? `<button type="button" class="btn push-about">Open the task</button>` : ""}<button type="button" class="btn ${c.team ? "btn-primary " : ""}push-mute">${c.team ? "Mute team updates" : "Turn on again"}</button></div></div>` : "";
     body.innerHTML = top + row("on", c.on, `On this ${DEVICE}`, "Each phone or computer has its own switch")
-      + (c.on ? row("day", c.day, "Your day, every morning at 8", "Today's and overdue tasks, and the time planned") + row("task", c.task, "You get a task for today", "Not for other days or tasks without a date") + row("comment", c.comment, "A comment for you", "On a task you made or were given, or with @your name or @all")
+      + (c.on ? row("day", c.day, "Your day, every morning at 8", "Today's and overdue tasks, and the time planned") + row("task", c.task, "You get a task for today", "Not for other days or tasks without a date") + row("comment", c.comment, "A comment for you", "On a task you made or were given, or with @your name or @all. Also a 👍 on your own comments")
         + row("status", c.status, "Status changes", "A task you made or were given is finished or gets a new status") + row("team", c.team, "Team updates", "A teammate finished their first task of the day, half of them, or all of them") + row("quiet", c.quiet, "Quiet at night", "9 pm to 8 am: they wait until morning. Your own reminders still come on time")
         + `<button type="button" class="btn push-test">Send me a test</button>` : "");
     body.querySelectorAll("[data-push]").forEach(inp => inp.addEventListener("change", async () => {
@@ -2280,7 +2431,7 @@ class Team {
           ${sw("prefs." + p.key, s.prefs && p.key in s.prefs ? s.prefs[p.key] : p.def)}</div>`).join("")
       + `<div class="tset-section">Permissions</div>`
       + PERMS.map(p => `<div class="tset-row"><div class="tset-label">${esc(p.label)}${p.sub ? `<small>${esc(p.sub)}</small>` : ""}</div>${sw("perms." + p.key, s.perms && p.key in s.perms ? s.perms[p.key] : p.def)}</div>`).join("")
-      + `<p class="data-note" style="margin-top:12px">Changes apply to everyone within a second or two. Firebase also enforces them, except Do it now, Overall hours and the Team tab, which are only hidden from view.</p>`;
+      + `<p class="data-note" style="margin-top:12px">Changes apply to everyone within a second or two. Firebase also enforces them, except Do it now, Overall hours, the Team tab and Goals, which are only hidden from view.</p>`;
     body.querySelector(".cost-line").addEventListener("click", () => this.openCost());
     this.drawCost();
     const { updateDoc } = this.fb;
