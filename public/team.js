@@ -79,8 +79,8 @@ function canon(value, skip) {
 }
 const TASK_SKIP = ["id", "updatedBy"];
 const SENT_MS = 3000; // how long a change made here may take to come back (from this device's own copy: also without internet)
-// The settings of a built-in sub view (Timeline, By Time, Deadlines) that the owner shares with the team.
-const BUILTIN_FIELDS = ["groupByPrimary", "groupBySecondary", "sortBy", "showCompleted", "includeSubtasks", "flatView", "selectedTagIds", "dueFilter", "hiddenGroups", "showTotal", "showPriority", "hideGoals", "extraGroups", "groupOpts", "groupHides"];
+// The settings of a built-in sub view (Timeline, By Time, Deadlines) that the owner shares with the team. gone: the owner deleted it.
+const BUILTIN_FIELDS = ["groupByPrimary", "groupBySecondary", "sortBy", "showCompleted", "includeSubtasks", "flatView", "selectedTagIds", "dueFilter", "hiddenGroups", "showTotal", "showPriority", "hideGoals", "extraGroups", "groupOpts", "groupHides", "gone"];
 function builtinFields(v) {
   const o = {};
   BUILTIN_FIELDS.forEach(k => { o[k] = v[k] === undefined ? null : JSON.parse(JSON.stringify(v[k])); });
@@ -881,7 +881,7 @@ class Team {
     this.syncedBuiltins.clear();
     overrides.forEach(o => this.syncedBuiltins.set(o.id, canon(builtinFields(o))));
     APP.applyRemote(st => {
-      const builtins = st.views.filter(v => v.builtin);
+      const builtins = [...st.views.filter(v => v.builtin), ...(st.goneViews || [])];
       // The team's settings for Timeline, By Time and Deadlines
       overrides.forEach(o => {
         const b = builtins.find(v => v.id === o.id && APP.isSharedBuiltin(v));
@@ -889,13 +889,16 @@ class Team {
         const fields = builtinFields(o);
         if (canon(builtinFields(b)) === canon(fields)) return;
         // If it's on screen untouched, show the new settings too
-        const showNow = st.activeViewId === b.id && !APP.viewDiffers(b);
+        const showNow = !fields.gone && st.activeViewId === b.id && !APP.viewDiffers(b);
         BUILTIN_FIELDS.forEach(k => { if (fields[k] === null) delete b[k]; else b[k] = fields[k]; });
         if (showNow) APP.showViewFields(b);
       });
-      st.views = APP.orderViews(builtins.concat(custom.map(v => ({ ...v }))));
-      if (!st.views.some(v => v.id === st.activeViewId) && !(st.activeViewId === "view-tree" && st.focusedTaskId)) st.activeViewId = "view-all";
-      if (!st.views.some(v => v.id === st.lastExecuteViewId)) st.lastExecuteViewId = "view-timeline";
+      st.goneViews = builtins.filter(v => v.gone);
+      st.views = APP.orderViews(builtins.filter(v => !v.gone).concat(custom.map(v => ({ ...v }))));
+      const home = APP.homeExecView();
+      if (!st.views.some(v => v.id === st.lastExecuteViewId)) st.lastExecuteViewId = home.id;
+      // The view on screen was deleted: Execute's first one instead
+      if (!st.views.some(v => v.id === st.activeViewId) && !(st.activeViewId === "view-tree" && st.focusedTaskId)) { st.activeViewId = home.id; APP.showViewFields(home); }
     });
     this.applyStart();
   }
@@ -1824,7 +1827,7 @@ class Team {
 
     // 4) Views. Built-in sub views: the owner's settings are the team's (Plan and Activity stay on each device).
     if (owner && this.viewsLoaded.team && this.viewsLoaded.personal) {
-      st.views.filter(v => APP.isSharedBuiltin(v)).forEach(v => {
+      [...st.views, ...(st.goneViews || [])].filter(v => APP.isSharedBuiltin(v)).forEach(v => {
         const fields = builtinFields(v);
         const c = canon(fields);
         if (this.syncedBuiltins.get(v.id) === c) return;

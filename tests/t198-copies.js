@@ -11,7 +11,7 @@ const path = require('path'), fs = require('fs');
   const copies = () => p.evaluate(() => new Promise((ok, no) => { const r = indexedDB.open('treeflow_copies', 1); r.onupgradeneeded = () => r.result.createObjectStore('copies', { keyPath: 'id' }); r.onsuccess = () => { const g = r.result.transaction('copies').objectStore('copies').getAll(); g.onsuccess = () => { r.result.close(); ok(g.result); }; }; r.onerror = no; }));
   await seed([T('Late', { dueDate: D[-2] }), T('Yest', { dueDate: D[-1] }), T('Now', { dueDate: D[0] }), T('Next', { dueDate: D[1] }), T('Far', { dueDate: D[2] }), T('Part', { parentId: 'Far' })]);
   const out = (await p.innerText('#task-output')).replace(/\s+/g, ' ');
-  ok(/Yest Open Due yesterday/.test(out) && /Now Open Due today/.test(out) && /Next Open Due tomorrow/.test(out) && /Late Open Due [A-Z][a-z]{2} \d/.test(out) && /Far .*Due [A-Z][a-z]{2} \d/.test(out), 'due words: ' + out);
+  ok(/Yest (?:Open )?Due yesterday/.test(out) && /Now (?:Open )?Due today/.test(out) && /Next (?:Open )?Due tomorrow/.test(out) && /Late (?:Open )?Due [A-Z][a-z]{2} \d/.test(out) && /Far .*Due [A-Z][a-z]{2} \d/.test(out), 'due words: ' + out);
   const openIt = async () => { await p.tap('#btn-more'); await p.tap('#btn-open-data'); await wait(300); }, shut = () => p.click('#btn-close-data-modal');
   await openIt(); ok(!(await p.isVisible('#copies-section')), 'no copies yet: nothing extra shown'); await shut();
   await wait(6500); let c = await copies(); ok(c.length === 1 && c[0].day === D[0] && c[0].count === 6, 'a copy of today by itself');

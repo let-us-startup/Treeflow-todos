@@ -35,7 +35,7 @@ const { chromium, devices } = require('./with-priority');
   await p.tap('#btn-drawer-delete-view'); await p.waitForTimeout(100);
   console.log('armed:', await p.textContent('#btn-drawer-delete-view'), '| still there:', await p.evaluate(() => JSON.parse(localStorage.getItem('treeflow_state_v1')).views.some(v => v.name === 'By Context')));
   await p.tap('#btn-drawer-delete-view'); await p.waitForTimeout(150);
-  console.log('delete hidden on built-in:', await p.isHidden('#btn-drawer-delete-view'));
+  console.log('delete on built-in, not armed:', await p.textContent('#btn-drawer-delete-view') === 'Delete view');
   await p.tap('#btn-close-drawer'); await p.waitForTimeout(150);
   console.log('deleted active:', await st());
   // existing user: old views (Focus, By Time) and on the old By Time view
