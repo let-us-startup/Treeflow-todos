@@ -18,7 +18,7 @@ const { chromium, devices } = require('playwright');
   await p.reload(); await p.waitForTimeout(300);
   const task = (id) => p.evaluate((id) => window.TreeFlowApp.getState().tasks.find(t => t.id === id), id);
   const row = (title) => `#task-output .task-node:has(> .swipe-wrap .task-title-btn:text-is("${title}"))`;
-  ok(!(await p.$('#task-output .status-chip')), 'Open tasks show no status chip');
+  ok(await p.$$eval('#task-output .task-row', r => r.length > 0 && r.every(x => x.querySelector('.status-chip').textContent === 'Open')), 'Open tasks say Open');
 
   // Task form: Status chip → In review
   await p.tap(`${row('Write spec')} [title*="Edit"] >> nth=0`); await p.waitForTimeout(250);
