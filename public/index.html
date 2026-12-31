@@ -10423,8 +10423,9 @@
       // app was closed, and the next task can be added meanwhile. Then it waits under "to review", like a recording, until Save is tapped.
       // later = { id, task, by, at, kind: "voice" | "refine" | "subs", sound, day, ask (the words that were sent), naming (the title until the real one is there),
       //           was: { due, min, people } (as created), had (you had typed something), vid, tries, data, notes, applied, why (it didn't work) }
+      // sent: the server has it and goes on when the app is closed (worker/voice.js, /api/writing); subtasks are only asked for while the app is open.
       // Only in memory: made and asking, what was under way already.
-      const laterJobs = new Map(), LATER_KEPT = ["id", "task", "by", "at", "kind", "sound", "day", "ask", "naming", "was", "had", "vid", "data", "notes", "applied", "why"];
+      const laterJobs = new Map(), LATER_KEPT = ["id", "task", "by", "at", "kind", "sound", "day", "ask", "naming", "was", "had", "vid", "data", "notes", "applied", "why", "sent"];
       let laterRead = false, laterWake = [];
       const laterList = () => (teamOn() ? [...laterJobs.values()].filter(j => state.tasks.some(t => t.id === j.task)).sort((a, b) => a.at - b.at) : []);
       const laterReady = (j) => !!j.applied && !j.why, laterBusy = (j) => !j.applied && !j.why;
@@ -10445,13 +10446,13 @@
         if (!laterJobs.has(job.id)) return Promise.resolve();
         return laterStore("readwrite", (s) => { s.put(Object.fromEntries(LATER_KEPT.filter(k => job[k] !== undefined).map(k => [k, job[k]]))); }).catch(() => {});
       }
-      function forgetLater(job) { laterJobs.delete(job.id); laterStore("readwrite", (s) => { s.delete(job.id); }).catch(() => {}); drawVideoDock(); }
+      function forgetLater(job) { laterJobs.delete(job.id); if (job.kind !== "subs") teamApi().writing("DELETE", job.id).catch(() => {}); laterStore("readwrite", (s) => { s.delete(job.id); }).catch(() => {}); drawVideoDock(); }
       // What AI is still writing in the Add Task box, taken out of it. Afterwards the box is free
       const boxWriting = () => !!modalState && modalState.mode === "create" && !modalState.draft && !modalState.folder && (recordingWrites() || !!refiner || !!subsMaker || (voiceBusy() && voice.state === "busy" && voiceHere()));
       function takeWriting() {
         const out = [], title = document.getElementById("task-title-input").value.trim(), desc = document.getElementById("task-desc-input").value.trim(), base = () => ({ id: uid("w"), by: myUid(), at: Date.now() + out.length, had: !!(title || desc), was: { due: modalState.dueDate || "", min: modalState.estimateMin || null, people: [...(modalState.people || [])] } });
-        if (voiceBusy() && voice.state === "busy" && voiceHere()) { const v = voice; voice = null; out.push({ ...base(), kind: "voice", day: daysFromNowISO(0), from: v, sound: v.sound || undefined, asking: v.asking, naming: title ? null : laterVoiceName() }); }
-        if (refiner) { out.push({ ...base(), kind: "refine", ask: { title, desc }, asking: refiner.asking }); refiner = null; }
+        if (voiceBusy() && voice.state === "busy" && voiceHere()) { const v = voice; voice = null; out.push({ ...base(), kind: "voice", day: daysFromNowISO(0), from: v, sound: v.sound || undefined, naming: title ? null : laterVoiceName() }); }
+        if (refiner) { out.push({ ...base(), kind: "refine", ask: { title, desc } }); refiner = null; }
         if (subsMaker) { out.push({ ...base(), kind: "subs", ask: subsMaker.ask, vid: subsMaker.ask.vid, asking: subsMaker.asking }); subsMaker = null; }
         return out;
       }
@@ -10475,15 +10476,27 @@
             let d = null;
             if (job.kind === "voice" && !job.sound) { await keepLater(job, { why: "none" }); break; }
             try {
-              d = await (job.asking || (job.kind === "voice" ? teamApi().voice(job.sound, job.day, false) : job.kind === "refine" ? teamApi().refine({ title: job.ask.title, description: job.ask.desc }) : askSubs(job.ask.title, job.ask.desc, job.ask.have, job.vid)));
+              if (job.kind === "subs") d = await (job.asking || askSubs(job.ask.title, job.ask.desc, job.ask.have, job.vid));
+              else {
+                const s = job.sent ? await teamApi().writing("GET", job.id) : await teamApi().writing("PUT", job.id, job.kind === "voice" ? job.sound : { title: job.ask.title, description: job.ask.desc }, job.day);
+                if (s && s.state === "working") {
+                  job.trouble = false;
+                  if (!job.sent) await keepLater(job, { sent: true });
+                  await new Promise(r => setTimeout(r, document.hidden ? 5000 : 1000));
+                  continue;
+                }
+                d = s && s.state === "ready" ? s.data : s;
+                if (s && s.state) job.sent = false; // (it didn't work, or was lost: the next try starts anew)
+                if (s && s.state === "failed" && s.why === "busy") { await keepLater(job, { why: "trouble", sent: false }); break; } // the server tried several times already
+              }
             } catch (_) { d = null; }
             job.asking = null;
             job.trouble = !d; // (no answer at all: only in memory)
             if (!laterJobs.has(job.id)) return;
             if (d && (job.kind === "subs" ? d.rows : d.title && (job.kind === "voice" || d.description))) { await keepLater(job, { data: d, sound: undefined }); break; }
             if (d && /^(none|size)$/.test(d.why)) { await keepLater(job, { why: d.why, sound: undefined }); break; }
-            if ((d || navigator.onLine) && ++n >= 5) { await keepLater(job, { why: "trouble" }); break; }
-            await new Promise(r => { const t = setTimeout(r, n ? 2000 * 2 ** n : 20000); laterWake.push(() => { clearTimeout(t); r(); }); });
+            if (!job.sent && (d || navigator.onLine) && ++n >= 5) { await keepLater(job, { why: "trouble" }); break; }
+            await new Promise(r => { const t = setTimeout(r, n ? 2000 * 2 ** n : job.sent && navigator.onLine ? 4000 : 20000); laterWake.push(() => { clearTimeout(t); r(); }); });
           }
           // Not loaded yet, or someone is typing in it: a little later
           while (laterJobs.has(job.id) && job.data && !job.applied && !applyLater(job)) await new Promise(r => setTimeout(r, 1500));
@@ -10550,6 +10563,50 @@
           { html: "Try again", onClick: () => { keepLater(job, { why: undefined }).then(() => writeLater(job)); drawVideoDock(); } },
           { html: "Leave it as it is", onClick: () => { forgetLater(job); renderAll(); } }] });
       }
+      // ---- Minimized or closed while AI prepares tasks: the server tells this device once, when all of them are ready (worker/push.js, aiDone)
+      const AWAY_KEY = "treeflow_team_away";
+      let awaySent = null, awayLine = Promise.resolve();
+      function aiPending() {
+        const out = [];
+        videoJobs.forEach(j => { const st = videoStates.get(j.id); if (j.id && !j.over && !j.stop && !j.settled && !stepsFinal(st) && !(st && /^(failed|stopped)$/.test(st.state)) && !(j.hold && (j.wait || j.sound === "none"))) out.push("video:" + j.id); });
+        laterList().forEach(j => { if (laterBusy(j) && j.kind !== "subs") out.push("write:" + j.id); });
+        return out;
+      }
+      function tellAway() {
+        if (!document.hidden || !teamOn()) return;
+        const pending = aiPending(), names = {};
+        if (!pending.some(id => !awaySent || !awaySent.has(id))) return; // nothing new since it was told
+        const waiting = [...reviewsWaiting().filter(isReady).map(j => ["video:" + j.id, j]), ...laterList().filter(laterReady).map(j => ["write:" + j.id, j])], held = heldJob();
+        if (held && held.id && stepsFinal(videoStates.get(held.id))) waiting.push(["video:" + held.id, held]);
+        const nameOf = (id, j) => { const t = taskTitle(j.task); if (t && t !== j.naming) names[id] = t; };
+        waiting.forEach(([id, j]) => nameOf(id, j));
+        [...videoJobs.values()].forEach(j => { if (j.id && !j.hold) nameOf("video:" + j.id, j); });
+        laterList().forEach(j => { if (j.kind === "voice") nameOf("write:" + j.id, j); });
+        // (those that became ready while it was minimized are still counted)
+        const before = awaySent ? [...awaySent].filter(id => !pending.includes(id) && !waiting.some(w => w[0] === id)) : [];
+        awaySent = new Set([...pending, ...before]);
+        try { localStorage.setItem(AWAY_KEY, "1"); } catch (_) {}
+        const d = { pending: [...awaySent], waiting: waiting.map(w => w[0]).filter(id => !awaySent.has(id)), names };
+        awayLine = awayLine.then(() => teamApi().aiAway(d)).catch(() => {});
+      }
+      function backAgain() {
+        let was = null;
+        try { was = localStorage.getItem(AWAY_KEY); } catch (_) {}
+        if (document.hidden || !was || !teamOn()) return;
+        awaySent = null;
+        awayLine = awayLine.then(() => (document.hidden ? null : teamApi().aiAway({ back: true }))).then(ok => { if (ok && !awaySent) localStorage.removeItem(AWAY_KEY); }).catch(() => {});
+      }
+      document.addEventListener("visibilitychange", () => { if (document.hidden) tellAway(); else backAgain(); });
+      // From the notification: like a tap on the bar. false: not there yet
+      function openReviews(anyway) {
+        const el = document.getElementById("video-dock");
+        if (!el || !(reviewsWaiting().some(isReady) || laterList().some(laterReady) || (heldJob() && heldNews().check))) return false;
+        if (!anyway && (laterList().some(laterBusy) || [...videoJobs.values()].some(aiWrites))) return false;
+        document.querySelectorAll(".modal-backdrop.open .modal-header [aria-label='Close']").forEach(b => b.click());
+        if (isTaskSheetOpen()) { if (modalState.mode === "create" && heldJob()) return true; closeTaskModal(); }
+        document.getElementById("video-dock").onclick();
+        return true;
+      }
       // Tapped on its row or in the bar: the recording's review first
       function reviewTask(taskId) {
         const v = videoJobs.get(taskId), job = laterList().find(j => j.task === taskId && laterReady(j));
@@ -10568,6 +10625,7 @@
           if (laterBusy(j)) writeLater(j);
         });
         if (laterJobs.size) drawVideoDock();
+        backAgain();
       }
       // Made before and not touched since: a new list takes their place
       const madeSubs = () => subRows().filter((r, i, all) => r._made && r._made === r.querySelector(".sub-input").value.trim() && !r._draft && !subLevel(r) && !(all[i + 1] && subLevel(all[i + 1])));
@@ -11646,6 +11704,7 @@
       const taskTitle = (id) => (state.tasks.find(x => x.id === id) || {}).title || "";
       function drawVideoDock() {
         drawStages();
+        if (document.hidden) tellAway(); // (something new to prepare: a recording got its number after the app was minimized)
         let el = document.getElementById("video-dock");
         const jobs = teamOn() ? [...videoJobs.values()].sort((a, b) => a.at - b.at) : [], ups = jobs.filter(j => !j.done && !j.hold), files = teamOn() ? [...fileJobs.values()] : [], going = [...ups, ...files];
         const waiting = teamOn() ? reviewsWaiting() : [], ready = waiting[0], late = laterList(), written = late.filter(laterReady), stuck = late.find(j => j.why), checks = waiting.filter(isReady).length + written.length;
@@ -20354,6 +20413,8 @@
         dayPlan,
         remindTasks,
         uploadsLeft,
+        openReviews,
+        backAgain,
         // Your own tasks on the Timeline, where today's come first
         openToday() {
           if (state.focusedTaskId) navigateBreadcrumbTo(null);

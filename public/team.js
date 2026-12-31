@@ -225,6 +225,8 @@ class Team {
       voice: (sound, day, comment) => this.voice(sound, day, comment),
       subtasks: (task) => this.subtasksOf(task),
       refine: (task) => this.refineTask(task),
+      writing: (method, id, body, day) => this.writingCall(method, id, body, day),
+      aiAway: (d) => this.aiAway(d),
       videoSound: (path, sound) => this.videoSound(path, sound),
       videoPart: (path, piece, onSent, onStart) => this.videoPart(path, piece, onSent, onStart),
       saveTips: (t) => { if (this.user) this.fb.setDoc(this.fb.doc(this.db, "users", this.user.uid, "prefs", "tips"), t, { merge: true }).catch(err => console.warn("Tips not saved:", err.code || err)); },
@@ -1018,6 +1020,18 @@ class Team {
     const res = await fetch("/api/refine", { method: "POST", headers: { Authorization: "Bearer " + await this.user.getIdToken(), "Content-Type": "application/json" }, body: JSON.stringify(task), signal: AbortSignal.timeout ? AbortSignal.timeout(60000) : undefined });
     return res.json();
   }
+  // The same for a task that exists already: the server goes on when the app is closed
+  async writingCall(method, id, body, day) {
+    const sound = body instanceof Blob;
+    const res = await fetch("/api/writing/" + id, { method, headers: { Authorization: "Bearer " + await this.user.getIdToken(), ...(body ? { "Content-Type": sound ? body.type : "application/json" } : {}), ...(day ? { "X-Day": day } : {}) }, body: body ? (sound ? body : JSON.stringify(body)) : undefined, signal: AbortSignal.timeout ? AbortSignal.timeout(180000) : undefined });
+    return res.json();
+  }
+  // The app is minimized while AI prepares tasks, or open again. false: this device gets no notifications
+  async aiAway(d) {
+    if (!this.pushAt || !this.user || !this.pushChoice().on) return false;
+    const res = await fetch("/api/push/away", { method: "POST", keepalive: true, headers: { Authorization: "Bearer " + await this.user.getIdToken(), "Content-Type": "application/json" }, body: JSON.stringify({ ...d, endpoint: this.pushAt }) });
+    return res.ok;
+  }
   // One piece of an upload (XHR: fetch can't say how much has been sent)
   videoPart(path, piece, onSent, onStart) { return this.sendUp("/api/video" + path, piece, {}, onSent, onStart); }
   async sendUp(url, piece, headers, onSent, onStart) {
@@ -1796,6 +1810,7 @@ class Team {
     // A tapped notification: the task it is about. Or a link that someone copied: a task, a view, a group
     const q = new URLSearchParams(location.search), id = q.get("open");
     if (q.has("today")) { q.delete("today"); history.replaceState(history.state, "", location.pathname + (String(q) ? "?" + q : "") + location.hash); this.openFromToday(); }
+    if (q.has("review")) { q.delete("review"); history.replaceState(history.state, "", location.pathname + (String(q) ? "?" + q : "") + location.hash); this.openFromReview(); }
     if (q.has("alerts")) {
       const mute = q.get("alerts") === "mute", about = q.get("about") || "";
       ["alerts", "about"].forEach(k => q.delete(k));
@@ -1810,7 +1825,7 @@ class Team {
       if (!id) this.openLinkedView(view, group);
     }
     if (!this.pushCan()) return;
-    navigator.serviceWorker.addEventListener("message", (e) => { if (e.data && e.data.type === "tf-open") this.openFrom(e.data.task, e.data.comments); if (e.data && e.data.type === "tf-today") this.openFromToday(); if (e.data && e.data.type === "tf-alerts") this.openAlerts(e.data.mute, e.data.task); });
+    navigator.serviceWorker.addEventListener("message", (e) => { if (e.data && e.data.type === "tf-open") this.openFrom(e.data.task, e.data.comments); if (e.data && e.data.type === "tf-today") this.openFromToday(); if (e.data && e.data.type === "tf-review") this.openFromReview(); if (e.data && e.data.type === "tf-alerts") this.openAlerts(e.data.mute, e.data.task); });
     const c = this.pushChoice();
     if (c.on) { if (Notification.permission === "granted") this.pushOn(c).catch(() => {}); else this.keepPush({ ...c, on: false }); return; } // (the browser may have made a new address for it)
     let asked = "1";
@@ -1818,6 +1833,11 @@ class Team {
     if (asked || Notification.permission === "denied" || Object.keys(this.teamData.members || {}).length < 2 || !await this.pushKey()) return;
     const ask = () => { if (!this.ready || document.hidden || document.querySelector(".modal-backdrop.open, .pick-backdrop.open, #task-sheet.open, .comments-page.open")) setTimeout(ask, 15000); else this.askPush(); };
     setTimeout(ask, 4000);
+  }
+  // "5 tasks to review" was tapped: the bar's list. (What AI wrote is fetched first)
+  openFromReview(tries = 40) {
+    if (this.settled() && APP.openReviews(tries < 10)) return;
+    if (tries) setTimeout(() => this.openFromReview(tries - 1), 500);
   }
   openFromToday(tries = 40) {
     if (!this.ready) { if (tries) setTimeout(() => this.openFromToday(tries - 1), 500); return; }
@@ -1871,6 +1891,8 @@ class Team {
     const { day, task, comment, status, team, quiet } = c, d = await this.videoCall("POST", "/device", { sub: sub.toJSON(), prefs: { day, task, comment, status, team, quiet }, zone: Intl.DateTimeFormat().resolvedOptions().timeZone }, "/api/push");
     if (!d.ok) throw new Error("device");
     this.keepPush({ ...c, on: true });
+    this.pushAt = sub.endpoint;
+    APP.backAgain();
     return sub.endpoint;
   }
   async pushOff(quick) {
@@ -1895,7 +1917,7 @@ class Team {
   askPush() {
     const bd = this.modal("push-ask", `Get notifications on this ${DEVICE}?`), body = bd.querySelector(".tm-body"), stop = () => { try { localStorage.setItem(PUSH_ASKED, "1"); } catch (_) {} };
     stop(); // asked once, whatever the answer
-    body.innerHTML = `<div class="push-why"><p>This ${DEVICE} will alert you:</p><ul><li>every morning at 8, with your tasks for today and overdue ones</li><li>when someone gives you a task for <b>today</b></li><li>when someone comments on a task you made or were given, or tags you like <b>@${esc(String((this.teamData.members[this.user.uid] || {}).name || "you").trim().split(/\s+/)[0])}</b> or <b>@all</b></li><li>when the status of a task you made or were given changes</li><li>when a teammate finishes their first task of the day, half of them, or all of them</li><li>at the time of a reminder you set on a task</li></ul><p>You get them even when TreeFlow is closed.</p></div><div class="push-acts"><button type="button" class="btn push-no">Not now</button><button type="button" class="btn btn-primary push-yes">Turn on</button></div>`;
+    body.innerHTML = `<div class="push-why"><p>This ${DEVICE} will alert you:</p><ul><li>every morning at 8, with your tasks for today and overdue ones</li><li>when someone gives you a task for <b>today</b></li><li>when someone comments on a task you made or were given, or tags you like <b>@${esc(String((this.teamData.members[this.user.uid] || {}).name || "you").trim().split(/\s+/)[0])}</b> or <b>@all</b></li><li>when the status of a task you made or were given changes</li><li>when a teammate finishes their first task of the day, half of them, or all of them</li><li>at the time of a reminder you set on a task</li><li>when AI has prepared your new tasks and TreeFlow is minimized</li></ul><p>You get them even when TreeFlow is closed.</p></div><div class="push-acts"><button type="button" class="btn push-no">Not now</button><button type="button" class="btn btn-primary push-yes">Turn on</button></div>`;
     const close = () => bd.classList.remove("open");
     body.querySelector(".push-no").addEventListener("click", () => { close(); APP.toast("You can turn them on later: ⋯ › Notifications"); });
     body.querySelector(".push-yes").addEventListener("click", async (e) => { e.currentTarget.disabled = true; const ok = await this.turnOnPush(); close(); if (ok) APP.toast("Notifications are on"); });

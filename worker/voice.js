@@ -6,6 +6,11 @@
 //     (moments: the steps heard in the task's recording, and when)
 //   POST /api/refine   { title, description } as they were typed → { title, description }, written like a voice task's, or { why }
 // Nothing is kept: the sound goes to Google with the question, and only what it cost is noted.
+//   PUT    /api/writing/<id>   for a task that was created already: the sound (with X-Day), or { title, description } to refine. Written by the
+//                              background job in wrangler.jsonc, so also when the app is minimized or closed → { state: working | ready | failed, data, why }
+//   GET    /api/writing/<id>   how far it is (data: what /api/voice or /api/refine would have answered)
+//   DELETE /api/writing/<id>   not needed any more
+// Storage: writing/<uid>/<id>, and <id>.in (what was sent), only until it is written.
 import { member, json, ask, words, line, base64, BRIEF, BRIEF_IS, REFERENCE, REFERENCE_NOTE, briefOf } from "./video.js";
 import { noteCost } from "./cost.js";
 const MAX_SOUND = 14 * 1024 * 1024; // Google takes up to 20 MB in one question
@@ -60,15 +65,18 @@ export async function voice(request, env) {
   if (!/^audio\/(ogg|aac|wav)$/.test(type) || !(size > 0 && size <= MAX_SOUND)) return json({ why: "size" }, 400);
   const day = request.headers.get("X-Day") || "", from = Date.parse((/^\d{4}-\d\d-\d\d$/.test(day) ? day : new Date().toISOString().slice(0, 10)) + "T12:00:00Z");
   if (!from) return json({ why: "size" }, 400);
+  const comment = request.headers.get("X-For") === "comment", d = await fromSound(env, type, await request.arrayBuffer(), from, comment);
+  return json(d, d.why === "busy" ? 503 : 200);
+}
+// from: noon of the person's day
+async function fromSound(env, type, bytes, from, comment) {
   const iso = (i) => new Date(from + i * 86400000).toISOString().slice(0, 10);
   const days = Array.from({ length: DAYS }, (_, i) => `${i ? "" : "today is "}${new Date(from + i * 86400000).toLocaleDateString("en-GB", { weekday: "long", timeZone: "UTC" })} ${iso(i)}`).join(", ");
-  const comment = request.headers.get("X-For") === "comment";
-  const sound = base64(new Uint8Array(await request.arrayBuffer()));
+  const sound = base64(new Uint8Array(bytes));
   const parts = `[{"inlineData":{"mimeType":"${type}","data":"${sound}"}},${JSON.stringify({ text: comment ? ASK_COMMENT : ASK(days) })}]`;
   const d = await answerTo(env, parts, comment ? COMMENT : SHAPE, "voice");
-  if (!d) return json({ why: "busy" }, 503);
-  const t = comment ? tidyComment(words(d)) : tidyTask(words(d), iso(0));
-  return t ? json(t) : json({ why: "none" });
+  if (!d) return { why: "busy" };
+  return (comment ? tidyComment(words(d)) : tidyTask(words(d), iso(0))) || { why: "none" };
 }
 // Asks twice at most. null: no answer
 async function answerTo(env, parts, shape, what) {
@@ -107,14 +115,58 @@ export async function refine(request, env) {
   if (!(Number(request.headers.get("Content-Length")) <= 200000)) return json({ why: "size" }, 400);
   let t = null;
   try { t = await request.json(); } catch (_) {}
+  const d = await refined(env, t);
+  return json(d, d.why === "busy" ? 503 : d.why === "size" ? 400 : 200);
+}
+async function refined(env, t) {
   const kept = [], plain = (x) => putAway(String(x || "").replaceAll(REFERENCE, "").replaceAll(REFERENCE_NOTE, "").trim(), kept);
   const title = plain(t && t.title), description = plain(t && t.description);
-  if (!title && !description) return json({ why: "none" });
-  if (title.length + description.length > 20000) return json({ why: "size" }, 400); // (never a part of it: the rest would be lost)
+  if (!title && !description) return { why: "none" };
+  if (title.length + description.length > 20000) return { why: "size" }; // (never a part of it: the rest would be lost)
   const d = await answerTo(env, JSON.stringify([{ text: ASK_REFINE }, { text: JSON.stringify({ title, description }) }]), REFINE, "refine");
-  if (!d) return json({ why: "busy" }, 503);
-  const r = tidyRefined(words(d), kept);
-  return json(r || { why: "none" });
+  if (!d) return { why: "busy" };
+  return tidyRefined(words(d), kept) || { why: "none" };
+}
+
+// ---------- in the background, for tasks that exist already ----------
+const WRITING_STUCK = 20 * 60000;
+export const writingKey = (uid, id) => `writing/${uid}/${id}`;
+export async function writing(request, env, url) {
+  if (!env.GEMINI_KEY || !env.VIDEOS || !env.VIDEO_STEPS) return json({ why: "off" }, 404);
+  const who = await member(request, env), id = (url.pathname.match(/^\/api\/writing\/([\w-]{1,80})$/) || [])[1];
+  if (!who) return json({ why: "signin" }, 403);
+  if (!id) return json({}, 404);
+  const key = writingKey(who.uid, id), o = await env.VIDEOS.get(key), was = o && await o.json();
+  if (request.method === "GET") return json(!was ? { state: "gone" } : was.state === "working" && Date.now() - was.at > WRITING_STUCK ? { state: "failed", why: "busy" } : was);
+  if (request.method === "DELETE") { await env.VIDEOS.delete([key, key + ".in"]); return json({ ok: true }); }
+  if (request.method !== "PUT") return json({}, 405);
+  if (was && (was.state === "ready" || (was.state === "working" && Date.now() - was.at < WRITING_STUCK))) return json(was); // sent twice
+  const type = (request.headers.get("Content-Type") || "").split(";")[0], size = Number(request.headers.get("Content-Length")), voice = type.startsWith("audio/");
+  if (!/^(audio\/(ogg|aac|wav)|application\/json)$/.test(type) || !(size > 0 && size <= (voice ? MAX_SOUND : 200000))) return json({ why: "size" }, 400);
+  const day = request.headers.get("X-Day") || "", now = { state: "working", at: Date.now(), type, day: /^\d{4}-\d\d-\d\d$/.test(day) && Date.parse(day) ? day : new Date().toISOString().slice(0, 10) };
+  await env.VIDEOS.put(key + ".in", request.body);
+  await env.VIDEOS.put(key, JSON.stringify(now));
+  await env.VIDEO_STEPS.create({ params: { writing: key } });
+  return json(now);
+}
+// The background job (`step` tries again after a hiccup)
+export async function writeTask(env, { writing: key }, step) {
+  const quick = { retries: { limit: 5, delay: "2 seconds", backoff: "exponential" }, timeout: "1 minute" };
+  let d = { why: "busy" };
+  try {
+    d = await step.do("write the task", { retries: { limit: 3, delay: "5 seconds", backoff: "exponential" }, timeout: "5 minutes" }, async () => {
+      const [o, sent] = await Promise.all([env.VIDEOS.get(key), env.VIDEOS.get(key + ".in")]);
+      if (!o || !sent) return { why: "gone" };
+      const { type, day } = await o.json(), r = type === "application/json" ? await refined(env, await sent.json().catch(() => null)) : await fromSound(env, type, await sent.arrayBuffer(), Date.parse(day + "T12:00:00Z"));
+      if (r.why === "busy") throw new Error("busy");
+      return r;
+    });
+  } catch (err) { console.log("writing", String(err && err.message || err).slice(0, 200)); }
+  await step.do("save the task", quick, async () => {
+    const o = await env.VIDEOS.get(key);
+    if (o) await env.VIDEOS.put(key, JSON.stringify({ at: (await o.json()).at, ...(d.why ? { state: "failed", why: d.why } : { state: "ready", data: d }) })); // (else: not needed any more)
+    await env.VIDEOS.delete(key + ".in");
+  });
 }
 // Links, code and references from the Inspector don't go through the AI, which could change them: a mark takes their place
 export function putAway(text, kept) {

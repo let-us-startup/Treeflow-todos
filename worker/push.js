@@ -10,9 +10,12 @@
 //                              status: + { status: its new name, over: finished, part: only their part of it, note, by: [whose work it finished] }
 //                              or { kind: cheer, who: uid, day, done, left, task, title }: this person finished something. When that reaches a milestone of their day, the whole team hears it
 //                              (wait: still being uploaded. The notification goes out when they are there, or after WAIT_MIN minutes without them)
+//   POST   /api/push/away     { endpoint, pending: ["video:<id>" | "write:<id>"], waiting: [the same], names: { id: name } } the app was minimized while AI prepares
+//                              these tasks: when all are done, this device gets one "5 tasks to review". waiting: ready already. { endpoint, back: true }: it is open again
 // At night (9 pm to 8 am where the device is) they are kept, and sent in the morning by the timer in wrangler.jsonc.
-// Storage: push/<uid>/<device>, push-held/<uid>/<device>/<time>-<random>, push-plan, push-remind/<uid> (their reminders), push-reminded/<uid> (what rang), push-unfollow/<uid>, push-cheer/<uid> (the last milestone the team heard of), push-wait/<time>-<random> (waiting for an upload), and the keys, made once, in keys/push.
+// Storage: push/<uid>/<device>, push-held/<uid>/<device>/<time>-<random>, push-plan, push-remind/<uid> (their reminders), push-reminded/<uid> (what rang), push-unfollow/<uid>, push-cheer/<uid> (the last milestone the team heard of), push-wait/<time>-<random> (waiting for an upload), push-away/<uid>/<device> (minimized while AI works), and the keys, made once, in keys/push.
 import { json, member, TEAM } from "./video.js";
+import { writingKey } from "./voice.js";
 const KINDS = ["task", "comment", "status"], NIGHT = [21, 8], MAX_ITEMS = 20, MAX_DEVICES = 8, WAIT_MIN = 10;
 // What the whole team hears about a person's day, each at most once a day: 0 = their first finished task, then how much of today's tasks is done, in %.
 // (To change them, change this list. The words are in cheerWords.)
@@ -55,6 +58,13 @@ export async function push(request, env, url) {
     const at = await deviceKey(who.uid, d.endpoint), o = await env.VIDEOS.get(at);
     if (!o) return json({ why: "device" }, 404);
     return json({ ok: await send(env, at, await o.json(), { title: "TreeFlow", body: "Notifications work on this device.", tag: "test" }, url.origin) });
+  }
+  if (what === "/away" && method === "POST") {
+    const dev = await deviceKey(who.uid, d.endpoint), at = "push-away/" + dev.slice(5), ids = (l) => [...new Set(Array.isArray(l) ? l : [])].filter((x) => /^(video:[a-f0-9]{32}|write:[\w-]{1,80})$/.test(x)).slice(0, 100), pending = ids(d.pending);
+    if (d.back || !pending.length) { await env.VIDEOS.delete(at); return json({ ok: true }); }
+    if (!await env.VIDEOS.head(dev)) return json({ why: "device" }, 404);
+    await env.VIDEOS.put(at, JSON.stringify({ at: Date.now(), pending, waiting: ids(d.waiting), names: Object.fromEntries(Object.entries(d.names || {}).slice(0, 200).map(([k, x]) => [String(k).slice(0, 90), cut(x, 60)])), site: url.origin }));
+    return json({ ok: true });
   }
   if (what === "/plan" && method === "POST") {
     const people = {};
@@ -183,6 +193,32 @@ export async function arrived(env, now = new Date()) {
       if (v) await sendOrHold(env, k, await v.json(), { title: `${what} not uploaded yet`, body: `${x.name}\nKeep TreeFlow open on the phone or computer you added ${what === "Files" ? "them" : "it"} from.`, task: x.note.task, tag: "upload-" + x.note.task, now: true }, x.site);
     }
   }
+}
+
+// Every minute: a device whose app was minimized or closed while AI prepared tasks. One notification, when all of them are done. One that takes
+// more than AWAY_MIN minutes isn't waited for (as long as others are ready). It comes at night too: they made these tasks just now.
+const AWAY_MIN = 10, AWAY_MAX = 60;
+export async function aiDone(env, now = new Date()) {
+  if (!env.VIDEOS) return;
+  for (const { key } of await listAll(env, "push-away/")) {
+    const o = await env.VIDEOS.get(key), x = o && await o.json(), [, uid, dev] = key.split("/");
+    if (!x) continue;
+    const list = await Promise.all(x.pending.map((id) => aiState(env, uid, id))), min = (now - x.at) / 60000;
+    const ready = list.filter((s) => s.is === "ready"), failed = list.filter((s) => s.is === "failed").length;
+    if (list.some((s) => s.is === "working") && min < (ready.length ? AWAY_MIN : AWAY_MAX)) continue;
+    await env.VIDEOS.delete(key); // first, so that it never comes twice
+    const d = await env.VIDEOS.get(`push/${uid}/${dev}`), n = ready.length + x.waiting.length;
+    if (!d || !(ready.length || failed)) continue;
+    const names = [...x.waiting.map((id) => x.names[id]), ...ready.map((s) => x.names[s.id] || cut(s.title, 60))].filter(Boolean), bad = failed ? `AI couldn't prepare ${failed} ${failed === 1 ? "task" : "tasks"}` : "";
+    await sendOrHold(env, `push/${uid}/${dev}`, await d.json(), { title: !ready.length ? bad : n === 1 ? "Task ready for review" : `${n} tasks to review`, body: [lines(names), ready.length ? bad : ""].filter(Boolean).join("\n"), review: true, tag: "ai-ready", now: true }, x.site);
+  }
+}
+// ready, failed, working, or off (stopped or deleted: nobody waits for it)
+async function aiState(env, uid, id) {
+  const video = id.startsWith("video:"), o = await env.VIDEOS.get(video ? `${TEAM}/${id.slice(6)}.json` : writingKey(uid, id.slice(6))), s = o && await o.json();
+  if (!s) return { id, is: video ? "off" : "working" }; // (a voice recording can still be on its way)
+  const is = s.state === "stopped" ? "off" : s.state === "ready" || (s.state === "looking" && s.late) ? "ready" : s.state === "failed" ? "failed" : "working";
+  return { id, is, title: video ? s.title : s.data && s.data.title };
 }
 
 // To each device of this person that wants this kind; at night it waits. → how many were sent or kept

@@ -1,0 +1,51 @@
+// Minimized or closed while AI prepares tasks: the server finishes them, and that phone gets one notification when all are ready to review.
+const { chromium, devices } = require('playwright');
+const fs = require('fs'), path = require('path'), http = require('http');
+const { ok, wait, until, gateText, uidOf, done, own, OWNER, DEV } = require('./helpers'), { phone, openIt } = require('./push-phone');
+const PORT = 8787, PUSH = 8788, HOME = `http://localhost:${PORT}/?emulator=1&owner=${OWNER}`, MP4 = path.resolve(__dirname, '../fixtures/clip.mp4');
+(async () => {
+  const all = { mine: phone('mine', PUSH), other: phone('other', PUSH), dev: phone('dev', PUSH) }, got = all.mine.got;
+  http.createServer((q, r) => { const bits = []; q.on('data', d => bits.push(d)); q.on('end', () => { const p = all[q.url.slice(1)]; p.got.push(openIt(p, Buffer.concat(bits))); r.writeHead(201); r.end(); }); }).listen(PUSH);
+  const { w, env, ai, store, log, listen, S: Step } = await require('./video-server')(); env.PUSH_TEST = `http://localhost:${PUSH}/`; await listen(PORT);
+  const browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] }), errs = [];
+  const context = async () => { const ctx = await browser.newContext({ ...devices['iPhone 13'], serviceWorkers: 'block', permissions: ['microphone'] });
+    await ctx.route(/https:\/\/www\.gstatic\.com\/firebasejs\/13\.5\.0\/(firebase-[a-z]+\.js)$/, (route) => route.fulfill({ status: 200, contentType: 'text/javascript', body: fs.readFileSync(path.join(process.env.FIREBASE_SDK_DIR, route.request().url().split('/').pop())) }));
+    await ctx.addInitScript(() => { try { localStorage.setItem('treeflow_team_seen', String(Date.now())); localStorage.setItem('treeflow_push_asked', '1'); sessionStorage.setItem('treeflow_keep_place', '1'); } catch (_) {} }); return ctx; };
+  const page = async (ctx, at = HOME) => { const p = await ctx.newPage(); p.errs = errs; p.on('pageerror', e => errs.push(e.message)); await p.goto(at); return p; }, ready = (p) => until(() => p.evaluate(() => window.__tfTeam && window.__tfTeam.ready), 15000);
+  const signIn = async (p, email, name) => { await until(async () => /Sign in/.test(await gateText(p)), 15000); await p.evaluate(([e, n]) => window.__tfTestSignIn(e, n), [email, name]); await ready(p); };
+  const ctxA = await context(); let A = await page(ctxA); await signIn(A, OWNER, 'Olivia Owner'); await A.evaluate((e) => window.__tfTeam.fb.updateDoc(window.__tfTeam.teamRef, { invites: window.__tfTeam.fb.arrayUnion(e) }), DEV); const B = await page(await context()); await signIn(B, DEV, 'Dev Eloper'); await until(() => A.evaluate(() => Object.keys(window.__tfTeam.teamData.members).length === 2));
+  // This phone gets notifications; so does another one of the same person, and the teammate's
+  const signUp = (p, ph) => p.evaluate(async (sub) => (await fetch('/api/push/device', { method: 'POST', headers: { Authorization: 'Bearer ' + await window.__tfTeam.user.getIdToken(), 'Content-Type': 'application/json' }, body: JSON.stringify({ sub, prefs: { day: false }, zone: 'Asia/Kolkata' }) })).json(), ph.sub);
+  ok((await signUp(A, all.mine)).ok && (await signUp(A, all.other)).ok && (await signUp(B, all.dev)).ok, 'three phones');
+  const mine = () => A.evaluate((at) => { const T = window.__tfTeam; T.pushAt = at; T.pushChoice = () => ({ on: true }); }, all.mine.sub.endpoint); await mine();
+  const see = (on) => A.evaluate((on) => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => !on }); Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (on ? 'visible' : 'hidden') }); document.dispatchEvent(new Event('visibilitychange')); }, on);
+  const aways = () => [...store.keys()].filter(k => k.startsWith('push-away/')), away = () => aways().length && JSON.parse(store.get(aways()[0]).buf), tick = (min = 0) => w.aiDone(env, new Date(Date.now() + min * 60000));
+  const T = '#task-title-input', NEXT = '#btn-save-next', txt = async (sel) => (await A.locator(sel).count()) ? (await A.locator(sel).first().innerText()).replace(/\s+/g, ' ').trim() : '', dock = () => txt('#video-dock');
+  const open = async () => { await A.evaluate(() => document.querySelector('.fab-add').click()); await wait(400); }, hold = () => { let go; ai.hold = new Promise(r => { go = r; }); return () => { ai.hold = null; go(); }; };
+  const refine = async (title, b = NEXT) => { await A.fill(T, title); await A.tap('#btn-refine'); await until(() => A.isVisible(NEXT)); await A.tap(b); await wait(500); };
+  const states = () => [...store].filter(([k]) => /^writing\/[^/]+\/[^.]+$/.test(k)).map(([, v]) => JSON.parse(v.buf).state).join();
+  const speak = async () => { await until(() => A.isVisible('#btn-voice')); await A.tap('#btn-voice'); await A.waitForSelector('.v-done'); await wait(1300); await A.tap('.v-done'); await until(() => A.isVisible(NEXT)); };
+  await open(); await until(() => A.isVisible('#btn-voice'));
+  // ---- three tasks, minimized, one notification at the end
+  let go = hold(); ai.refined = { title: 'Fix the Pay button', brief: { todo: ['Repair it.'] } }; ai.voice = { title: 'Call the bank', brief: { todo: ['Ask.'] }, who: [], due: '', minutes: 0 }; ai.title = 'New header'; ai.answer = [Step('Make it blue', '00:02'), Step('Make it small', '00:05')];
+  await refine('pay broken'); await speak(); await A.tap(NEXT); await wait(500); ok(await until(() => states() === 'working,working') && [...store.keys()].some(k => /^writing\/.*\.in$/.test(k)), 'the server has both: ' + states());
+  await until(() => A.locator('#sheet-attach-chip').count()); const c = A.waitForEvent('filechooser'); await A.tap('#sheet-attach-chip'); await wait(200); await A.locator('#pick-backdrop.open .pick-item').filter({ hasText: 'Screen recording' }).tap(); await (await c).setFiles(own(MP4)); await until(() => A.isVisible(NEXT)); await A.tap('#btn-save-task'); await until(() => log.some(x => /sound$/.test(x))); await wait(500);
+  await tick(); ok(!aways().length && !got.length, 'open: nothing to tell'); await see(false); ok(await until(() => away().pending && away().pending.length === 3), 'minimized: the server knows the three: ' + JSON.stringify(away())); await tick(); ok(!got.length, 'not ready yet: silence');
+  await A.close(); go(); ok(await until(() => states() === 'ready,ready', 15000), 'the app is closed, and the server writes them: ' + states()); await until(async () => { await tick(); return got.length; }, 15000);
+  ok(got.length === 1 && got[0].title === '3 tasks to review' && /Fix the Pay button|pay broken/.test(got[0].body) && /Call the bank/.test(got[0].body) && got[0].review === true, 'one notification: ' + JSON.stringify(got)); await tick(); ok(got.length === 1 && !aways().length, 'only once'); ok(!all.other.got.length && !all.dev.got.length, 'nobody else gets it');
+  ok(![...store.keys()].some(k => /\.in$/.test(k)), 'the sound is gone from the server');
+  // ---- tapped: the list
+  A = await page(ctxA, HOME + '&review=1'); await ready(A); await mine(); ok(await until(() => A.isVisible('#pick-backdrop.open'), 15000), 'the tap opens the list'); const list = await txt('#pick-backdrop.open'); ok(/^To review/.test(list) && /Call the bank/.test(list) && /Fix the Pay button/.test(list) && /New header/.test(list) && !/review=/.test(A.url()), list);
+  await A.evaluate(() => document.querySelector('#pick-backdrop [aria-label="Close"]').click()); await wait(300);
+  // ---- back before it is ready: silence. Minimized again: the ones that wait are counted too
+  got.length = 0; go = hold(); await open(); await refine('fourth', '#btn-save-task'); await until(() => /working/.test(states())); await see(false); await until(() => away()); await see(true); ok(await until(() => !aways().length), 'open again: called off'); await see(false); ok(await until(() => away() && away().waiting.length === 3), 'minimized again: ' + JSON.stringify(away())); go(); await until(() => !/working/.test(states())); await until(async () => { await tick(); return got.length; }); ok(got.length === 1 && got[0].title === '4 tasks to review', JSON.stringify(got)); await see(true); await until(async () => /4 tasks to review/.test(await dock()));
+  // ---- ready while it is open: silence
+  got.length = 0; await open(); await refine('fifth', '#btn-save-task'); await until(async () => /5 tasks to review/.test(await dock())); await see(false); await wait(500); await tick(); ok(!aways().length && !got.length, 'nothing is being prepared: silence'); await see(true);
+  // ---- one that doesn't work, and one that hangs
+  got.length = 0; const uid = await uidOf(A), W = (id, s) => store.set(`writing/${uid}/${id}`, { buf: Buffer.from(JSON.stringify(s)), at: new Date() }), put = (d) => A.evaluate((d) => window.TreeFlowApp.team.aiAway(d), d);
+  W('a', { state: 'ready', data: { title: 'One' } }); W('b', { state: 'failed', why: 'busy' }); W('c', { state: 'working', at: 1 });
+  await put({ pending: ['write:a', 'write:b', 'write:c'], waiting: [], names: {} }); await tick(5); ok(!got.length, 'it waits for the slow one'); await tick(11); ok(got.length === 1 && got[0].title === 'Task ready for review' && got[0].body === "One\nAI couldn't prepare 1 task", 'but not longer than 10 minutes: ' + JSON.stringify(got)); got.length = 0;
+  await put({ pending: ['write:b'], waiting: [], names: {} }); await tick(); ok(got.length === 1 && got[0].title === "AI couldn't prepare 1 task", 'none worked: it says so'); got.length = 0; await put({ pending: ['video:' + 'a'.repeat(32)], waiting: [], names: {} }); await tick(); ok(!got.length && !aways().length, 'a recording that was deleted: silence');
+  const no = await B.evaluate(async (at) => (await fetch('/api/push/away', { method: 'POST', headers: { Authorization: 'Bearer ' + await window.__tfTeam.user.getIdToken(), 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: at, pending: ['write:a'] }) })).status, all.mine.sub.endpoint); ok(no === 404, "a teammate can't use my phone's address");
+  A.errs = errs.filter(e => !/40[34]|Failed to load|ERR_/.test(e)); B.errs = []; done(A, B);
+})().catch(e => { console.error(e); process.exit(1); });
