@@ -1,4 +1,4 @@
-// "Move down to subtask" in a team: a person picked by hand goes with the subtask; otherwise it follows the main task.
+// "Move to subtask" in a team: a person picked by hand goes with the subtask; otherwise it follows the main task.
 const { chromium } = require('playwright');
 const { ok, wait, until, uidOf, twoPeople, done } = require('./helpers');
 (async () => {

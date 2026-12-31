@@ -29,7 +29,7 @@ const MP4 = path.resolve(__dirname, '../fixtures/clip.mp4');
   await A.tap('#btn-save-task'); await wait(500);
   let d = await desc(A, 'Timer'); ok(d.startsWith('My own note\n\nBackground\nPeople forget') && d.endsWith(NOTE), 'below my own note: ' + d.slice(0, 40)); ok(await until(async () => await desc(B, 'Timer') === d), 'the team has it');
   await go(A, 'Timer'); const box = '.focused-root-card .brief-box ', h = () => A.$eval(box + '.focused-root-desc', e => e.clientHeight);
-  ok(/Written from the recording/.test(await A.innerText(box)) && await A.isVisible(box + '.brief-more') && await h() < 70, 'on the card: three lines'); await shot(A, 't186-card');
+  ok(/From the recording/.test(await A.innerText(box)) && await A.isVisible(box + '.brief-more') && await h() < 70, 'on the card: three lines'); await shot(A, 't186-card');
   await A.tap(box + '.brief-more'); await wait(100); ok(await h() > 200 && /Show less/.test(await A.innerText(box)), 'Show more'); await shot(A, 't186-open');
   const marks = () => A.$$eval(box + '.ref-missing', l => l.map(e => e.textContent)); ok((await marks()).join() === [R, R, R].join() && await A.$eval(box + '.ref-missing', e => getComputedStyle(e).backgroundColor !== 'rgba(0, 0, 0, 0)'), 'each missing reference is highlighted');
   await local(A, `const t = st.tasks.find(x => x.title === 'Timer'); t.description = t.description.replace(a, '[code]'); t.updatedAt = Date.now();`, R); await wait(200); ok((await marks()).length === 2, 'a filled one is not');
