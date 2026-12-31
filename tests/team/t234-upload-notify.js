@@ -1,5 +1,6 @@
-// A task for today with a recording or file that is still being uploaded: the task is there at once, its notification waits for the upload,
+// A task that the others see already gets a recording or file and is given to someone for today: its notification waits for the upload,
 // 10 minutes at most. Then it says so, and whoever is uploading hears it too. The real worker/push.js, video.js and files.js.
+// (A new task isn't seen by the others until its upload is done: t255)
 const { chromium, devices } = require('playwright');
 const fs = require('fs'), path = require('path'), http = require('http');
 const { own, ok, wait, until, local, gateText, uidOf, done, OWNER, DEV } = require('./helpers'), { phone, openIt } = require('./push-phone');
@@ -28,7 +29,7 @@ const PORT = 8787, PUSH = 8788, HOME = `http://localhost:${PORT}/?emulator=1&own
     await A.evaluate(() => { window.TreeFlowApp.getState().focusedTaskId = null; window.TreeFlowApp.render(); document.querySelector('.fab-add').click(); }); await wait(350); await A.fill('#task-title-input', title);
     await until(() => A.locator('#sheet-attach-chip').count()); const c = A.waitForEvent('filechooser'); await A.tap('#sheet-attach-chip'); await wait(200); await A.locator('#pick-backdrop.open .pick-item').filter({ hasText: what }).first().tap(); await (await c).setFiles(file);
     await wait(1500); await A.tap('#btn-save-task'); const id = await until(() => A.evaluate((t) => (window.TreeFlowApp.getState().tasks.find(x => x.title === t) || {}).id, title));
-    await local(A, `const t = st.tasks.find(t => t.id === a.id); t.dueDate = new Date().toLocaleDateString('en-CA'); t.assigneeUids = [a.b]; t.assigneeUid = a.b; t.updatedAt = Date.now();`, { id, b }); return id;
+    await local(A, `const t = st.tasks.find(t => t.id === a.id); t.dueDate = new Date().toLocaleDateString('en-CA'); t.assigneeUids = [a.b]; t.assigneeUid = a.b; delete t.uploading; t.updatedAt = Date.now(); window.__tfTeam.shareHeld(a.id);`, { id, b }); return id;
   };
   const one = await create('Look at this', 'Screen recording', own(MP4));
   ok(await seen(one) && await until(() => B.evaluate((id) => (window.TreeFlowApp.getState().tasks.find(t => t.id === id).video || {}).up, one)), 'the task is there at once, with its recording on the way');

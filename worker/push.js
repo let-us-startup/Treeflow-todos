@@ -9,14 +9,17 @@
 //   POST   /api/push          { items: [{ to: [uid], may: [those of them who can have unfollowed it], kind: task | comment | status, task, title, text, n, list: [titles], wait: ["video:<id>" | "file:<id>"] }] }
 //                              status: + { status: its new name, over: finished, part: only their part of it, note, by: [whose work it finished] }
 //                              or { kind: cheer, who: uid, day, done, left, task, title }: this person finished something. When that reaches a milestone of their day, the whole team hears it
-//                              (wait: still being uploaded. The notification goes out when they are there, or after WAIT_MIN minutes without them)
+//                              (wait: still being uploaded. The notification goes out when they are there, or after WAIT_MIN minutes without them.
+//                              held: <task id>: nobody else can see that task until everything is uploaded, so it waits for as long as that takes)
+//   POST   /api/push/held     { task, title, wait: [the same], lost } a new task that only its maker sees, because its files are on their way: reminds them when that takes long
+//   POST   /api/push/share    { task } the others can see it now: what waited for it goes out
 //   POST   /api/push/away     { endpoint, pending: ["video:<id>" | "write:<id>"], waiting: [the same], names: { id: name } } the app was minimized while AI prepares
 //                              these tasks: when all are done, this device gets one "5 tasks to review". waiting: ready already. { endpoint, back: true }: it is open again
 // At night (9 pm to 8 am where the device is) they are kept, and sent in the morning by the timer in wrangler.jsonc.
-// Storage: push/<uid>/<device>, push-held/<uid>/<device>/<time>-<random>, push-plan, push-remind/<uid> (their reminders), push-reminded/<uid> (what rang), push-unfollow/<uid>, push-cheer/<uid> (the last milestone the team heard of), push-wait/<time>-<random> (waiting for an upload), push-away/<uid>/<device> (minimized while AI works), and the keys, made once, in keys/push.
+// Storage: push/<uid>/<device>, push-held/<uid>/<device>/<time>-<random>, push-plan, push-remind/<uid> (their reminders), push-reminded/<uid> (what rang), push-unfollow/<uid>, push-cheer/<uid> (the last milestone the team heard of), push-wait/<time>-<random> (waiting for an upload), push-hidden/<uid>/<task> (not shared yet), push-away/<uid>/<device> (minimized while AI works), and the keys, made once, in keys/push.
 import { json, member, TEAM } from "./video.js";
 import { writingKey } from "./voice.js";
-const KINDS = ["task", "comment", "status"], NIGHT = [21, 8], MAX_ITEMS = 20, MAX_DEVICES = 8, WAIT_MIN = 10;
+const KINDS = ["task", "comment", "status"], NIGHT = [21, 8], MAX_ITEMS = 20, MAX_DEVICES = 8, WAIT_MIN = 10, HELD_DAYS = 8;
 // What the whole team hears about a person's day, each at most once a day: 0 = their first finished task, then how much of today's tasks is done, in %.
 // (To change them, change this list. The words are in cheerWords.)
 const MILESTONES = [0, 50, 100];
@@ -92,6 +95,25 @@ export async function push(request, env, url) {
     }
     return json({ ok: true });
   }
+  if ((what === "/held" || what === "/share") && method === "POST") {
+    const task = String(d.task || "").slice(0, 200), at = `push-hidden/${who.uid}/${encodeURIComponent(task)}`;
+    if (!task) return json({ why: "bad" }, 400);
+    if (what === "/share") {
+      const h = await env.VIDEOS.get(at), now = h && await h.json();
+      await env.VIDEOS.delete(at);
+      for (const { key } of await listAll(env, "push-wait/")) {
+        const o = await env.VIDEOS.get(key), x = o && await o.json();
+        if (!x || x.held !== task || x.by !== who.uid) continue;
+        await env.VIDEOS.delete(key); // first, so that it never comes twice
+        const missing = await notThere(env, x.wait);
+        for (const u of x.to) await tell(env, u, "task", { ...renamed(x, now), ...(missing.length ? { late: `${kindOf(missing)} still uploading` } : {}) }, x.site);
+      }
+      return json({ ok: true });
+    }
+    const o = await env.VIDEOS.get(at), was = o ? await o.json() : {};
+    await env.VIDEOS.put(at, JSON.stringify({ at: was.at || Date.now(), told: was.told || 0, name: cut(d.title, 120), wait: waitIds(d.wait), lost: d.lost === true, site: url.origin }));
+    return json({ ok: true });
+  }
   if (!what && method === "POST") {
     const from = cut(who.people[who.uid], 40).split(" ")[0] || "Someone", jobs = [], told = {}, later = {}, items = (Array.isArray(d.items) ? d.items : []).slice(0, MAX_ITEMS), cheers = [], heard = new Map(); // told: how many devices of each person a given task reaches; later: the same, once its upload is there
     for (const it of items) if (it && it.kind === "cheer" && typeof it.who === "string" && Object.hasOwn(who.people, it.who)) { const c = await cheerOf(env, it, cut(who.people[it.who], 40).split(" ")[0] || "Someone"); if (c) cheers.push(c); }
@@ -101,9 +123,9 @@ export async function push(request, env, url) {
       const note = noteOf(it, from), may = it.kind !== "task" && Array.isArray(it.may) ? it.may : [], off = [];
       for (const u of new Set(may)) { const o = typeof u === "string" && Object.hasOwn(who.people, u) && await env.VIDEOS.get("push-unfollow/" + u); if (o && (await o.json()).includes(it.task)) off.push(u); }
       const to = [...new Set(it.to)].filter((u) => typeof u === "string" && u !== who.uid && !off.includes(u) && Object.hasOwn(who.people, u));
-      const missing = it.kind === "task" && to.length ? await notThere(env, [...new Set(Array.isArray(it.wait) ? it.wait : [])].filter((x) => /^(video|file):[a-f0-9]{32}$/.test(x)).slice(0, 40)) : [];
+      const missing = it.kind === "task" && to.length ? await notThere(env, waitIds(it.wait)) : [];
       if (missing.length) {
-        await env.VIDEOS.put(`push-wait/${Date.now()}-${crypto.randomUUID()}`, JSON.stringify({ by: who.uid, to, wait: missing, note, name: cut(it.title, 120), site: url.origin }));
+        await env.VIDEOS.put(`push-wait/${Date.now()}-${crypto.randomUUID()}`, JSON.stringify({ by: who.uid, to, wait: missing, ...(typeof it.held === "string" && it.held ? { held: it.held.slice(0, 200) } : {}), note, name: cut(it.title, 120), site: url.origin }));
         for (const u of to) later[u] = (later[u] || 0) + await wanting(env, u, it.kind);
         continue;
       }
@@ -151,6 +173,10 @@ function lines(list) {
 }
 
 // ---------- a task whose recording or files are still being uploaded ----------
+const waitIds = (l) => [...new Set(Array.isArray(l) ? l : [])].filter((x) => /^(video|file):[a-f0-9]{32}$/.test(x)).slice(0, 40);
+// (while it waited, AI may have given the task its real name)
+const renamed = (x, h) => (h && h.name && x.note.n === 1 && x.note.task === x.held ? { ...x.note, body: h.name } : x.note);
+const kindOf = (missing) => (missing.some((w) => w.startsWith("video:")) ? "Recording" : missing.length > 1 ? "Files" : "File");
 // Which of them aren't in the storage yet. (A video that was stopped or deleted has no steps file either: nothing to wait for)
 async function notThere(env, wait) {
   const out = [];
@@ -177,21 +203,37 @@ export async function fileStopped(env, id) {
 export async function arrived(env, now = new Date()) {
   if (!env.VIDEOS) return;
   let plan;
+  // Finished or deleted since then? (Only a list that is newer than the task can tell)
+  const over = async (task, at) => {
+    if (plan === undefined) { const p = await env.VIDEOS.get("push-plan"); plan = p ? { at: Number(p.uploaded), ...await p.json() } : null; }
+    return Boolean(plan && plan.at > at && plan.tasks && !Object.hasOwn(plan.tasks, task));
+  };
+  const hidden = new Map();
+  for (const { key } of await listAll(env, "push-hidden/")) { const o = await env.VIDEOS.get(key), x = o && await o.json(); if (x) hidden.set(key, x); }
   for (const { key } of await listAll(env, "push-wait/")) {
     const o = await env.VIDEOS.get(key), x = o && await o.json(), at = Number(key.slice(10).split("-")[0]);
     if (!x) continue;
-    const missing = await notThere(env, x.wait);
-    if (missing.length && now - at < WAIT_MIN * 60000) continue;
+    // (more may have been added to a task that the others don't see yet; something of it may have got lost)
+    const h = x.held && hidden.get(`push-hidden/${x.by}/${encodeURIComponent(x.held)}`);
+    const missing = await notThere(env, h ? [...new Set([...x.wait, ...h.wait])] : x.wait);
+    if (x.held ? (missing.length || (h && h.lost)) && now - at < HELD_DAYS * 86400000 : missing.length && now - at < WAIT_MIN * 60000) continue;
     await env.VIDEOS.delete(key); // first, so that it never comes twice
-    // Finished or deleted since then (only a list that is newer than the task can tell)
-    if (plan === undefined) { const p = await env.VIDEOS.get("push-plan"); plan = p ? { at: Number(p.uploaded), ...await p.json() } : null; }
-    if (plan && plan.at > at && plan.tasks && !Object.hasOwn(plan.tasks, x.note.task)) continue;
-    const what = missing.some((w) => w.startsWith("video:")) ? "Recording" : missing.length > 1 ? "Files" : "File";
-    for (const u of x.to) await tell(env, u, "task", { ...x.note, ...(missing.length ? { late: `${what} still uploading` } : {}) }, x.site);
+    if ((x.held && missing.length) || await over(x.note.task, at)) continue;
+    const what = kindOf(missing);
+    for (const u of x.to) await tell(env, u, "task", { ...renamed(x, h), ...(missing.length ? { late: `${what} still uploading` } : {}) }, x.site);
     if (missing.length) for (const { key: k } of await listAll(env, `push/${x.by}/`)) {
       const v = await env.VIDEOS.get(k);
       if (v) await sendOrHold(env, k, await v.json(), { title: `${what} not uploaded yet`, body: `${x.name}\nKeep TreeFlow open on the phone or computer you added ${what === "Files" ? "them" : "it"} from.`, task: x.note.task, tag: "upload-" + x.note.task, now: true }, x.site);
     }
+  }
+  // Whoever made a task that the others don't see yet hears it after WAIT_MIN minutes, and once more a day later
+  for (const [key, x] of hidden) {
+    const [, uid, id] = key.split("/"), task = decodeURIComponent(id), missing = await notThere(env, x.wait), min = (now - x.at) / 60000;
+    if ((!missing.length && !x.lost) || min > HELD_DAYS * 1440 || await over(task, x.at)) { await env.VIDEOS.delete(key); continue; }
+    if (min < (x.told ? 1440 : WAIT_MIN) || x.told > 1) continue;
+    await env.VIDEOS.put(key, JSON.stringify({ ...x, told: x.told + 1 })); // first, so that it never comes twice
+    const what = kindOf(missing), body = x.lost ? "Something couldn't be uploaded. Open the task to add it again, or share it without." : `${what} still uploading. Keep TreeFlow open on the phone or computer you added ${what === "Files" ? "them" : "it"} from.`;
+    for (const { key: k } of await listAll(env, `push/${uid}/`)) { const v = await env.VIDEOS.get(k); if (v) await sendOrHold(env, k, await v.json(), { title: `Your team can't see “${cut(x.name, 60)}” yet`, body, task, tag: "upload-" + task, now: true }, x.site); }
   }
 }
 

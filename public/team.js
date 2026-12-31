@@ -165,6 +165,7 @@ class Team {
     this.teamData = null;
     this.ready = false;
     this.unsubs = [];
+    this.veiled = new Map();          // id -> { t, c }: a teammate's new tasks that are still being uploaded (veil)
     this.remoteTasks = new Map();     // id -> task as the server (and pending local writes) has it
     this.synced = new Map();          // id -> canon() of what we last sent or received
     this.sent = new Map();            // id -> { t, c, at, late }: sent from here, not back in a snapshot yet
@@ -219,6 +220,8 @@ class Team {
       // Why these tasks can't be deleted by this person ("" when they can): told before asking to confirm
       deleteBlocked: (ids) => (this.isOwner() || this.perm("devDeleteAny") || ids.every(id => { const t = this.remoteTasks.get(id); return !t || (this.perm("devDeleteOwn") && t.createdBy === this.user.uid); }) ? "" : this.noDeleteText()),
       video: (method, path, body) => this.videoCall(method, path, body),
+      heldTasks: (list) => this.heldTasks(list),
+      shareHeld: (id) => this.shareHeld(id),
       file: (method, path) => this.videoCall(method, path, null, "/api/file"),
       sendFile: (job, onSent, onStart) => this.sendUp("/api/file/" + job.id, job.blob, { "Content-Type": job.type || "application/octet-stream", "X-File-Name": encodeURIComponent(job.name) }, onSent, onStart),
       token: () => this.user.getIdToken(),
@@ -546,6 +549,9 @@ class Team {
     this.ready = false;
     this.seen = null;
     this.remoteTasks.clear();
+    this.veiled.clear();
+    this.heldSent = null;
+    clearTimeout(this.veilTimer);
     this.sent.clear();
     this.synced.clear();
     this.syncedViews.clear();
@@ -652,14 +658,16 @@ class Team {
   applyTasks(snap) {
     snap.docChanges().forEach(ch => {
       const id = ch.doc.id;
-      if (ch.type === "removed") { this.remoteTasks.delete(id); this.synced.delete(id); this.sent.delete(id); return; }
+      if (ch.type === "removed") { this.remoteTasks.delete(id); this.veiled.delete(id); this.synced.delete(id); this.sent.delete(id); return; }
       const t = fromDoc({ ...ch.doc.data(), id }), c = canon(t, TASK_SKIP), mine = this.sent.get(id);
       // An older version, while a newer one from here is on its way: that one follows in a moment. (If it never does, this one counts.)
       if (mine && c !== mine.c && Date.now() - mine.at < SENT_MS) { mine.late = { t, c }; return; }
       this.sent.delete(id);
+      this.veiled.delete(id);
       this.remoteTasks.set(id, t);
       this.synced.set(id, c);
     });
+    this.veil();
     const { tasks, trash } = this.sorted();
     if (this.sheetTaskId) setTimeout(() => this.renderSheetTeam(), 0);
     this.claudeMark = null;
@@ -669,6 +677,78 @@ class Team {
       const ids = new Set(tasks.map(t => t.id));
       if (st.focusedTaskId && !ids.has(st.focusedTaskId)) { st.focusedTaskId = null; st.focusHistory = []; }
     }, { soon: true });
+  }
+
+  // A teammate's new task whose recording or files are still being uploaded isn't here yet, nor is what was put in it (task.uploading, see
+  // index.html). What was here before stays: something that was moved into it.
+  veil() {
+    const me = this.user.uid, all = new Map([...this.remoteTasks, ...[...this.veiled].map(([id, v]) => [id, v.t])]), hide = new Set();
+    const roots = [...all.values()].filter(t => t.uploading && t.createdBy !== me);
+    if (!roots.length && !this.veiled.size) return;
+    const kids = new Map();
+    if (roots.length) all.forEach(t => { if (t.parentId) { if (!kids.has(t.parentId)) kids.set(t.parentId, []); kids.get(t.parentId).push(t); } });
+    roots.forEach(r => { const go = (t) => { if (hide.has(t.id)) return; hide.add(t.id); (kids.get(t.id) || []).forEach(k => { if (k.createdBy !== me && (k.createdAt || 0) >= (r.uploading.at || 0)) go(k); }); }; go(r); });
+    all.forEach((t, id) => {
+      if (hide.has(id) === this.veiled.has(id)) return;
+      if (hide.has(id)) { this.veiled.set(id, { t, c: this.synced.get(id) }); this.remoteTasks.delete(id); this.synced.delete(id); this.sent.delete(id); }
+      else { this.synced.set(id, this.veiled.get(id).c); this.remoteTasks.set(id, t); this.veiled.delete(id); }
+    });
+    if (roots.length) this.veilSoon(0);
+  }
+  veilSoon(ms) { clearTimeout(this.veilTimer); this.veilTimer = setTimeout(() => this.veilAsk(), ms); }
+  // The phone it comes from may have finished the upload with TreeFlow closed: then the storage knows, and whoever looks first shares it.
+  // (Your own, too, on another device than the one that uploads.)
+  async veilAsk() {
+    clearTimeout(this.veilTimer);
+    const list = () => (this.user && this.ready ? [...[...this.veiled.values()].map(v => v.t), ...APP.getState().tasks].filter(t => t.uploading && !t.trashedAt) : []);
+    const complete = (t) => (t.video ? 1 : 0) + (t.files || []).filter(f => f.type !== "link").length >= (t.uploading.n || 1); // everything it was made with is on it
+    if (this.veilBusy || !location.protocol.startsWith("http")) return;
+    this.veilBusy = true;
+    let again = 12000;
+    if (!document.hidden) for (const t of list().slice(0, 10)) {
+      const ups = [...(t.video && t.video.up ? [["", t.video.id, "/steps", "/api/video"]] : []), ...(t.files || []).filter(f => f.up).map(f => ["f", f.id, "/link", "/api/file"])];
+      if (!ups.length || t.uploading.lost || Date.now() - t.uploading.at < 15000 || !complete(t) || (t.createdBy === this.user.uid && t.uploading.dev === APP.thisDevice())) continue; // (just made, not known yet, or this device is the one that uploads)
+      try {
+        let all = true;
+        for (const [f, id, what, base] of ups) { const d = await this.videoCall("GET", `/${id}${what}`, null, base); if (!(f ? d.url : d.has)) { all = false; break; } }
+        if (!all || !this.user) continue;
+        // (its own phone does this itself, in a moment, when TreeFlow is open there)
+        this.veilThere = this.veilThere || new Set();
+        if (!this.veilThere.has(t.id)) { this.veilThere.add(t.id); again = 5000; continue; }
+        // (as it is on the server now: its phone may be adding to it)
+        const ref = this.fb.doc(this.fb.collection(this.teamRef, "tasks"), t.id), there = new Set(ups.map(x => x[1]));
+        await this.fb.runTransaction(this.db, async (tx) => {
+          const d = (await tx.get(ref)).data();
+          if (!d || !d.uploading || d.uploading.lost || !complete(d) || (d.video && d.video.up && !there.has(d.video.id)) || (d.files || []).some(f => f.up && !there.has(f.id))) return;
+          tx.update(ref, { uploading: this.fb.deleteField(), ...(d.video && d.video.up ? { "video.up": this.fb.deleteField() } : {}), ...((d.files || []).some(f => f.up) ? { files: d.files.map(({ up, ...f }) => f) } : {}) });
+        });
+      } catch (_) {}
+    }
+    this.veilBusy = false;
+    if (list().length) this.veilSoon(again); else this.veilTimer = 0;
+  }
+  // Your own tasks that the others don't see yet: the server reminds you when that takes long
+  heldTasks(list) {
+    this.heldSent = this.heldSent || new Map();
+    if (!this.veilTimer) this.veilSoon(12000);
+    if (!location.protocol.startsWith("http")) return;
+    list.forEach(t => {
+      const wait = APP.uploadsLeft(t).left, lost = Boolean(t.uploading.lost), sig = canon([wait, lost, t.title]);
+      if ((!wait.length && !lost) || this.heldSent.get(t.id) === sig) return;
+      this.heldSent.set(t.id, sig);
+      this.heldPost = this.videoCall("POST", "/held", { task: t.id, title: t.title, wait, lost }, "/api/push").catch(() => { this.heldSent.delete(t.id); });
+    });
+  }
+  shareHeld(id) {
+    if (this.heldSent) this.heldSent.delete(id);
+    if (location.protocol.startsWith("http")) Promise.all([this.heldPost, this.fb.waitForPendingWrites(this.db)]).then(() => this.videoCall("POST", "/share", { task: id }, "/api/push")).catch(() => {});
+  }
+  // Is a task, or was it, still unknown to the others? was: how it and others were before
+  unknownYet(t, was) {
+    if (APP.uploadingRoot(t)) return true;
+    const seen = new Set();
+    for (let p = t; p && !seen.has(p.id); p = p.parentId && was.get(p.parentId)) { seen.add(p.id); if (p.uploading && (p === t || (t.createdAt || 0) >= p.uploading.at)) return true; }
+    return false;
   }
 
   // Sent, but it never came back as it was sent: what the team has counts
@@ -1275,10 +1355,11 @@ class Team {
     b.set(ref, { text: text.slice(0, 2000), by: this.user.uid, byName: this.user.displayName || this.user.email, at });
     b.update(doc(this.teamRef, "tasks", taskId), { commentCount: increment(1), lastComment: { id: ref.id, at, by: this.user.uid, ...(Object.keys(tags).length ? { tags } : {}) } });
     ta.value = ""; ta.style.height = "auto";
-    this.writeActivity([{ id: ref.id, type: "comment", taskId, title: String(this.remoteTasks.get(taskId).title || "").slice(0, 500), text: text.slice(0, 500) }]);
+    const quiet = APP.uploadingRoot(this.remoteTasks.get(taskId)); // (the others don't know this task yet)
+    if (!quiet) this.writeActivity([{ id: ref.id, type: "comment", taskId, title: String(this.remoteTasks.get(taskId).title || "").slice(0, 500), text: text.slice(0, 500) }]);
     try { await b.commit(); } catch (err) { ta.value = text; this.writeError(err); return; }
     const t = this.remoteTasks.get(taskId); // everyone assigned to it, who made it, and who is tagged; the others see the dot in TreeFlow
-    if (t) this.tell([...new Set([...APP.effectivePeople(t), t.createdBy, ...tagged])].filter(u => u !== this.user.uid).map(u => ({ u, may: u === t.createdBy && !tagged.includes(u), kind: "comment", task: taskId, title: t.title, text })));
+    if (t && !quiet) this.tell([...new Set([...APP.effectivePeople(t), t.createdBy, ...tagged])].filter(u => u !== this.user.uid).map(u => ({ u, may: u === t.createdBy && !tagged.includes(u), kind: "comment", task: taskId, title: t.title, text })));
   }
   // A private comment: only in this person's own space, so no count on the task, nothing in the activity, nobody told
   async addPrivate(ta, taskId) {
@@ -1502,7 +1583,8 @@ class Team {
     });
 
     if (changes.length) {
-      try { const log = APP.activityEntries(changes); if (log.length) this.writeActivity(log); } catch (err) { console.error("Activity:", err); }
+      const gone = new Map(changes.filter(x => !x.next).map(x => [x.prev.id, x.prev]));
+      try { const log = APP.activityEntries(changes.filter(x => !this.unknownYet(x.next || x.prev, gone))); if (log.length) this.writeActivity(log); } catch (err) { console.error("Activity:", err); }
     }
     if (!ops.length) return;
     const saved = [];
@@ -1575,16 +1657,20 @@ class Team {
       if (last && all.some((x, j) => j > i && x.kind === n.kind && x.u === n.u && x.who === n.who && x.task === n.task)) return; // changed again since: only the last one
       if (last && n.over !== false && t.parentId && all.some(x => x.kind === n.kind && x.over !== false && x.u === n.u && x.who === n.who && x.task === t.parentId)) return; // finished along with its parent
       // Its recording or files are still being uploaded: the server keeps it until they are there. (Not known there yet: in a moment)
-      const up = n.kind === "task" ? APP.uploadsLeft(t) : { left: [] };
+      const up = n.kind === "task" ? APP.uploadsLeft(t) : { left: [], root: APP.uploadingRoot(t) };
+      if (up.root) { // the others can't see it: only that it is there for them is told, and not before it is
+        if (n.kind !== "task") return;
+        if (!up.left.length || up.soon) { notYet.push(n); return; }
+      }
       if (up.soon && !document.hidden && (n.tries || 0) < 12) { notYet.push({ ...n, tries: (n.tries || 0) + 1 }); return; }
-      const key = n.kind === "comment" ? `c ${n.task} ${n.text}` : n.kind === "cheer" ? `cheer ${n.who}` : n.kind === "status" ? `s ${n.u} ${Boolean(n.over)} ${n.part} ${n.over ? "" : n.name} ${n.note} ${Boolean(n.may)}` : `${n.kind} ${n.u} ${up.left.join()}`, g = groups.get(key) || { kind: n.kind, to: new Set(), may: new Set(), tasks: new Map(), text: n.text || "", wait: up.left, n, by: new Set() };
+      const key = n.kind === "comment" ? `c ${n.task} ${n.text}` : n.kind === "cheer" ? `cheer ${n.who}` : n.kind === "status" ? `s ${n.u} ${Boolean(n.over)} ${n.part} ${n.over ? "" : n.name} ${n.note} ${Boolean(n.may)}` : `${n.kind} ${n.u} ${up.left.join()}`, g = groups.get(key) || { kind: n.kind, to: new Set(), may: new Set(), tasks: new Map(), text: n.text || "", wait: up.left, held: up.root ? up.root.id : "", n, by: new Set() };
       if (n.kind === "status") { g.n = n; (n.by || []).forEach(u => g.by.add(u)); }
       g.to.add(n.u); if (n.may) g.may.add(n.u); g.tasks.set(n.task, t); groups.set(key, g);
     });
     const items = [...groups.values()].map(g => {
       const list = [...g.tasks.values()];
       if (g.kind === "cheer") return { kind: "cheer", who: g.n.who, day: new Date().toLocaleDateString("en-CA"), ...APP.daySoFar(g.n.who), task: list.at(-1).id, title: list.at(-1).title };
-      return { kind: g.kind, to: [...g.to], ...(g.may.size ? { may: [...g.may] } : {}), ...(g.wait.length ? { wait: g.wait } : {}), n: list.length, task: list[0].id, title: list.slice(0, 3).map(t => t.title).join(", ") + (list.length > 3 ? "…" : ""), list: list.slice(0, 40).map(t => String(t.title).slice(0, 80)), text: g.kind === "comment" ? g.text : "",
+      return { kind: g.kind, to: [...g.to], ...(g.may.size ? { may: [...g.may] } : {}), ...(g.wait.length ? { wait: g.wait } : {}), ...(g.held ? { held: g.held } : {}), n: list.length, task: list[0].id, title: list.slice(0, 3).map(t => t.title).join(", ") + (list.length > 3 ? "…" : ""), list: list.slice(0, 40).map(t => String(t.title).slice(0, 80)), text: g.kind === "comment" ? g.text : "",
         ...(g.kind === "status" ? { status: g.n.over && (list.length > 1 || g.n.name === APP.statuses().find(s => s.id === "closed").name) ? "" : g.n.name, over: g.n.over, part: g.n.part, note: g.n.note, by: [...g.by] } : {}) };
     }).sort((a, b) => (b.kind === "cheer") - (a.kind === "cheer")); // (the milestones go in the same call as what they came with)
     const over = all.filter(n => !notYet.some(x => x.kind === n.kind && x.u === n.u && x.task === n.task));
@@ -1786,7 +1872,7 @@ class Team {
     this.planDue = this.planFast = false;
     const mine = this.remindersLive ? this.remindText() : null, news = mine && mine !== this.remindSent, uid = this.user.uid;
     try {
-      const res = await fetch("/api/push/plan", { method: "POST", headers: { Authorization: "Bearer " + await this.user.getIdToken(), "Content-Type": "application/json" }, body: JSON.stringify({ people: APP.dayPlan(14), tasks: APP.remindTasks(), ...(news ? { mine: JSON.parse(mine) } : {}) }) });
+      const res = await fetch("/api/push/plan", { method: "POST", headers: { Authorization: "Bearer " + await this.user.getIdToken(), "Content-Type": "application/json" }, body: JSON.stringify({ people: APP.dayPlan(14), tasks: { ...Object.fromEntries([...this.veiled].filter(([, v]) => !v.t.completed && !v.t.trashedAt).map(([id]) => [id, ""])), ...APP.remindTasks() }, ...(news ? { mine: JSON.parse(mine) } : {}) }) });
       if (res.status >= 500) this.planSoon(60000);
       else if (res.ok && news && this.user && this.user.uid === uid) this.remindSent = mine;
     } catch (_) { this.planSoon(60000); }
@@ -1805,6 +1891,7 @@ class Team {
     this.pushBegun = true;
     document.addEventListener("visibilitychange", () => { if (document.hidden) { this.sendNews(); this.sendPlan(); if (this.given.size) this.claudeSend(); } else this.claudeAsk(); });
     window.addEventListener("online", () => this.sendNews());
+    document.addEventListener("visibilitychange", () => { if (!document.hidden && this.veiled.size) this.veilSoon(0); });
     this.tellWaiting();
     this.planSoon();
     // A tapped notification: the task it is about. Or a link that someone copied: a task, a view, a group
@@ -1861,8 +1948,9 @@ class Team {
     const there = this.settled() && APP.getState().tasks.some(t => t.id === id);
     if (!there) {
       const gone = this.settled() && (APP.getState().trash || []).some(t => t.id === id);
+      if (this.veiled.has(id) && tries % 6 === 0) this.veilSoon(0);
       if (tries && !(gone && !this.fromCache)) setTimeout(() => this.openFrom(id, comments, tries - 1), 500);
-      else APP.toast(gone ? "That task was deleted" : "That task isn't there any more");
+      else APP.toast(gone ? "That task was deleted" : this.veiled.has(id) ? "That task isn't shared yet: its files are still being uploaded" : "That task isn't there any more");
       return;
     }
     this.closeBoxes();
