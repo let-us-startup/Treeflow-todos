@@ -24,17 +24,18 @@ const { chromium, devices } = require('./with-priority');
   if (await p.isVisible('#prio-lane .prio-more')) { await p.tap('#prio-lane .prio-more'); await p.waitForTimeout(250); }
   const lane = () => p.$$eval('#prio-lane > .task-list:not(.prio-done-list) .task-title-btn', e => e.map(x => x.textContent.trim()).join(','));
   const doNow = () => p.$eval('#prio-lane .prio-badge.top', e => e.closest('.task-node').querySelector('.task-title-btn').textContent.trim());
-  ok((await p.textContent('#prio-sort-btn')).includes('Manual'), 'sort button shows Manual');
+  const row = async (id) => { await p.tap('.box-more'); const x = await p.isVisible(id) ? (await p.innerText(id)).replace(/\s+/g, ' ') : ''; await p.keyboard.press('Escape'); return x; }; // what a row in the box's ⋮ says
+  ok((await row('#prio-sort-btn')).includes('Manual'), 'sort button shows Manual');
   ok(await lane() === 'Alpha,Bravo,Charlie,Delta', 'manual order: ' + await lane());
   ok(await p.$('#prio-lane .prio-hint'), 'hold hint there in Manual');
   await p.locator('#prio-lane').screenshot({ path: require('path').resolve(__dirname, '../screenshots/prio-sort-manual.png') });
   const pick = async (name, sub) => {
-    await p.tap('#prio-sort-btn'); await p.waitForTimeout(200);
+    await p.tap('.box-more'); await p.tap('#prio-sort-btn'); await p.waitForTimeout(200);
     await p.tap(`#pick-backdrop .pick-item:has-text("${name}")${sub ? `:has-text("${sub}")` : ''}`); await p.waitForTimeout(250);
   };
   await pick('Due date'); ok(await lane() === 'Bravo,Delta,Alpha,Charlie', 'due soonest, none last: ' + await lane());
-  ok((await p.textContent('#prio-sort-btn')).includes('Due'), 'button says Due');
-  ok(!(await p.isVisible('#prio-lane .prio-hint')), 'hold hint hidden when sorted');
+  ok((await row('#prio-sort-btn')).includes('Due'), 'button says Due');
+  ok(await p.innerText('#prio-lane .prio-hint') === 'Sorted: Due', 'the header says how it is sorted, not to hold');
   ok(await doNow() === 'Alpha', 'Do now stays on #1: ' + await doNow());
   await pick('Estimate', 'Shortest'); ok(await lane() === 'Bravo,Alpha,Charlie,Delta', 'shortest first: ' + await lane());
   await pick('Estimate', 'Longest'); ok(await lane() === 'Charlie,Alpha,Bravo,Delta', 'longest first: ' + await lane());
@@ -53,7 +54,7 @@ const { chromium, devices } = require('./with-priority');
   // remembered after reload and in other Execute views
   await p.reload(); await p.waitForTimeout(300);
   await p.tap('#views-bar .view-chip:has-text("Timeline")').catch(() => {}); await p.waitForTimeout(300);
-  ok((await p.textContent('#prio-sort-btn')).includes('Recent'), 'remembered: ' + (await p.textContent('#prio-sort-btn')).trim());
+  ok((await row('#prio-sort-btn')).includes('Recent'), 'remembered: ' + (await row('#prio-sort-btn')).trim());
   await pick('Manual');
   if (await p.isVisible('#prio-lane .prio-more')) { await p.tap('#prio-lane .prio-more'); await p.waitForTimeout(250); }
   ok(await lane() === 'Alpha,Bravo,Charlie,Delta', 'back to manual: ' + await lane());

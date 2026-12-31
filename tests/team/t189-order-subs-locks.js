@@ -17,7 +17,7 @@ const { ok, wait, until, local, direct, uidOf, shot, twoPeople, done } = require
   const pick = async (p, id, name) => { await row(p, id).locator('.task-checkbox').first().tap(); await wait(250); await p.locator('#pick-backdrop.open .pick-item', { hasText: name }).first().tap(); await wait(100); }, tick = (p, id) => pick(p, id, 'Closed');
   // 1. Priority
   await go(B, b); ok(await lane(B) === 'p1,p3', "mine only, in the owner's order: " + await lane(B)); await shot(B, 't189-prio');
-  ok(/Order set by the owner/.test(await B.innerText('#prio-lane')) && !(await B.$('#prio-sort-btn, .prio-add-btn, #prio-filter-btn, .prio-action')), 'no star, sort, add or filter');
+  ok(/Order set by the owner/.test(await B.innerText('#prio-lane')) && !(await B.$('.box-more, .prio-add-btn, #prio-filter-btn, .prio-action')), 'no star, sort, add or filter');
   await B.evaluate(() => localStorage.setItem('treeflow_prio_sort', 'due')); await go(B, b); ok(await lane(B) === 'p1,p3', 'an old sort of their own is not used');
   const bx = await B.locator('#prio-lane .task-row').first().boundingBox(); await B.mouse.move(bx.x + 120, bx.y + 20); await B.mouse.down(); await wait(600); ok(!(await B.evaluate(() => document.body.classList.contains('prio-dragging'))), 'holding does not drag'); await B.mouse.up(); await wait(200); await go(B, b);
   await B.tap('.fab-add'); await wait(400); ok(!/Priority/.test(await B.locator('.prop-chip').allInnerTexts().then(x => x.join())), 'no Priority in Add Task'); await B.locator('.sheet.open .sheet-grab').first().tap(); await wait(300);
@@ -31,7 +31,7 @@ const { ok, wait, until, local, direct, uidOf, shot, twoPeople, done } = require
   await local(A, "const d = new Date(); d.setDate(d.getDate() + 3); st.tasks.find(t => t.id === 'p1').dueDate = d.toLocaleDateString('en-CA');"); ok(await until(async () => (await lane(B)) === 'p3') && /Coming up · 1/.test(await B.innerText('#prio-lane')), 'member: a priority task for later waits');
   await B.locator('.prio-coming').tap(); await wait(200); ok(await lane(B) === 'p3,p1', 'member can open it'); await B.locator('.prio-coming').tap();
   await local(A, "st.tasks.find(t => t.id === 'p1').dueDate = new Date().toLocaleDateString('en-CA');"); await until(async () => (await lane(B)) === 'p1,p3');
-  await go(A, null); ok(await lane(A) === 'p1,p2,p3' && await A.isVisible('#prio-sort-btn') && await A.isVisible('.prio-add-btn'), 'the owner keeps everything');
+  await go(A, null); ok(await lane(A) === 'p1,p2,p3' && await A.isVisible('.prio-add-btn'), 'the owner keeps everything'); await A.tap('.box-more'); ok(await A.isVisible('#prio-sort-btn') && await A.isVisible('#prio-filter-row'), 'with sort and filter in ⋮'); await shot(A, 't269-owner'); await A.keyboard.press('Escape');
   await local(A, "st.tasks.find(t => t.id === 'p3').prioRank = 0;"); ok(await until(async () => (await lane(B)) === 'p3,p1'), "the owner's new order arrives");
   // A team from before: switched once
   await A.evaluate(async () => { const T = window.__tfTeam; await T.fb.updateDoc(T.teamRef, { 'settings.prioStrict': T.fb.deleteField(), 'settings.perms.devReorderPrio': true }); }); ok(await until(() => A.evaluate(() => { const s = window.__tfTeam.teamData.settings; return s.prioStrict === true && s.perms.devReorderPrio === false; })), 'an older team is switched over');

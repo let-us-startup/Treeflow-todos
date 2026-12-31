@@ -14,7 +14,7 @@ const { ok, wait, until, local, uidOf, shot, twoPeople, done } = require('./help
   await B.tap('#mode-plan'); await B.tap('#mode-recent'); ok(await chip() === 'recents', 'and Activity opens as always');
   // the tip
   await B.evaluate(async () => { localStorage.setItem('treeflow_tips_test', '1'); }); await B.reload(); await until(() => B.evaluate(() => window.__tfTeam && window.__tfTeam.ready), 15000);
-  await B.evaluate(async () => { const T = window.__tfTeam, now = Date.now(), v = { first: '2026-12-28', reset: now, shown: {}, done: Object.fromEntries(['mic', 'record', 'next', 'bar', 'prompt', 'hide', 'moveto', 'clear', 'status', 'lock', 'swipe', 'total', 'listmore', 'made', 'link', 'thumb', 'ask'].map(i => [i, now + 1])) }; await T.fb.setDoc(T.fb.doc(T.db, 'users', T.user.uid, 'prefs', 'tips'), v); });
+  await B.evaluate(async () => { const T = window.__tfTeam, now = Date.now(), v = { first: '2026-12-28', reset: now, shown: {}, done: Object.fromEntries(['mic', 'record', 'next', 'bar', 'prompt', 'hide', 'moveto', 'clear', 'status', 'lock', 'swipe', 'total', 'listmore', 'boxmore', 'made', 'link', 'thumb', 'ask'].map(i => [i, now + 1])) }; await T.fb.setDoc(T.fb.doc(T.db, 'users', T.user.uid, 'prefs', 'tips'), v); });
   await B.tap('#mode-execute'); await say('Home', '@Dev once more'); ok(await B.waitForSelector('.first-tip:not([hidden])', { timeout: 8000 }).then(() => B.innerText('.first-tip')).then(t => /Someone tagged you/.test(t), () => false), 'the tip'); await shot(B, 't264-tip');
   done(A, B);
 })().catch(e => { console.log('Error: ' + e.stack); process.exit(1); });
