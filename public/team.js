@@ -681,6 +681,7 @@ class Team {
     this.veil();
     const { tasks, trash } = this.sorted();
     if (this.sheetTaskId) setTimeout(() => this.renderSheetTeam(), 0);
+    if (this.page) this.drawLikes($("comments-page"));
     this.claudeMark = null;
     if (this.given.size) this.claudeSoon();
     APP.applyRemote(st => {
@@ -1088,6 +1089,41 @@ class Team {
   }
   // The words of a comment; a private one says so, and its "@" tags nobody
   commentHtml(c) { return `${c.sound ? this.soundHtml(c.sound) : `<div class="st-text">${c.private ? esc(c.text) : this.tagHtml(c.text)}</div>`}${c.private ? `<div class="pv-mark">🔒 Only you</div>` : ""}`; }
+  // 👍 below a comment, with who tapped it. Kept on the task as likes: { comment: { person: when } }, because the rules let nobody change a comment
+  likeHtml(c, taskId) { return c.private ? "" : `<button type="button" class="lk-btn" data-like="${esc(c.id)}" data-task="${esc(taskId)}" data-by="${esc(c.by)}">${this.likeWords(c.id, taskId)}</button>`; }
+  likersOf(id, taskId) {
+    const me = this.user.uid, by = (((this.remoteTasks.get(taskId) || {}).likes || {})[id]) || {};
+    return Object.keys(by).sort((x, y) => (y === me) - (x === me) || by[x] - by[y]);
+  }
+  likeWords(id, taskId) { return `<i aria-hidden="true">👍</i>${this.likersOf(id, taskId).map((u, i, all) => `<span>${esc(this.nameOf(u).split(" ")[0])}${i < all.length - 1 ? "," : ""}</span>`).join("")}`; }
+  wireLikes(list) {
+    list.querySelectorAll(".lk-btn").forEach(b => b.addEventListener("click", () => this.likeComment(b.dataset.like, b.dataset.task, b.dataset.by)));
+    this.drawLikes(list);
+  }
+  // Only the buttons, so that the comments themselves stay as they are
+  drawLikes(box) {
+    if (!this.user) return;
+    box.querySelectorAll(".lk-btn").forEach(b => {
+      const who = this.likersOf(b.dataset.like, b.dataset.task), mine = who.includes(this.user.uid), words = this.likeWords(b.dataset.like, b.dataset.task);
+      if (b.lkWords !== words) { b.innerHTML = words; b.lkWords = words; }
+      b.classList.toggle("on", mine);
+      b.setAttribute("aria-pressed", String(mine));
+      b.setAttribute("aria-label", "React with 👍" + (who.length ? ". From: " + who.map(u => this.nameOf(u)).join(", ") : ""));
+      b.title = mine ? "Take back your 👍" : "React with 👍";
+    });
+  }
+  async likeComment(id, taskId, by) {
+    const t = this.remoteTasks.get(taskId), me = this.user.uid, on = !this.likersOf(id, taskId).includes(me);
+    if (!t) return;
+    const { updateDoc, doc, deleteField } = this.fb;
+    this.sent.delete(taskId); // (a change made just before doesn't hold this one back)
+    const saved = updateDoc(doc(this.teamRef, "tasks", taskId), { [`likes.${id}.${me}`]: on ? Date.now() : deleteField() });
+    try { await saved; } catch (err) { this.writeError(err); return; }
+    this.liked = this.liked || new Set(); // tapped again and again: its writer hears it once
+    if (!on || by === me || this.liked.has(id) || !this.likersOf(id, taskId).includes(me)) return;
+    const c = [...(this.page ? this.page.team : []), ...this.comments].find(x => x.id === id);
+    this.tell([{ u: by, may: by === t.createdBy, kind: "like", about: id, task: taskId, title: t.title, text: c ? c.text : "" }]);
+  }
   withPrivate(comments, taskId) {
     const own = this.privates.get(taskId);
     return own ? comments.concat(own).sort((x, y) => x.at - y.at) : comments;
@@ -1095,10 +1131,11 @@ class Team {
   renderCommentList(list, comments, taskId) {
     const owner = this.isOwner(), me = this.user.uid;
     list.innerHTML = comments.length ? comments.map(c => {
-      return `<div class="st-comment" data-id="${esc(c.id)}">${this.avatarOf(c)}<div class="st-body"><div class="st-who"><b>${esc(this.nameOf(c.by, c.byName))}</b> · ${esc(this.ago(c.at))}${(c.by === me || owner) ? ` <button type="button" class="st-del" aria-label="Delete comment">Delete</button>` : ""}</div>${this.commentHtml(c)}</div></div>`;
+      return `<div class="st-comment" data-id="${esc(c.id)}">${this.avatarOf(c)}<div class="st-body"><div class="st-who"><b>${esc(this.nameOf(c.by, c.byName))}</b> · ${esc(this.ago(c.at))}${(c.by === me || owner) ? ` <button type="button" class="st-del" aria-label="Delete comment">Delete</button>` : ""}</div>${this.commentHtml(c)}</div>${this.likeHtml(c, taskId)}</div>`;
     }).join("") : `<div class="st-empty">No comments yet.</div>`;
     this.paintSounds();
     list.querySelectorAll(".st-del").forEach(b => b.addEventListener("click", () => this.deleteComment(b.closest(".st-comment").dataset.id, taskId)));
+    this.wireLikes(list);
   }
   // The comment box in the task sheet and on the comments page
   wireComposer(box, taskIdOf) {
@@ -1434,10 +1471,11 @@ class Team {
       day = d;
       if (e) return head + `<div class="ch-event">${esc(this.nameOf(e.by, e.byName).split(" ")[0])} ${esc(words(e))} · ${esc(time(at))}</div>`;
       const mine = c.by === me;
-      return head + `<div class="st-comment${mine ? " mine" : ""}" data-id="${esc(c.id)}">${this.avatarOf(c)}<div class="st-body"><div class="st-who">${mine ? "" : `<b>${esc(this.nameOf(c.by, c.byName))}</b> · `}${esc(time(at))}${mine || owner ? ` <button type="button" class="st-del" aria-label="Delete comment" title="Delete">✕</button>` : ""}</div>${this.commentHtml(c)}</div></div>`;
+      return head + `<div class="st-comment${mine ? " mine" : ""}" data-id="${esc(c.id)}">${this.avatarOf(c)}<div class="st-body"><div class="st-who">${mine ? "" : `<b>${esc(this.nameOf(c.by, c.byName))}</b> · `}${esc(time(at))}${mine || owner ? ` <button type="button" class="st-del" aria-label="Delete comment" title="Delete">✕</button>` : ""}</div>${this.commentHtml(c)}</div>${this.likeHtml(c, f.taskId)}</div>`;
     }).join("") + (f.comments.length ? "" : `<div class="st-empty">No comments yet.</div>`);
     this.paintSounds();
     list.querySelectorAll(".st-del").forEach(b => b.addEventListener("click", () => this.deleteComment(b.closest(".st-comment").dataset.id, f.taskId)));
+    this.wireLikes(list);
   }
   closeCommentsPage() {
     if (!this.page) return;
@@ -1487,11 +1525,11 @@ class Team {
       try { await this.fb.deleteDoc(this.fb.doc(this.db, "users", this.user.uid, "private", id)); quietly(); } catch (err) { this.writeError(err); }
       return;
     }
-    const { writeBatch, doc, increment } = this.fb;
+    const { writeBatch, doc, increment, deleteField } = this.fb;
     const b = writeBatch(this.db);
     b.delete(doc(this.teamRef, "tasks", taskId, "comments", id));
     const t = this.remoteTasks.get(taskId);
-    if (t) b.update(doc(this.teamRef, "tasks", taskId), { commentCount: increment(-1), ...(t.lastComment && t.lastComment.id === id ? { lastComment: null } : {}) });
+    if (t) b.update(doc(this.teamRef, "tasks", taskId), { commentCount: increment(-1), ...(t.lastComment && t.lastComment.id === id ? { lastComment: null } : {}), ...(t.likes && t.likes[id] ? { [`likes.${id}`]: deleteField() } : {}) });
     this.fb.deleteDoc(doc(this.teamRef, "activity", id)).catch(() => {});
     try { await b.commit(); quietly(); } catch (err) { this.writeError(err); }
   }
@@ -1742,7 +1780,7 @@ class Team {
   }
   // What still has to be told is kept on this device, so that no internet or a closed app loses nothing
   waitNews(list, gone) {
-    const key = (n) => [n.kind, n.u || n.who, n.task, n.text || ""].join(" "), was = this.waiting(), old = was.filter(n => !list.some(x => key(x) === key(n)));
+    const key = (n) => [n.kind, n.u || n.who, n.task, n.about || n.text || ""].join(" "), was = this.waiting(), old = was.filter(n => !list.some(x => key(x) === key(n)));
     if (!gone) list.forEach(n => { const x = n.from && was.find(x => key(x) === key(n)); if (x && x.from) n.from = x.from; }); // (changed twice: what it was before the first time)
     try { localStorage.setItem(PUSH_WAIT, JSON.stringify({ uid: this.user.uid, list: gone ? old : [...old, ...list.map(n => ({ ...n, at: Date.now() }))].slice(-200) })); } catch (_) {}
   }
@@ -1765,6 +1803,7 @@ class Team {
     all.forEach((n, i) => {
       const t = tasks.get(n.task), last = n.kind === "status" || n.kind === "cheer";
       if (!t || (n.kind === "task" && (APP.finished(t) || !APP.dueToday(t) || !APP.effectivePeople(t).includes(n.u))) || (last && n.from === APP.statusMarks(t))) return; // undone since
+      if (n.kind === "like") { if (!this.likersOf(n.about, n.task).includes(this.user.uid)) return; this.liked = (this.liked || new Set()).add(n.about); } // (taken back)
       if (last && all.some((x, j) => j > i && x.kind === n.kind && x.u === n.u && x.who === n.who && x.task === n.task)) return; // changed again since: only the last one
       if (last && n.over !== false && t.parentId && all.some(x => x.kind === n.kind && x.over !== false && x.u === n.u && x.who === n.who && x.task === t.parentId)) return; // finished along with its parent
       // Its recording or files are still being uploaded: the server keeps it until they are there. (Not known there yet: in a moment)
@@ -1774,14 +1813,14 @@ class Team {
         if (!up.left.length || up.soon) { notYet.push(n); return; }
       }
       if (up.soon && !document.hidden && (n.tries || 0) < 12) { notYet.push({ ...n, tries: (n.tries || 0) + 1 }); return; }
-      const key = n.kind === "comment" ? `c ${n.task} ${n.text}` : n.kind === "cheer" ? `cheer ${n.who}` : n.kind === "status" ? `s ${n.u} ${Boolean(n.over)} ${n.part} ${n.over ? "" : n.name} ${n.note} ${Boolean(n.may)}` : `${n.kind} ${n.u} ${up.left.join()}`, g = groups.get(key) || { kind: n.kind, to: new Set(), may: new Set(), tasks: new Map(), text: n.text || "", wait: up.left, held: up.root ? up.root.id : "", n, by: new Set() };
+      const key = n.kind === "comment" ? `c ${n.task} ${n.text}` : n.kind === "like" ? `l ${n.about}` : n.kind === "cheer" ? `cheer ${n.who}` : n.kind === "status" ? `s ${n.u} ${Boolean(n.over)} ${n.part} ${n.over ? "" : n.name} ${n.note} ${Boolean(n.may)}` : `${n.kind} ${n.u} ${up.left.join()}`, g = groups.get(key) || { kind: n.kind, to: new Set(), may: new Set(), tasks: new Map(), text: n.text || "", wait: up.left, held: up.root ? up.root.id : "", n, by: new Set() };
       if (n.kind === "status") { g.n = n; (n.by || []).forEach(u => g.by.add(u)); }
       g.to.add(n.u); if (n.may) g.may.add(n.u); g.tasks.set(n.task, t); groups.set(key, g);
     });
     const items = [...groups.values()].map(g => {
       const list = [...g.tasks.values()];
       if (g.kind === "cheer") return { kind: "cheer", who: g.n.who, day: new Date().toLocaleDateString("en-CA"), ...APP.daySoFar(g.n.who), task: list.at(-1).id, title: list.at(-1).title };
-      return { kind: g.kind, to: [...g.to], ...(g.may.size ? { may: [...g.may] } : {}), ...(g.wait.length ? { wait: g.wait } : {}), ...(g.held ? { held: g.held } : {}), n: list.length, task: list[0].id, title: list.slice(0, 3).map(t => t.title).join(", ") + (list.length > 3 ? "…" : ""), list: list.slice(0, 40).map(t => String(t.title).slice(0, 80)), text: g.kind === "comment" ? g.text : "",
+      return { kind: g.kind, to: [...g.to], ...(g.may.size ? { may: [...g.may] } : {}), ...(g.wait.length ? { wait: g.wait } : {}), ...(g.held ? { held: g.held } : {}), n: list.length, task: list[0].id, title: list.slice(0, 3).map(t => t.title).join(", ") + (list.length > 3 ? "…" : ""), list: list.slice(0, 40).map(t => String(t.title).slice(0, 80)), text: g.kind === "comment" || g.kind === "like" ? g.text : "", ...(g.kind === "like" ? { about: g.n.about } : {}),
         ...(g.kind === "status" ? { status: g.n.over && (list.length > 1 || g.n.name === APP.statuses().find(s => s.id === "closed").name) ? "" : g.n.name, over: g.n.over, part: g.n.part, note: g.n.note, by: [...g.by] } : {}) };
     }).sort((a, b) => (b.kind === "cheer") - (a.kind === "cheer")); // (the milestones go in the same call as what they came with)
     const over = all.filter(n => !notYet.some(x => x.kind === n.kind && x.u === n.u && x.task === n.task));
@@ -2136,7 +2175,7 @@ class Team {
     const f = this.pushFrom, there = f && APP.getState().tasks.some(t => t.id === f.about);
     const top = f && c.on ? `<div class="push-from"><b>${c.team ? "You came here from a team update" : `Team updates are off on this ${DEVICE}`}</b><p>They tell you when a teammate finishes their first task of the day, half of them, or all of them.</p><div class="push-acts">${there ? `<button type="button" class="btn push-about">Open the task</button>` : ""}<button type="button" class="btn ${c.team ? "btn-primary " : ""}push-mute">${c.team ? "Mute team updates" : "Turn on again"}</button></div></div>` : "";
     body.innerHTML = top + row("on", c.on, `On this ${DEVICE}`, "Each phone or computer has its own switch")
-      + (c.on ? row("day", c.day, "Your day, every morning at 8", "Today's and overdue tasks, and the time planned") + row("task", c.task, "You get a task for today", "Not for other days or tasks without a date") + row("comment", c.comment, "A comment for you", "On a task you made or were given, or with @your name or @all")
+      + (c.on ? row("day", c.day, "Your day, every morning at 8", "Today's and overdue tasks, and the time planned") + row("task", c.task, "You get a task for today", "Not for other days or tasks without a date") + row("comment", c.comment, "A comment for you", "On a task you made or were given, or with @your name or @all. Also a 👍 on your own comments")
         + row("status", c.status, "Status changes", "A task you made or were given is finished or gets a new status") + row("team", c.team, "Team updates", "A teammate finished their first task of the day, half of them, or all of them") + row("quiet", c.quiet, "Quiet at night", "9 pm to 8 am: they wait until morning. Your own reminders still come on time")
         + `<button type="button" class="btn push-test">Send me a test</button>` : "");
     body.querySelectorAll("[data-push]").forEach(inp => inp.addEventListener("change", async () => {
