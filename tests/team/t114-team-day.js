@@ -26,7 +26,7 @@ const { ok, wait, until, local, uidOf, shot, twoPeople, done } = require('./help
   // the developer sees their own day too
   ok(await B.isVisible('#mode-team'), 'Team tab shows on the team site');
   await open(B);
-  ok(/active/.test(await B.getAttribute('#mode-team', 'class')) && !(await B.isVisible('#task-output')) && !(await B.isVisible('#fab-add-task')), 'Team tab: page in the main area, task list and + hidden');
+  ok(/active/.test(await B.getAttribute('#mode-team', 'class')) && !(await B.isVisible('#task-output')) && await B.isVisible('#fab-add-task'), 'Team tab: page in the main area, task list hidden, + Add Task stays');
   await range(B, 'today');
   let c = await card(B, ub);
   ok(/1\s+task done/.test(c) && /30m\s+of work done/.test(c) && /3 to go · 1h 45m/.test(c), 'today: 4 tasks, 1 done, hours ' + JSON.stringify(c));
