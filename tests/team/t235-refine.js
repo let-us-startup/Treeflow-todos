@@ -4,7 +4,7 @@ const { ok, wait, until, local, shot, twoPeople, done } = require('./helpers');
 (async () => {
   const { w, ai, ctl, serve, log } = await require('./video-server')();
   const browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] }), { A, B } = await twoPeople(browser);
-  for (const P of [A, B]) { await P.context().route(/\/api\/(video|file|cost|voice|subtasks|refine)/, serve); await P.reload(); await until(() => P.evaluate(() => window.__tfTeam && window.__tfTeam.ready), 15000); }
+  for (const P of [A, B]) { await P.context().route(/\/api\/(video|file|cost|voice|subtasks|refine|writing)/, serve); await P.reload(); await until(() => P.evaluate(() => window.__tfTeam && window.__tfTeam.ready), 15000); }
   for (const P of [A, B]) await P.context().route(/\/api\/preview/, r => r.fulfill({ json: {} }));
   const T = '#task-title-input', D = '#task-desc-input', R = '#btn-refine', N = '#voice-note', asked = () => log.filter(x => x === 'POST /api/refine').length;
   const open = async (p = A) => { await p.evaluate(() => document.querySelector('.fab-add').click()); await wait(400); }, shut = async (p = A) => { await p.evaluate(() => document.getElementById('task-sheet-backdrop').click()); await wait(400); };
@@ -34,7 +34,7 @@ const { ok, wait, until, local, shot, twoPeople, done } = require('./helpers');
   // ---- stop, close, trouble, nothing in it: the typed words stay
   await open(); await A.fill(T, 'mine'); await A.fill(D, 'my words'); const same = async () => await A.inputValue(T) === 'mine' && await A.inputValue(D) === 'my words';
   go = hold(); await A.tap(R); await wait(200); await A.tap(R); go(); await wait(500); ok(await same() && await idle() && !(await A.$eval(D, e => e.readOnly)), 'Stop');
-  go = hold(); await A.tap(R); await wait(200); await shut(); go(); await wait(400); await open(); ok(await same() && await idle() && !(await A.$eval(D, e => e.readOnly)), 'closed meanwhile');
+  go = hold(); await A.tap(R); await wait(200); await shut(); go(); await until(async () => /ready to review/.test(await A.locator('#video-dock').innerText().catch(() => ''))); await A.tap('#video-dock'); await wait(400); await way('My text'); ok(await same() && !(await A.$eval(D, e => e.readOnly)), 'closed meanwhile: AI goes on (t250), and your words are still there');
   go = hold(); await A.tap(R); await wait(200); await A.tap('#btn-clear-title'); ok(await idle(), 'cleared meanwhile: it stops'); go(); await wait(400); ok(await A.inputValue(T) === '' && await A.inputValue(D) === 'my words', 'and nothing comes'); await A.fill(T, 'mine');
   ctl.down = true; await A.tap(R); ok(await until(async () => /Couldn't write the prompt/.test(await toast())) && await same(), await toast()); ctl.down = false;
   ai.refined = { title: '' }; await A.tap(R); ok(await until(async () => /found no work/.test(await toast())) && await same(), 'nothing in it'); ai.refined = { title: 'X', brief: { todo: [] } }; const n = asked(); await A.tap(R); await until(() => asked() > n); await wait(300); ok(await same(), 'no description came: nothing is lost');

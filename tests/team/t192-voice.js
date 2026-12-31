@@ -42,7 +42,7 @@ const { ok, wait, until, local, uidOf, shot, twoPeople, done } = require('./help
   ai.voice = { title: 'Kept one', brief: { todo: [] }, subtasks: [], who: [], due: '', minutes: 0 }; await speak(); await shut(); await wait(600); const m = voices(); await open(); ok(/Your recording · 0:0\d/.test(await bar()) && voices() === m, 'closed while speaking: kept, not sent: ' + await bar()); await shot(A, 'voice-7');
   await A.tap('.v-again'); ok(await until(async () => await A.inputValue(T) === 'Kept one'), 'Use it');
   // closed while it's being written: it is there next time
-  await A.fill(T, ''); ai.hold = new Promise(r => { go = r; }); await speak(); await A.tap('.v-done'); await until(async () => /Writing/.test(await bar())); await shut(); go(); ai.hold = null; await wait(700); await open(); ok(await until(async () => await A.inputValue(T) === 'Kept one'), 'closed while writing: filled in when it opens again'); await A.tap('#btn-save-task'); await wait(400);
+  await A.fill(T, ''); ai.hold = new Promise(r => { go = r; }); await speak(); await A.tap('.v-done'); await until(async () => /Writing/.test(await bar())); await shut(); go(); ai.hold = null; await wait(700); await A.tap('#video-dock'); await wait(400); ok(await until(async () => await A.inputValue(T) === 'Kept one'), 'closed while writing: filled in when it opens again'); await A.tap('#btn-save-task'); await wait(400);
   // ---- not where it doesn't belong
   await A.evaluate(() => { const s = window.TreeFlowApp.getState(), x = s.tasks.find(t => t.title === 'Kept one'); s.focusedTaskId = null; window.TreeFlowApp.render(); });
   await open(B); ok(await until(() => B.isVisible('#btn-voice')), 'teammates have it too'); await shut(B);

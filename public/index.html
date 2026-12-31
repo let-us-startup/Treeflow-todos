@@ -10274,6 +10274,7 @@
         if (d.due) { modalState.dueDate = d.due; if (modalState.startDate > d.due) modalState.startDate = ""; }
         if (d.minutes) modalState.estimateMin = d.minutes;
         voice = null; // written: the sound isn't needed any more
+        if (modalState.mode === "create") modalState.ai = true;
         renderTaskModalTags();
         updateSaveEnabled();
         autoGrowDesc();
@@ -10322,6 +10323,7 @@
         stopRefine();
         if (!d.title || !d.description) { showToast(d.why === "none" ? "AI found no work to do in this text. Add a few more words." : d.why === "size" ? "This text is too long for AI" : "Couldn't write the prompt. Your text is as it was. Check your internet and try again."); return; }
         const put = (w) => { title.value = w.title; desc.value = w.desc; updateSaveEnabled(); autoGrowTitle(); autoGrowDesc(); drawSheetLink(); storeSheetDraft(); };
+        if (modalState.mode === "create") modalState.ai = true;
         put(ways.ai);
         voiceNote(`✨ Prompt written by AI. Check it before you ${modalState.mode === "create" ? "create" : "save"}.`);
         const card = document.getElementById("voice-note");
@@ -10425,9 +10427,10 @@
       //           was: { due, min, people } (as created), had (you had typed something), vid, tries, data, notes, applied, why (it didn't work) }
       // sent: the server has it and goes on when the app is closed (worker/voice.js, /api/writing); subtasks are only asked for while the app is open.
       // Only in memory: made and asking, what was under way already.
-      const laterJobs = new Map(), LATER_KEPT = ["id", "task", "by", "at", "kind", "sound", "day", "ask", "naming", "was", "had", "vid", "data", "notes", "applied", "why", "sent"];
-      let laterRead = false, laterWake = [];
+      const laterJobs = new Map(), LATER_KEPT = ["id", "task", "by", "at", "kind", "sound", "day", "ask", "naming", "was", "had", "vid", "data", "notes", "applied", "why", "sent", "park", "sec"];
+      let laterRead = false, laterKnown = false, laterWake = [];
       const laterList = () => (teamOn() ? [...laterJobs.values()].filter(j => state.tasks.some(t => t.id === j.task)).sort((a, b) => a.at - b.at) : []);
+      const laterAside = () => (teamOn() ? [...laterJobs.values()].filter(j => j.park) : []); // of tasks that aren't created yet (putAside)
       const laterReady = (j) => !!j.applied && !j.why, laterBusy = (j) => !j.applied && !j.why;
       function laterStore(mode, fn) {
         return new Promise((ok, no) => {
@@ -10472,7 +10475,7 @@
             if (!row) { laterJobs.delete(job.id); return; }
             Object.assign(job, row);
           }
-          for (let n = 0; laterJobs.has(job.id) && !job.data;) {
+          for (let n = 0; laterJobs.has(job.id) && !job.data && !job.why;) {
             let d = null;
             if (job.kind === "voice" && !job.sound) { await keepLater(job, { why: "none" }); break; }
             try {
@@ -10510,6 +10513,7 @@
       window.addEventListener("online", () => { const all = laterWake; laterWake = []; all.forEach(go => go()); });
       // Onto the task, for everyone (true: done). What was changed on it since it was created stays
       function applyLater(job) {
+        if (job.park) { keepLater(job, { applied: true }); drawVideoDock(); return true; } // (into the box, when it is opened)
         const t = everyTask().find(x => x.id === job.task), d = job.data;
         if (!t || sheetTaskId() === job.task) return false;
         const now = Date.now(), desc = String(t.description || "").trimEnd(), notes = [];
@@ -10569,15 +10573,15 @@
       function aiPending() {
         const out = [];
         videoJobs.forEach(j => { const st = videoStates.get(j.id); if (j.id && !j.over && !j.stop && !j.settled && !stepsFinal(st) && !(st && /^(failed|stopped)$/.test(st.state)) && !(j.hold && (j.wait || j.sound === "none"))) out.push("video:" + j.id); });
-        laterList().forEach(j => { if (laterBusy(j) && j.kind !== "subs") out.push("write:" + j.id); });
+        [...laterList(), ...laterAside()].forEach(j => { if (laterBusy(j) && j.kind !== "subs") out.push("write:" + j.id); });
         return out;
       }
       function tellAway() {
         if (!document.hidden || !teamOn()) return;
         const pending = aiPending(), names = {};
         if (!pending.some(id => !awaySent || !awaySent.has(id))) return; // nothing new since it was told
-        const waiting = [...reviewsWaiting().filter(isReady).map(j => ["video:" + j.id, j]), ...laterList().filter(laterReady).map(j => ["write:" + j.id, j])], held = heldJob();
-        if (held && held.id && stepsFinal(videoStates.get(held.id))) waiting.push(["video:" + held.id, held]);
+        const waiting = [...reviewsWaiting().filter(isReady).map(j => ["video:" + j.id, j]), ...[...laterList(), ...laterAside()].filter(laterReady).map(j => ["write:" + j.id, j])];
+        videoJobs.forEach(j => { if (j.hold && !j.over && j.id && stepsFinal(videoStates.get(j.id))) waiting.push(["video:" + j.id, j]); });
         const nameOf = (id, j) => { const t = taskTitle(j.task); if (t && t !== j.naming) names[id] = t; };
         waiting.forEach(([id, j]) => nameOf(id, j));
         [...videoJobs.values()].forEach(j => { if (j.id && !j.hold) nameOf("video:" + j.id, j); });
@@ -10600,8 +10604,8 @@
       // From the notification: like a tap on the bar. false: not there yet
       function openReviews(anyway) {
         const el = document.getElementById("video-dock");
-        if (!el || !(reviewsWaiting().some(isReady) || laterList().some(laterReady) || (heldJob() && heldNews().check))) return false;
-        if (!anyway && (laterList().some(laterBusy) || [...videoJobs.values()].some(aiWrites))) return false;
+        if (!el || !(reviewsWaiting().some(isReady) || laterList().some(laterReady) || newDrafts().some(n => n.check))) return false;
+        if (!anyway && ([...laterList(), ...laterAside()].some(laterBusy) || [...videoJobs.values()].some(aiWrites))) return false;
         document.querySelectorAll(".modal-backdrop.open .modal-header [aria-label='Close']").forEach(b => b.click());
         if (isTaskSheetOpen()) { if (modalState.mode === "create" && heldJob()) return true; closeTaskModal(); }
         document.getElementById("video-dock").onclick();
@@ -10619,12 +10623,13 @@
         const rows = await laterStore("readonly", (s) => s.getAll()).catch(() => []);
         (rows || []).forEach(j => {
           if (j.by !== myUid() || laterJobs.has(j.id)) return;
-          if (Date.now() - j.at > 7 * 86400000 && !state.tasks.some(t => t.id === j.task)) { laterStore("readwrite", (s) => { s.delete(j.id); }).catch(() => {}); return; }
+          if (j.park ? !asides().some(p => p.id === j.park) : Date.now() - j.at > 7 * 86400000 && !state.tasks.some(t => t.id === j.task)) { laterStore("readwrite", (s) => { s.delete(j.id); }).catch(() => {}); return; }
           laterJobs.set(j.id, j);
           j.kept = true;
           if (laterBusy(j)) writeLater(j);
         });
-        if (laterJobs.size) drawVideoDock();
+        laterKnown = true;
+        if (laterJobs.size || asides().length) drawVideoDock();
         backAgain();
       }
       // Made before and not touched since: a new list takes their place
@@ -11057,7 +11062,121 @@
       // Chosen in the Add Task box: a job like any other, for the id the task will get, on hold. Its sound is sent and the steps are
       // written at once; the video itself waits until the task is created. Closing the box or the app changes nothing.
       let heldComing = null; // the file, while its length and picture are being looked up
-      const heldJob = () => [...videoJobs.values()].find(j => j.hold && !j.over) || null;
+      const heldJob = () => [...videoJobs.values()].find(j => j.hold && !j.over && !asides().some(p => p.task === j.task)) || null; // (not those of tasks put aside)
+      // ---- New tasks put aside: "+ Add Task" always opens an empty box. One that AI is writing, or has written, waits in the bar until you open it there.
+      // { id, by, at, draft (as storeSheetDraft keeps it), task (its recording's), coming (that recording is still being looked at), files: how many }: its words
+      // are in localStorage, its files beside those of the box (pickStore, under its id), and its voice or prompt is a job like those of created tasks (park: its id)
+      const ASIDE_KEY = "treeflow_team_aside", asideFiles = new Map();
+      let asideRaw = null, asideAll = [], jobsKnown = false;
+      const asideNow = () => { try { return localStorage.getItem(ASIDE_KEY); } catch (_) { return null; } };
+      function asides() {
+        const raw = asideNow();
+        if (raw !== asideRaw) { asideRaw = raw; try { asideAll = JSON.parse(raw || "[]"); } catch (_) { asideAll = []; } }
+        return teamOn() ? asideAll.filter(p => p.by === myUid()) : [];
+      }
+      function keepAsides(change) {
+        asides();
+        asideAll = change(asideAll);
+        try { localStorage.setItem(ASIDE_KEY, JSON.stringify(asideAll)); } catch (_) {}
+        asideRaw = asideNow();
+      }
+      const patchAside = (id, patch) => keepAsides(all => all.map(p => (p.id === id ? { ...p, ...patch } : p)));
+      window.addEventListener("storage", (e) => { if (e.key === ASIDE_KEY && teamOn()) drawVideoDock(); });
+      const newVoice = () => (voice && voice.box === "new" && voice.state !== "rec" ? voice : null);
+      // Is there a new task that AI works on, or worked on? Only your own words in it: "+ Add Task" brings those back, as always
+      function aiDraft() {
+        if (!teamOn()) return false;
+        const d = readSheetDraft("create"), v = newVoice();
+        return !!(heldJob() || heldComing || (v && v.state === "busy") || (d && ((d.ms && d.ms.ai) || (d.rec && !jobsKnown))));
+      }
+      // refine: the prompt that was being written when the box was closed
+      function putAside(refine) {
+        const d = readSheetDraft("create"), j = heldJob(), v = newVoice(), file = heldComing, known = picksRead, kept = { by: myUid(), files: filePicks, refs: filePicks.map(f => refFiles.has(f)), video: file };
+        const p = { id: uid("new"), by: myUid(), at: Date.now(), draft: d, task: j ? j.task : file ? uid("task") : (!jobsKnown && d && d.rec) || null, coming: !!file, files: filePicks.length };
+        keepAsides(all => [...all, p]);
+        if (known) asideFiles.set(p.id, kept);
+        let found = null;
+        pickStore("readwrite", (s) => { // (not read yet since the start of the app: moved as they are)
+          if (known) { if (kept.files.length || file) s.put(kept, p.id); s.delete("new"); return; }
+          const g = s.get("new");
+          g.onsuccess = () => { if (!g.result || g.result.by !== myUid()) return; found = g.result; s.put(found, p.id); s.delete("new"); };
+        }).then(() => {
+          if (!found) return;
+          patchAside(p.id, { files: (found.files || []).length, ...(found.video && !p.task ? { coming: true, task: uid("task") } : {}) });
+          drawVideoDock();
+          if (found.video && !p.task) comeAside(asides().find(x => x.id === p.id));
+        }).catch(() => {});
+        picksRead = true;
+        filePicks = []; heldComing = null; sheetAside = false;
+        clearSheetDraft("create");
+        const job = { id: uid("w"), by: myUid(), at: Date.now(), park: p.id, day: daysFromNowISO(0) };
+        if (v) { voice = null; startLater({ ...job, kind: "voice", from: v, sound: v.sound || undefined, sec: v.sec, data: v.data || undefined, why: v.state === "stuck" ? v.why : undefined }); }
+        else if (refine && d) startLater({ ...job, kind: "refine", ask: { title: d.title.trim(), desc: d.desc.trim() }, data: refine.data && refine.data.title ? refine.data : undefined });
+        if (file) comeAside(p);
+        drawVideoDock();
+      }
+      // Its recording was only just chosen: like holdVideo
+      async function comeAside(p) {
+        const have = p && (asideFiles.get(p.id) || await pickStore("readonly", (s) => s.get(p.id)).catch(() => null)), file = have && have.video, there = () => asides().some(x => x.id === p.id && x.coming);
+        if (!p) return;
+        if (videoJobs.has(p.task) || !file) { patchAside(p.id, { coming: false }); return; }
+        const info = await prepareVideo(file).wait, fp = await filePrint(file).wait;
+        if (!there() || videoJobs.has(p.task)) return; // opened again meanwhile
+        if (info.dur > VIDEO_MAX_SEC + 5) { patchAside(p.id, { coming: false, task: null }); showToast("That video is too long: up to 10 minutes"); drawVideoDock(); return; }
+        const job = newVideoJob(p.task, file, info, { hold: true, fp, wait: !!taskWithFile(fp) });
+        drawVideoDock();
+        await job.saving;
+        if (there()) patchAside(p.id, { coming: false });
+      }
+      const asideWork = (p) => laterAside().find(j => j.park === p.id) || null;
+      // Back into the box, as it was, with what AI wrote. What waits in the box itself is put aside first
+      async function openAside(id) {
+        const p = asides().find(x => x.id === id);
+        if (!p) { drawVideoDock(); return; }
+        const kept = asideFiles.get(id) || await pickStore("readonly", (s) => s.get(id)).catch(() => null);
+        if (p.task && !p.coming && !videoJobs.has(p.task)) await readJobs(p.task); // (put aside in another tab)
+        if (!asideWork(p)) (await laterStore("readonly", (s) => s.getAll()).catch(() => []) || []).forEach(j => { if (j.park === id && !laterJobs.has(j.id)) laterJobs.set(j.id, j); });
+        const w = asideWork(p);
+        if (w && w.kind === "voice" && voice && isTalk(voice)) { showToast("A recording is waiting in a comment. Use or remove it there first."); return; }
+        if (!asides().some(x => x.id === id)) return;
+        if (aiDraft() || filePicks.length || readSheetDraft("create") || newVoice()) putAside();
+        if (p.draft) { try { localStorage.setItem(SHEET_DRAFT_KEYS.create, JSON.stringify(p.draft)); } catch (_) {} }
+        picksRead = true;
+        filePicks = (kept && kept.files) || [];
+        filePicks.forEach((f, i) => { if (kept.refs && kept.refs[i]) refFiles.add(f); });
+        keepAsides(all => all.filter(x => x.id !== id));
+        asideFiles.delete(id);
+        if (p.coming && kept && kept.video && !videoJobs.has(p.task)) holdVideo(kept.video); else keepPicks();
+        pickStore("readwrite", (s) => { s.delete(id); }).catch(() => {});
+        let v = null;
+        if (w) forgetLater(w);
+        if (w && w.kind === "voice") v = voice = { box: "new", state: w.why ? "stuck" : "busy", why: w.why || "", sound: w.sound || null, sec: w.sec || 0, data: w.data || null };
+        openTaskModal({ resume: true });
+        if (v && v.state === "busy" && !w.data) { // (still being written: the box waits for it)
+          if (!v.sound && w.from) { await w.from.made; v.sound = w.from.sound; }
+          if (voice !== v) return;
+          if (v.sound) writeVoice(v); else { forgetVoice(); showToast("Couldn't read the recording. Try again."); }
+        }
+        if (!w || w.kind !== "refine") return;
+        const [title, desc] = taskWords();
+        if (w.data) { refiner = { was: title.value + "\n" + desc.value, data: w.data }; takeRefined(); }
+        else if (w.why) showToast(`${laterFail(w)}. Your text is as it was.`);
+        else refineTask();
+      }
+      // The new tasks that aren't created yet, for the bar and its list: those to review first, those AI still writes last
+      function newDrafts() {
+        if (!teamOn()) return [];
+        const out = [], d = readSheetDraft("create"), v = newVoice(), some = (x) => !!x && !!((x.title || "").trim() || (x.desc || "").trim() || (x.rows || []).length);
+        if (!(isTaskSheetOpen() && modalState.mode === "create") && (jobsKnown || !(d && d.rec)) && (aiDraft() || (sheetAside && (filePicks.length || d)))) out.push({ go: openHeld, ...heldNews({ job: heldJob(), coming: heldComing, draft: d, files: filePicks.length, work: v && v.state === "busy" ? { kind: "voice", data: v.data, applied: !!v.data } : null }) });
+        asides().forEach(p => {
+          const job = p.task ? videoJobs.get(p.task) : null, work = asideWork(p);
+          if ((p.task && !jobsKnown) || (!laterKnown && !work)) return; // not read yet
+          if (!job && !work && !p.coming && !p.files && !some(p.draft)) { setTimeout(() => { if (asides().some(x => x.id === p.id)) keepAsides(all => all.filter(x => x.id !== p.id)); }); return; } // nothing is left of it
+          out.push({ go: () => openAside(p.id), ...heldNews({ job, coming: p.coming, draft: p.draft, files: p.files, work }) });
+        });
+        const place = (n) => (n.check ? 0 : n.busy ? 2 : 1);
+        return out.sort((a, b) => place(a) - place(b));
+      }
       async function holdVideo(file) {
         dropHeld();
         heldComing = file;
@@ -11311,13 +11430,14 @@
             if (row.hold && state.tasks.some(t => t.id === row.task)) keepJob(job, { hold: false }); // closed at the very moment it was created
             if (row.chosen) { stepTicks.set(row.id, row.chosen.ticks); stepTexts.set(row.id, row.chosen.texts); }
             videoJobs.set(row.task, job);
-            if (job.hold && file && isTaskSheetOpen() && modalState.mode === "create" && !modalState.draft) { drawPicksSoon(); showDraftNote(true); }
+            if (heldJob() === job && file && isTaskSheetOpen() && modalState.mode === "create" && !modalState.draft) { drawPicksSoon(); showDraftNote(true); }
             if (!row.done && !file) { dropJob(job); showToast("A video couldn't finish uploading. Please add it again."); continue; }
             if (row.done) uploadedNow(job);
             else job.pct = pctOf(job, 0);
             if (!row.done && row.bg) phoneUploads().then(m => m && m.get(row.bg)).catch(() => null).then(b => followPhone(job, b));
           }
-        } catch (_) { return; }
+        } catch (_) { if (!only) jobsKnown = true; return; }
+        if (!only) { jobsKnown = true; asides().filter(p => p.coming).forEach(comeAside); drawVideoDock(); }
         if (only || !videoJobs.size) return;
         renderAll();
         pumpVideos();
@@ -11709,22 +11829,24 @@
         const jobs = teamOn() ? [...videoJobs.values()].sort((a, b) => a.at - b.at) : [], ups = jobs.filter(j => !j.done && !j.hold), files = teamOn() ? [...fileJobs.values()] : [], going = [...ups, ...files];
         const waiting = teamOn() ? reviewsWaiting() : [], ready = waiting[0], late = laterList(), written = late.filter(laterReady), stuck = late.find(j => j.why), checks = waiting.filter(isReady).length + written.length;
         const writing = [...new Set([...jobs.filter(aiWrites), ...late.filter(laterBusy)].sort((a, b) => a.at - b.at).map(j => j.task))]; // tasks that AI is still preparing
-        const held = teamOn() && !(isTaskSheetOpen() && modalState.mode === "create") && (heldJob() || heldComing || (sheetAside && (filePicks.length || readSheetDraft("create"))));
+        const own = newDrafts(), held = own[0], ownReady = own.filter(n => n.check).length, soon = writing.length + own.filter(n => n.busy).length; // (own: not created yet)
         document.body.classList.toggle("video-dock-on", !!(ready || going.length || held || late.length || writing.length));
         if (!ready && !going.length && !held && !late.length && !writing.length) { if (el) el.remove(); return; }
         if (!el) { el = document.createElement("div"); el.id = "video-dock"; el.className = "video-dock"; el.setAttribute("role", "status"); document.body.appendChild(el); }
         el.classList.toggle("held", !!(held || checks));
         let html, go;
         const sent = () => Math.floor(going.reduce((a, j) => a + j.size * (j.pct || 0) / 100, 0) / going.reduce((a, j) => a + j.size, 0) * 100);
-        const news = held ? heldNews() : null;
-        if (checks && (!held || news.check)) {
-          const n = checks + (held ? 1 : 0), top = ready && isReady(ready) ? ready.task : written.length ? written[0].task : "", first = held ? news.name : taskTitle(top);
-          html = `<span><b>✨ ${n} ${n === 1 ? "task" : "tasks"} to review</b><small>${escapeHtml(first)}${n > 1 ? ` and ${n - 1} more` : ""}${writing.length ? ` · ✨ ${writing.length} being prepared` : ""}${going.length ? ` · ⬆ ${sent()}%` : ""}</small></span><i aria-hidden="true">›</i>`;
+        if ((checks && (!held || held.check || held.busy)) || ownReady > 1) {
+          const n = checks + ownReady, top = ready && isReady(ready) ? ready.task : written.length ? written[0].task : "", first = ownReady ? held.name : taskTitle(top);
+          html = `<span><b>✨ ${n} ${n === 1 ? "task" : "tasks"} to review</b><small>${escapeHtml(first)}${n > 1 ? ` and ${n - 1} more` : ""}${soon ? ` · ✨ ${soon} being prepared` : ""}${going.length ? ` · ⬆ ${sent()}%` : ""}</small></span><i aria-hidden="true">›</i>`;
           go = n > 1 || held || stuck || waiting.some(j => !isReady(j)) || writing.length || going.some(j => j.task !== top) ? listVideos : () => reviewTask(top);
+        } else if (held && held.busy && soon > 1 && !stuck && !ready) {
+          html = `<span><b>✨ AI is preparing ${soon} tasks…</b><small>${escapeHtml(held.sub)} and ${soon - 1} more${going.length ? ` · ⬆ ${sent()}%` : ""}</small><div class="video-bar busy"><i></i></div></span><i aria-hidden="true">›</i>`;
+          go = listVideos;
         } else if (held) {
-          const b = news, rest = new Set([...waiting, ...going, ...late].map(j => j.task).concat(writing)).size, more = ready || late.length || writing.length ? ` · + ${rest} more` : going.length ? ` · ⬆ ${going.length} more` : "";
+          const b = held, rest = new Set([...waiting, ...going, ...late].map(j => j.task).concat(writing)).size + own.length - 1, more = ready || late.length || writing.length || own.length > 1 ? ` · + ${rest} more` : going.length ? ` · ⬆ ${going.length} more` : "";
           html = `<span><b>${b.head}</b><small>${escapeHtml(b.sub)}${more}</small>${b.busy ? `<div class="video-bar busy"><i></i></div>` : ""}</span><i aria-hidden="true">›</i>`;
-          go = more ? listVideos : openHeld;
+          go = more ? listVideos : held.go;
         } else if (ready) {
           html = `<span>${failText(videoStates.get(ready.id))} · ${escapeHtml(taskTitle(ready.task))}</span><button type="button" class="btn">Open</button>`;
           go = () => openFailed(ready);
@@ -11745,12 +11867,15 @@
         if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
       }
       // The new task that isn't created yet, while its box is closed
-      function openHeld() { openTaskModal({}); }
+      function openHeld() { openTaskModal({ resume: true }); }
       function openFailed(j) { stepsSeen(j.task, j.id); focusOnTask(j.task); }
-      function heldNews() {
-        const j = heldJob(), st = j && j.id ? videoStates.get(j.id) : null, rec = `Recording${j && j.dur ? ` · ${clock(j.dur)}` : ""}`, n = st && st.steps ? st.steps.length : 0;
-        const d = readSheetDraft("create"), typed = d && d.title ? d.title.trim() : "", title = (j && (!typed || typed === j.wrote) && !j.cleared && titleFor(j.id, st)) || (j && st && st.why === "none" && typed === j.wrote ? "" : typed);
-        if (!j && !heldComing) return { head: "Your new task isn't created yet", sub: title || `${filePicks.length} ${filePicks.length === 1 ? "file" : "files"}` };
+      function heldNews({ job: j, coming, draft: d, files, work }) {
+        const st = j && j.id ? videoStates.get(j.id) : null, rec = `Recording${j && j.dur ? ` · ${clock(j.dur)}` : ""}`, n = st && st.steps ? st.steps.length : 0;
+        const ready = work && laterReady(work), typed = ready && (work.kind === "refine" || !(d && (d.title || "").trim())) ? work.data.title : d && d.title ? d.title.trim() : "", title = (j && (!typed || typed === j.wrote) && !j.cleared && titleFor(j.id, st)) || (j && st && st.why === "none" && typed === j.wrote ? "" : typed);
+        if (work && laterBusy(work)) return { head: "✨ AI is working on your new task…", sub: title || (work.kind === "voice" ? "From your voice" : rec), busy: true };
+        if (work && work.why) return { head: work.why === "kept" ? "Your new task isn't created yet" : `⚠ ${laterFail(work)}`, sub: title || `Your voice · ${clock(work.sec)}` };
+        if (!j && !coming && (ready || (d && d.ms && d.ms.ai))) return { check: true, name: title || "Your new task", n: ((d && d.rows) || []).length, head: "✨ Your new task is ready to review", sub: title };
+        if (!j && !coming) return { head: "Your new task isn't created yet", sub: title || (files ? `${files} ${files === 1 ? "file" : "files"}` : String((d && d.desc) || "").trim().slice(0, 60)) };
         if (j && (j.wait || j.stop)) return { head: "Your new task isn't created yet", sub: title || rec };
         if (j && j.trouble && !(st && st.state)) return { head: navigator.onLine ? "Can't connect · tries again by itself" : "No internet · continues by itself", sub: `Your new task · ${title || rec}` };
         if (j && j.sound === "none") return { head: "Your new task isn't created yet", sub: title || rec };
@@ -11759,10 +11884,10 @@
         return { head: "✨ AI is working on your new task…", sub: title ? `${title} · ${rec}` : rec, busy: true };
       }
       function listVideos() {
-        const held = heldJob() || heldComing, news = held && heldNews(), waiting = reviewsWaiting(), steps = (n) => `${n} ${n === 1 ? "step" : "steps"}`;
+        const own = newDrafts(), waiting = reviewsWaiting(), steps = (n) => `${n} ${n === 1 ? "step" : "steps"}`;
         const line = (name, text) => `<span class="review-row"><span class="video-words"><span class="video-name">${name}</span><br /><span class="video-line">${text}</span></span><i aria-hidden="true">›</i></span>`;
         const late = laterList();
-        const items = [...(held ? [{ html: news.check && (waiting.length || late.some(laterReady)) ? line(escapeHtml(news.name), `${steps(news.n)} · not created yet`) : line(news.head, escapeHtml(news.sub)), onClick: openHeld }] : []),
+        const items = [...own.map(n => ({ html: n.check ? line(escapeHtml(n.name), n.n ? `${steps(n.n)} · not created yet` : "Not created yet") : line(n.head, escapeHtml(n.sub)), onClick: n.go })),
           ...waiting.map(j => ({ html: line(escapeHtml(taskTitle(j.task)), isReady(j) ? `${steps(videoStates.get(j.id).steps.length)} · from your recording` : `⚠ ${failText(videoStates.get(j.id))}`), onClick: () => (isReady(j) ? reviewSteps(j.task) : openFailed(j)) })),
           ...[...late].sort((a, b) => laterReady(b) - laterReady(a) || a.at - b.at).map(j => ({ html: line(escapeHtml(taskTitle(j.task)), laterReady(j) ? (j.kind === "voice" ? "Written from your voice" : "Prompt written by AI") : laterBusy(j) ? (navigator.onLine || !j.trouble ? j.kind === "subs" ? "✨ Making subtasks…" : "✨ AI is writing it…" : "No internet · continues by itself") : `⚠ ${laterFail(j)}`), onClick: () => openLater(j) })),
           ...[...videoJobs.values()].filter(j => j.done && aiWrites(j)).sort((a, b) => a.at - b.at).map(j => ({ html: line(escapeHtml(taskTitle(j.task)), "✨ AI is writing it…"), onClick: () => focusOnTask(j.task) })), ...[...videoJobs.values()].filter(j => !j.done && !j.hold).sort((a, b) => a.at - b.at).map(j => {
@@ -11773,8 +11898,8 @@
           const t = state.tasks.find(x => x.id === j.task);
           items.push({ html: `<span class="video-words"><span class="video-name">${escapeHtml(j.name)}</span><br /><span class="video-line">⬆ ${fileState(j)}${t ? " · " + escapeHtml(t.title) : ""}</span></span>`, onClick: () => { if (t) focusOnTask(j.task); }, side: { text: "✕", label: "Stop this upload", onClick: () => dropFile(j.task, j.id) } });
         });
-        const checks = waiting.some(isReady) || late.some(laterReady);
-        if (items.length) openPickList({ title: checks ? "To review" : held || late.length || [...videoJobs.values()].some(aiWrites) ? "In progress" : "Uploading", note: checks ? "" : "You can keep working. This goes on in the background.", items });
+        const checks = waiting.some(isReady) || late.some(laterReady) || own.some(n => n.check);
+        if (items.length) openPickList({ title: checks ? "To review" : own.length || late.length || [...videoJobs.values()].some(aiWrites) ? "In progress" : "Uploading", note: checks ? "" : "You can keep working. This goes on in the background.", items });
       }
 
       // ---- boxes: checking the steps, and playing the video
@@ -14757,6 +14882,7 @@
         const TIPS = {
           mic: { main: true, on: "2026-12-29", use: "#btn-voice, .talk-mic", at: () => (voiceBox() === "new" && !$id("task-title-input").value ? $id("btn-voice") : null), head: "Say it instead of typing", text: "Speak in Hindi, English or a mix. AI writes the task, and you check it before it is created." },
           next: { main: true, on: "2026-12-31", use: "#btn-save-next", typed: true, at: () => $id("btn-save-next"), head: "No need to wait for AI", text: "Create this task now and write the next one. AI goes on with it, and you review them all afterwards." },
+          bar: { main: true, on: "2026-12-31", use: "#video-dock", at: () => (newDrafts().length ? $id("video-dock") : null), head: "Your new task waits here", text: "+ Add Task opens an empty box, so you can go on. What AI prepares for you stays in this bar until you check it." },
           prompt: { main: true, on: "2026-12-31", use: "#btn-refine, .card-refine", typed: true, at: () => [$id("btn-refine"), document.querySelector(".card-refine")].find(inSight), head: "Get a clear prompt for any AI", text: "AI rewrites the title and description of this task clearly, so you can paste them into Claude or ChatGPT. You check it before it is saved." },
           hide: { main: true, on: "2026-12-31", at: () => { const r = $id("mode-execute").getAttribute("aria-pressed") === "true" && [...document.querySelectorAll("#task-output .task-row")].find(x => inSight(x.querySelector(".task-checkbox")) && canHide(x.dataset.taskId)); return r ? r.querySelector(".task-checkbox") : null; }, head: "Done, or not now?", text: () => `Tap the circle to choose the status, such as Done. There you can also hide the task for a few hours${teamOn() ? ", only for you" : ""}. It comes back by itself.` },
           moveto: { main: true, on: "2026-12-31", use: "#sheet-more-chip", at: () => (teamOn() && voiceBox() && !modalState.folder ? $id("sheet-more-chip") : null), head: "Choose what happens when it's done", text: "Tap More, then “When done, move to”. Finished, the task goes straight to that status, for example testing." },
@@ -16555,10 +16681,10 @@
         if (!isTaskSheetOpen() || !sheetPristine) return;
         const sn = sheetSnapshot();
         const changed = sheetKey(sn) !== sheetPristine;
-        const rec = sn.kind === "create" && (heldComing || heldJob() || sheetAside); // (its place and people come back too)
+        const rec = sn.kind === "create" && (heldComing || heldJob() || sheetAside || (newVoice() && voice.state === "busy")); // (its place and people come back too)
         const hasText = rec || sn.title.trim() || sn.desc.trim() || sn.rows.length;
         if ((changed || rec) && (sn.kind === "edit" || hasText)) {
-          try { localStorage.setItem(SHEET_DRAFT_KEYS[sn.kind], JSON.stringify({ ...sn, at: Date.now() })); } catch (_) {}
+          try { localStorage.setItem(SHEET_DRAFT_KEYS[sn.kind], JSON.stringify({ ...sn, at: Date.now(), ...(sn.kind === "create" && heldJob() ? { rec: heldJob().task } : {}) })); } catch (_) {}
         } else clearSheetDraft(sn.kind, sn.taskId);
       }
       function applySheetDraft(d) {
@@ -16630,7 +16756,7 @@
         const one = teamOn() ? onlyPicked() : null, theirs = one && canAssignTo({ assigneeUid: null }, one);
         return { people: theirs ? [one] : [], assignAuto: !theirs, peoplePicked: false };
       }
-      function openTaskModal({ editTaskId = null, defaultParentId = null, preset = null } = {}) {
+      function openTaskModal({ editTaskId = null, defaultParentId = null, preset = null, resume = false } = {}) {
         if (subSheet) closeSubDetails(false);
         hideTimeSnackbar(); // the last new task's bar would lie over this box
         lastSheetArgs = { editTaskId, defaultParentId, preset };
@@ -16638,6 +16764,7 @@
         const deleteBtn = document.getElementById("btn-delete-task");
         const saveBtn = document.getElementById("btn-save-task");
         titleWatch = false;
+        if (!editTaskId && !resume && aiDraft()) putAside(); // an empty box; that one waits in the bar
         if (!editTaskId) sheetAside = false;
         if (editTaskId) {
           const task = state.tasks.find(t => t.id === editTaskId);
@@ -16753,6 +16880,7 @@
       function closeTaskModal(opts) {
         if (!(opts && opts.discard)) storeSheetDraft();
         // Closed while speaking: the recording waits for the next time it opens
+        const refining = !(opts && opts.discard) && modalState.mode === "create" && teamOn() ? refiner : null;
         subsMaker = refiner = null;
         if (voice && voice.state === "rec" && voiceHere()) { voice.leave = true; if (voice.rec) stopVoice(); else forgetVoice(); }
         if (subSheet) closeSubDetails(false);
@@ -16761,6 +16889,7 @@
         setNameTrim(null);
         document.getElementById("task-sheet-backdrop").classList.remove("open");
         document.getElementById("task-sheet").classList.remove("open");
+        if (refining) putAside(refining); // AI goes on with the prompt; the task waits in the bar
         drawVideoDock();
       }
 
